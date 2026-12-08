@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- 风格 A：Neon HUD（科幻仪表盘） -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="styles.css">
+<style>.screen { background-image: url("img/aurora-1920x480.png"); }</style>
+</head>
+<body>
+<div class="screen">
+  <div class="hud">
+    <div class="frame-b"></div>
+    <div class="head mono">
+      <span>BARDESK // SYSTEM MONITOR</span>
+      <span class="chips">
+        <span class="chip"><span class="dot"></span>ONLINE</span>
+        <span class="chip">M4 MAX · 16C</span>
+        <span class="chip">macOS 27.2</span>
+      </span>
+    </div>
+
+    <section class="col clock">
+      <div>
+        <div class="label mono">Local Time</div>
+        <div class="num h glow-cyan">14<span class="m">:</span>32<span class="s">07</span></div>
+      </div>
+      <div class="d">2026.12.08 · TUE · 周二</div>
+    </section>
+
+    <section class="col">
+      <div class="label mono">CPU Load</div>
+      <div class="gauge">
+        <svg viewBox="0 0 160 160">
+          <defs>
+            <linearGradient id="gaugeGrad" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#22d3ee"/>
+            </linearGradient>
+          </defs>
+          <circle class="track" cx="80" cy="80" r="62" transform="rotate(135 80 80)" stroke-dasharray="292.2 389.6"/>
+          <circle class="arc" cx="80" cy="80" r="62" transform="rotate(135 80 80)" stroke="url(#gaugeGrad)" stroke-dasharray="108 389.6"/>
+          <circle cx="80" cy="80" r="50" fill="none" stroke="rgba(120,220,255,0.12)" stroke-width="1" stroke-dasharray="2 4"/>
+        </svg>
+        <div><span class="num v glow-teal">37</span><span class="u">%</span></div>
+      </div>
+      <div class="cores">
+        <i style="height:22%"></i><i style="height:38%"></i><i style="height:55%"></i><i style="height:80%"></i><i style="height:40%"></i><i style="height:30%"></i><i style="height:48%"></i><i style="height:62%"></i>
+        <i style="height:28%"></i><i style="height:35%"></i><i style="height:44%"></i><i style="height:58%"></i><i style="height:20%"></i><i style="height:33%"></i><i style="height:50%"></i><i style="height:66%"></i>
+      </div>
+    </section>
+
+    <section class="col" style="color: var(--violet)">
+      <div class="label mono">Memory</div>
+      <div class="num big glow-violet" style="color:#f5f3ff">18.2<span style="font-size:26px;color:var(--muted)"> GB</span></div>
+      <div class="seg on-24">
+        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="k"><span>USED / 36 GB</span><b>PRESSURE LOW</b></div>
+    </section>
+
+    <section class="col" style="color: var(--cyan)">
+      <div class="label mono">Network</div>
+      <div class="num big glow-cyan" style="color:#ecfeff">12.4<span style="font-size:26px;color:var(--muted)"> MB/s</span></div>
+      <svg class="spark" viewBox="0 0 220 56" preserveAspectRatio="none">
+        <defs><linearGradient id="netGrad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs>
+        <path class="area" fill="#22d3ee" d="M0,44 L20,36 L40,40 L60,26 L80,32 L100,16 L120,24 L140,8 L160,18 L180,4 L200,14 L220,10 L220,56 L0,56 Z"/>
+        <path class="line" stroke="#22d3ee" d="M0,44 L20,36 L40,40 L60,26 L80,32 L100,16 L120,24 L140,8 L160,18 L180,4 L200,14 L220,10"/>
+        <path class="line" stroke="url(#netGrad)" stroke-dasharray="3 5" opacity="0.7" d="M0,50 L40,46 L80,48 L120,42 L160,46 L200,40 L220,44"/>
+      </svg>
+      <div class="k"><span>▼ DOWN 12.4 MB/s</span><b style="color:#c4b5fd">▲ UP 320 KB/s</b></div>
+    </section>
+
+    <section class="col" style="color: var(--amber)">
+      <div class="label mono">Disk · Macintosh HD</div>
+      <div class="num big sm glow-amber" style="color:#fffbeb">62<span style="font-size:26px;color:var(--muted)"> %</span></div>
+      <div class="seg on-24">
+        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="k"><span>236 / 381 GB</span><b>SSD OK</b></div>
+    </section>
+  </div>
+  <div class="fx"></div>
+</div>
+</body>
+</html>

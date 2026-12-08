@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-需求与交互设计 v0.3。全部原始问题已关闭；HF 链路已打通，背景候选与设计图已产出；剩余 Q11–Q13（主题选择、动效层、GPU/电池阶段）。飞书文档版：https://bytedance.larkoffice.com/docx/SohfdpgukoumoUxqImkcU16JnVh。未开始开发。
+需求与交互设计 v0.3。全部原始问题已关闭；HF 链路已打通，背景候选与设计图已产出；剩余 Q11–Q14（主题选择、动效层、GPU/电池阶段、指标视觉风格 A/B/C）。飞书文档版：https://bytedance.larkoffice.com/docx/SohfdpgukoumoUxqImkcU16JnVh。未开始开发。
 
 ## 当前目标
 

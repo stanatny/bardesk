@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- 风格 B：Cyber Panels（切角面板 + 渐变数字 + 六边纹理） -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="styles.css">
+<style>.screen { background-image: url("img/datastream-1920x480.png"); }</style>
+</head>
+<body>
+<div class="screen">
+  <div class="cyber">
+
+    <section class="p clock" style="--accent:#22d3ee">
+      <div class="hex"></div>
+      <div class="label mono">Local Time</div>
+      <div class="num v grad glow-cyan">14:32</div>
+      <div><span class="badge">2026.12.08 · TUE</span></div>
+    </section>
+
+    <section class="p" style="--accent:#2dd4bf">
+      <div class="hex"></div>
+      <div class="label mono">CPU Load</div>
+      <div class="num v grad glow-teal">37<span class="u">%</span></div>
+      <div class="eq">
+        <i style="height:22%"></i><i style="height:38%"></i><i style="height:55%"></i><i style="height:80%"></i><i style="height:40%"></i><i style="height:30%"></i><i style="height:48%"></i><i style="height:62%"></i>
+        <i style="height:28%"></i><i style="height:35%"></i><i style="height:44%"></i><i style="height:58%"></i><i style="height:20%"></i><i style="height:33%"></i><i style="height:50%"></i><i style="height:66%"></i>
+      </div>
+      <div class="sub">M4 MAX · 16 CORES · 37° C</div>
+    </section>
+
+    <section class="p" style="--accent:#a78bfa">
+      <div class="hex"></div>
+      <div class="label mono">Memory</div>
+      <div class="num v grad glow-violet">18.2<span class="u">GB</span></div>
+      <div style="display:flex;align-items:center;gap:16px">
+        <div class="ring" style="--p:51"><span>51%</span></div>
+        <div class="sub">OF 36 GB<br>PRESSURE LOW</div>
+      </div>
+    </section>
+
+    <section class="p" style="--accent:#38bdf8">
+      <div class="hex"></div>
+      <div class="label mono">Network</div>
+      <div class="num v grad" style="--accent:#38bdf8">12.4<span class="u">MB/s</span></div>
+      <svg class="spark" viewBox="0 0 220 56" preserveAspectRatio="none" style="height:44px">
+        <path class="area" fill="#38bdf8" d="M0,44 L20,36 L40,40 L60,26 L80,32 L100,16 L120,24 L140,8 L160,18 L180,4 L200,14 L220,10 L220,56 L0,56 Z"/>
+        <path class="line" stroke="#38bdf8" d="M0,44 L20,36 L40,40 L60,26 L80,32 L100,16 L120,24 L140,8 L160,18 L180,4 L200,14 L220,10"/>
+      </svg>
+      <div class="sub">▼ 12.4 MB/s &nbsp;·&nbsp; <span style="color:#f472b6">▲ 320 KB/s</span></div>
+    </section>
+
+    <section class="p" style="--accent:#fbbf24">
+      <div class="hex"></div>
+      <div class="label mono">Disk</div>
+      <div class="num v grad glow-amber">62<span class="u">%</span></div>
+      <div style="display:flex;align-items:center;gap:16px">
+        <div class="ring" style="--p:62"><span>236G</span></div>
+        <div class="sub">MACINTOSH HD<br>OF 381 GB</div>
+      </div>
+    </section>
+
+  </div>
+  <div class="fx"></div>
+</div>
+</body>
+</html>

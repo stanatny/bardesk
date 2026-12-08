@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- 风格 C：Glow Minimal（超大渐变数字 + 极简弧线，留白呼吸感） -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="styles.css">
+<style>.screen { background-image: url("img/aurora-1920x480.png"); }</style>
+</head>
+<body>
+<div class="screen">
+  <div class="glow">
+
+    <section class="m clock" style="--accent:#e0f2fe">
+      <div class="label mono">Time</div>
+      <div class="num v g">14:32</div>
+      <div class="cap"><span>TUE 12.08</span><span>2026</span></div>
+    </section>
+
+    <section class="m" style="--accent:#2dd4bf">
+      <div class="label mono">CPU</div>
+      <div><span class="num v g">37</span><span class="u">%</span></div>
+      <div class="tinybars">
+        <i style="--o:.22"></i><i style="--o:.38"></i><i style="--o:.55"></i><i style="--o:.8"></i><i style="--o:.4"></i><i style="--o:.3"></i><i style="--o:.48"></i><i style="--o:.62"></i>
+        <i style="--o:.28"></i><i style="--o:.35"></i><i style="--o:.44"></i><i style="--o:.58"></i><i style="--o:.2"></i><i style="--o:.33"></i><i style="--o:.5"></i><i style="--o:.66"></i>
+      </div>
+      <div class="cap"><span>16 CORES</span><span>37° C</span></div>
+    </section>
+
+    <section class="m" style="--accent:#a78bfa">
+      <div class="label mono">Memory</div>
+      <div><span class="num v g">18.2</span><span class="u">GB</span></div>
+      <div class="arc" style="--w:51%"><i></i></div>
+      <div class="cap"><span>OF 36 GB</span><span>LOW</span></div>
+    </section>
+
+    <section class="m" style="--accent:#38bdf8">
+      <div class="label mono">Network</div>
+      <div><span class="num v g" style="font-size:112px">12.4</span><span class="u">MB/s</span></div>
+      <svg class="spark" viewBox="0 0 220 56" preserveAspectRatio="none" style="height:40px;margin-top:14px">
+        <defs><linearGradient id="g3" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs>
+        <path class="area" fill="#38bdf8" d="M0,44 L20,36 L40,40 L60,26 L80,32 L100,16 L120,24 L140,8 L160,18 L180,4 L200,14 L220,10 L220,56 L0,56 Z"/>
+        <path class="line" stroke="url(#g3)" d="M0,44 L20,36 L40,40 L60,26 L80,32 L100,16 L120,24 L140,8 L160,18 L180,4 L200,14 L220,10"/>
+      </svg>
+      <div class="cap"><span>▼ 12.4 MB/s</span><span style="color:#c4b5fd">▲ 320 KB/s</span></div>
+    </section>
+
+    <section class="m" style="--accent:#fbbf24">
+      <div class="label mono">Disk</div>
+      <div><span class="num v g">62</span><span class="u">%</span></div>
+      <div class="arc" style="--w:62%"><i></i></div>
+      <div class="cap"><span>236 / 381 GB</span><span>SSD</span></div>
+    </section>
+
+  </div>
+  <div class="fx"></div>
+</div>
+</body>
+</html>
