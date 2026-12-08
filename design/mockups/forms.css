@@ -106,3 +106,18 @@ body { font-family: var(--cjk); color: var(--text); -webkit-font-smoothing: anti
 .ssd .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 62%; background: linear-gradient(180deg, rgba(251,191,36,0.0), rgba(251,191,36,0.55)); border-top: 2px solid var(--amber); box-shadow: 0 0 14px rgba(251,191,36,0.7); }
 .ssd .top { position: relative; display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; letter-spacing: 0.15em; color: var(--muted); }
 .ssd .pct { position: absolute; right: 12px; bottom: 10px; font-family: var(--num); font-size: 34px; color: #fffbeb; }
+
+/* ===== 数字加强：图形 + 数字双主角 ===== */
+.form .val, .dev .val { font-size: 56px; font-weight: 700; line-height: 1; text-shadow: 0 0 24px rgba(190,170,255,.55), 0 0 2px rgba(255,255,255,.8); }
+.form .val small, .dev .val small { font-size: 22px; margin-left: 6px; }
+.ring-center .pct { font-size: 80px; font-weight: 700; text-shadow: 0 0 26px rgba(94,234,212,.55); }
+.ring-center .pct small { font-size: 30px; }
+.ring-center .sub { font-size: 13px; margin-top: 6px; }
+.scope .rates { font-size: 40px; font-weight: 700; filter: drop-shadow(0 0 8px rgba(34,211,238,.6)); }
+.scope .rates.up { filter: drop-shadow(0 0 8px rgba(244,114,182,.6)); }
+.gauge2 .lbl { font-size: 56px; font-weight: 700; filter: drop-shadow(0 0 8px rgba(251,191,36,.6)); }
+.gauge2 .un { font-size: 14px; }
+.form .time .t { font-size: 84px; text-shadow: 0 0 22px rgba(34,211,238,.35); }
+.dev .time-t { font-size: 84px !important; text-shadow: 0 0 22px rgba(34,211,238,.35); }
+.ssd .pct { font-size: 58px; font-weight: 700; text-shadow: 0 0 18px rgba(251,191,36,.6); }
+.dev .flow .rates { font-size: 40px; font-weight: 700; }
