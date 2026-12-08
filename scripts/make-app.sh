@@ -13,8 +13,11 @@ for bundle in .build/release/*.bundle; do
   [ -d "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
 done
 # 应用图标（icns 放在 Contents/Resources）
-ICNS=".build/release/bardesk_bardesk.bundle/Contents/Resources/Resources/AppIcon.icns"
+# 应用图标：优先从构建出的资源包里取，兜底直接用源码树中的 icns（不同工具链的 bundle 布局可能不同）
+ICNS=$(find -L "$APP/Contents/Resources" -name AppIcon.icns -print -quit)
+[ -z "$ICNS" ] && ICNS="Sources/bardesk/Resources/AppIcon.icns"
 [ -f "$ICNS" ] && cp "$ICNS" "$APP/Contents/Resources/AppIcon.icns"
+[ -f "$APP/Contents/Resources/AppIcon.icns" ] || { echo "ERROR: AppIcon.icns missing"; exit 1; }
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
