@@ -9,12 +9,10 @@ enum PreviewRenderer {
         s.perCore = [0.22, 0.38, 0.55, 0.80, 0.40, 0.30, 0.48, 0.62, 0.28, 0.35, 0.44, 0.58, 0.20, 0.33, 0.50, 0.66]
         s.memoryUsedGB = 34.2
         s.memoryTotalGB = 48
-        s.netDownBytesPerSec = 12.4 * 1_048_576
-        s.netUpBytesPerSec = 320 * 1024
         s.diskUsedGB = 793
         s.diskTotalGB = 995
         s.diskName = "Macintosh HD"
-        s.netHistory = (0..<30).map { i in (0.3 + 0.7 * abs(sin(Double(i) / 4))) * 12.4 * 1_048_576 }
+        s.networkState = ProcessInfo.processInfo.environment["BARDESK_NET_STATE"].flatMap(NetworkState.parseSimulated) ?? .connected(.wifi)
         s.date = Date()
         return s
     }
@@ -27,7 +25,9 @@ enum PreviewRenderer {
         let metrics = MetricsService()
         metrics.usePreviewSnapshot(sampleSnapshot())
         let unit = size.height / (layout == .regular ? 40 : 24)
-        let view = MetricsPage(metrics: metrics, layout: layout, unit: unit, size: size, background: env["BARDESK_THEME"] ?? "nebula")
+        let view = MetricsPage(metrics: metrics, layout: layout, unit: unit, size: size,
+                               background: env["BARDESK_THEME"] ?? "nebula",
+                               skin: env["BARDESK_SKIN"].flatMap(Skin.init(rawValue:)) ?? .dial)
         let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
         renderer.scale = env["BARDESK_SCALE"].flatMap(Double.init) ?? 1
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,

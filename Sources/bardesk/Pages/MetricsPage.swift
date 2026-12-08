@@ -1,206 +1,81 @@
 import SwiftUI
 
-/// 背景层：内置 Nebula 长条图，按 cover 铺满，叠暗色渐变保证文字对比
+/// 背景层：素色或主题图（按 cover 铺满 + 暗色遮罩，保留色相）。当前底图缓存，避免每秒解码。
 struct BackdropView: View {
     let theme: String
     var regular: Bool = false
+    @StateObject private var holder = BackdropHolder()
+
     var body: some View {
         ZStack {
-            Color(red: 0.02, green: 0.03, blue: 0.05)
-            if let image = BackdropView.load(theme, regular: regular) {
+            BackdropView.solidBackground
+            if let image = holder.image {
                 GeometryReader { geo in
                     Image(nsImage: image)
                         .resizable()
                         .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
+                        .overlay(Color.black.opacity(regular ? 0.42 : 0.38))   // 暗色遮罩，保留背景色相
                 }
             }
-            LinearGradient(colors: [Color.black.opacity(0.35), Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
+        .onAppear { holder.show(theme, regular: regular) }
+        .onChange(of: theme) { _, t in holder.show(t, regular: regular) }
+        .onChange(of: regular) { _, r in holder.show(theme, regular: r) }
     }
 
-    /// 资源加载：不依赖 Bundle.module（打包成 .app 后它找不到会直接崩溃），按常见位置依次查找
-    static func load(_ theme: String, regular: Bool = false) -> NSImage? {
-        let suffix = regular ? "-1920x1088" : "-1920x480"
-        // 没有对应尺寸的主题图时回退到 Nebula，再回退到任意可用主题
-        let names = [theme, "nebula", "aurora"] + BackgroundTheme.allCases.map(\.rawValue)
+    static var solidBackground: some View {
+        LinearGradient(colors: [Color(red: 0.07, green: 0.08, blue: 0.11), Color(red: 0.03, green: 0.035, blue: 0.05)], startPoint: .top, endPoint: .bottom)
+    }
+
+    private static var cache: [String: NSImage] = [:]
+
+    /// 资源查找：常规尺寸缺失时优先裁切同主题长条图，再回退 Nebula / 任一主题
+    static func load(_ theme: String, regular: Bool) -> NSImage? {
+        let key = "\(theme)|\(regular)"
+        if let cached = cache[key] { return cached }
+        let wanted = regular ? ["-1920x1088", "-1920x480"] : ["-1920x480"]
+        var names = wanted.map { theme + $0 }
+        names += ["nebula-1920x1088", "nebula-1920x480", "aurora-soft-1920x480"]
+        names += BackgroundTheme.allCases.filter { $0 != .solid }.flatMap { ["\($0.rawValue)-1920x1088", "\($0.rawValue)-1920x480"] }
         for name in names {
-            if let url = Resources.url(forResource: "\(name)\(suffix)", withExtension: "png"), let image = NSImage(contentsOf: url) {
+            if let url = Resources.url(forResource: name, withExtension: "png"), let image = NSImage(contentsOf: url) {
+                cache[key] = image
                 return image
             }
         }
-        Log.warn("background resource not found, using dark fallback")
+        Log.warn("background resource not found, using solid fallback")
         return nil
     }
 }
 
-/// 指标桌面：按适配档选择紧凑 / 常规布局
+/// 背景图持有者（CLT 的 SDK 没有 @State 宏，改用 ObservableObject）
+@MainActor
+final class BackdropHolder: ObservableObject {
+    @Published var image: NSImage?
+    func show(_ theme: String, regular: Bool) { image = BackdropView.load(theme, regular: regular) }
+}
+
+/// 指标桌面：共用背景层 + 按皮肤分发前景
 struct MetricsPage: View {
     @ObservedObject var metrics: MetricsService
-    // 调试用：BARDESK_HIDE=chip,dimm,net,ssd,clock,backdrop,glow 隐藏对应元件（性能二分）
-    private var hidden: Set<String> { Set((ProcessInfo.processInfo.environment["BARDESK_HIDE"] ?? "").split(separator: ",").map(String.init)) }
     let layout: LayoutMode
-    let unit: CGFloat          // 基础单位（紧凑按屏高/24，常规按 /40）
+    let unit: CGFloat
     let size: CGSize
     var background: String = "nebula"
+    var skin: Skin = .dial
 
     var body: some View {
         ZStack {
-            if !hidden.contains("backdrop") { BackdropView(theme: background, regular: layout == .regular) }
-            switch layout {
-            case .compact: compact
-            default: regular
+            BackdropView(theme: background, regular: layout == .regular)
+            switch skin {
+            case .dial: DialSkinPage(metrics: metrics, layout: layout, unit: unit, size: size)
+            case .matrix: MatrixSkinPage(metrics: metrics, layout: layout, unit: unit, size: size)
             }
         }
         .frame(width: size.width, height: size.height)
-    }
-
-    // MARK: - 紧凑布局（长条屏）：五列横排，列间渐隐细线
-    private var compact: some View {
-        let s = metrics.snapshot
-        let u = unit
-        let hidden = self.hidden
-        return HStack(alignment: .center, spacing: 0) {
-            if !hidden.contains("clock") {
-                ClockView(date: s.date, numberSize: u * 4.2, captionSize: u * 0.75)
-                    .frame(width: u * 12.5, alignment: .leading)
-            }
-            divider
-            Group {
-                if !hidden.contains("chip") {
-                    VStack(spacing: u * 0.5) {
-                        ChipView(loads: s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16), accent: Theme.cpu, size: u * 7.1)
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(String(format: "%.0f", s.cpuTotal * 100)).font(Theme.number(u * 2.3)).glow(Theme.cpu)
-                            Text("%").font(Theme.number(u * 0.9, weight: .semibold)).foregroundColor(Theme.textMuted)
-                            Text("· \(max(s.perCore.count, 1))C").font(Theme.mono(u * 0.8)).foregroundColor(Theme.textMuted)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-            divider
-            Group {
-                if !hidden.contains("dimm") {
-                    VStack(spacing: u * 0.5) {
-                        DimmView(usedGB: s.memoryUsedGB, totalGB: s.memoryTotalGB, sticks: 2, accent: Theme.memory, cellSize: u * 1.05)
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(String(format: "%.1f", s.memoryUsedGB)).font(Theme.number(u * 2.8)).glow(Theme.memory)
-                            Text(String(format: "/ %.0f GB", s.memoryTotalGB)).font(Theme.mono(u * 0.9)).foregroundColor(Theme.textMuted)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-            divider
-            Group {
-                if !hidden.contains("net") {
-                    NetworkView(down: s.netDownBytesPerSec, up: s.netUpBytesPerSec, history: s.netHistory,
-                                rateFontSize: u * 1.9, height: u * 9.5, tick: s.date, inboundUnavailable: s.inboundCounterStalled)
-                        .padding(.horizontal, u * 0.4)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            divider
-            Group {
-                if !hidden.contains("ssd") {
-                    VStack(spacing: u * 0.4) {
-                        SSDView(usedGB: s.diskUsedGB, totalGB: s.diskTotalGB, name: s.diskName, accent: Theme.disk,
-                                width: u * 11.0, height: u * 6.5, pctFontSize: u * 2.9)
-                        Text(String(format: "%.0f GB OF %.0f GB", s.diskUsedGB, s.diskTotalGB))
-                            .font(Theme.caption(u * 0.62)).foregroundColor(Theme.textMuted)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .padding(.horizontal, u * 1.8)
-    }
-
-    // MARK: - 常规布局（标准屏）：Hero + 等宽等高 4×2 网格
-    private var regular: some View {
-        let s = metrics.snapshot
-        let u = unit
-        return VStack(alignment: .leading, spacing: u * 1.0) {
-            HStack(alignment: .bottom) {
-                ClockView(date: s.date, numberSize: u * 5.4, captionSize: u * 0.6, showDayProgress: false)
-                Spacer()
-                Text("● ONLINE").font(Theme.caption(u * 0.5)).foregroundColor(Theme.cpu)
-            }
-            .padding(.horizontal, u * 2.4)
-            Rectangle().fill(Color.white.opacity(0.14)).frame(height: 1)
-            let columns = [GridItem(.flexible(), spacing: u * 0.8), GridItem(.flexible(), spacing: u * 0.8),
-                           GridItem(.flexible(), spacing: u * 0.8), GridItem(.flexible(), spacing: u * 0.8)]
-            LazyVGrid(columns: columns, alignment: .center, spacing: u * 0.8) {
-                cell("CPU · \(max(s.perCore.count, 1)) CORES") {
-                    ChipView(loads: s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16), accent: Theme.cpu, size: u * 7.4)
-                } value: {
-                    Text(String(format: "%.0f", s.cpuTotal * 100)).font(Theme.number(u * 1.95)).glow(Theme.cpu)
-                    Text("% AVG").font(Theme.mono(u * 0.6)).foregroundColor(Theme.textMuted)
-                }
-                cell("MEMORY") {
-                    DimmView(usedGB: s.memoryUsedGB, totalGB: s.memoryTotalGB, sticks: 4, accent: Theme.memory, cellSize: u * 0.8)
-                } value: {
-                    Text(String(format: "%.1f", s.memoryUsedGB)).font(Theme.number(u * 1.95)).glow(Theme.memory)
-                    Text(String(format: "/ %.0f GB", s.memoryTotalGB)).font(Theme.mono(u * 0.6)).foregroundColor(Theme.textMuted)
-                }
-                cell("NETWORK · 30S") {
-                    NetworkLanes(down: s.netDownBytesPerSec, up: s.netUpBytesPerSec, history: s.netHistory, tick: s.date)
-                        .frame(width: u * 9.4, height: u * 8.2)
-                } value: {
-                    let d = RateFormatter.string(s.netDownBytesPerSec), uu = RateFormatter.string(s.netUpBytesPerSec)
-                    HStack(alignment: .firstTextBaseline, spacing: u * 0.45) {
-                        Text("▼").font(.system(size: u * 0.8, weight: .bold)).foregroundColor(Theme.netDown)
-                        Text(d.value).font(Theme.number(u * 1.5)).glow(Theme.netDown)
-                        Text(d.unit).font(Theme.mono(u * 0.5)).foregroundColor(Theme.textMuted)
-                        Text("▲").font(.system(size: u * 0.7, weight: .bold)).foregroundColor(Theme.netUp)
-                        Text(uu.value).font(Theme.number(u * 1.5)).glow(Theme.netUp)
-                        Text(uu.unit).font(Theme.mono(u * 0.5)).foregroundColor(Theme.netUp.opacity(0.8))
-                    }
-                    .lineLimit(1)
-                }
-                cell("DISK") {
-                    VStack(spacing: u * 0.45) {
-                        SSDView(usedGB: s.diskUsedGB, totalGB: s.diskTotalGB, name: s.diskName, accent: Theme.disk,
-                                width: u * 8.0, height: u * 3.5, pctFontSize: u * 1.45)
-                    }
-                } value: {
-                    Text(String(format: "%.0f", s.diskTotalGB)).font(Theme.number(u * 1.95)).glow(.white)
-                    Text("GB TOTAL").font(Theme.mono(u * 0.6)).foregroundColor(Theme.textMuted)
-                }
-                ghostCell("GPU · PHASE 2") { ChipView(loads: Array(repeating: 0.08, count: 16), accent: Theme.netUp, size: u * 7.4) }
-                ghostCell("BATTERY · PHASE 2") { SSDView(usedGB: 98, totalGB: 100, name: "POWER", accent: Theme.disk, width: u * 7.4, height: u * 7.4, pctFontSize: u * 2.0, showsCapacity: false) }
-                ghostCell("POWER · PHASE 2") { RoundedRectangle(cornerRadius: u * 0.8).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 6])).foregroundColor(.white.opacity(0.35)).frame(width: u * 7.4, height: u * 7.4) }
-                ghostCell("RESERVED · PHASE 2") { RoundedRectangle(cornerRadius: u * 0.8).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 6])).foregroundColor(.white.opacity(0.35)).frame(width: u * 7.4, height: u * 7.4) }
-            }
-            .padding(.horizontal, u * 1.2)
-        }
-        .padding(.vertical, u * 2.2)
-    }
-
-    private func cell<C: View, V: View>(_ title: String, @ViewBuilder content: () -> C, @ViewBuilder value: () -> V) -> some View {
-        VStack(spacing: unit * 0.5) {
-            Text(title).font(Theme.caption(unit * 0.48)).foregroundColor(Theme.textMuted).frame(maxWidth: .infinity, alignment: .leading)
-            content().frame(maxHeight: .infinity)
-            HStack(alignment: .firstTextBaseline, spacing: 6) { value() }
-        }
-        .padding(.horizontal, unit * 0.6)
-    }
-
-    private func ghostCell<C: View>(_ title: String, @ViewBuilder content: () -> C) -> some View {
-        VStack(spacing: unit * 0.5) {
-            Text(title).font(Theme.caption(unit * 0.48)).foregroundColor(Theme.textMuted).frame(maxWidth: .infinity, alignment: .leading)
-            content().frame(maxHeight: .infinity).opacity(0.42)
-            Text("PHASE 2").font(Theme.caption(unit * 0.5)).foregroundColor(Theme.textMuted)
-        }
-        .padding(.horizontal, unit * 0.6)
-    }
-
-    private var divider: some View {
-        Rectangle()
-            .fill(LinearGradient(colors: [.clear, Color.white.opacity(0.16), .clear], startPoint: .top, endPoint: .bottom))
-            .frame(width: 1, height: size.height * 0.6)
+        .clipped()
     }
 }

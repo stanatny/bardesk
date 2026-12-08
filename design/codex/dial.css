@@ -1,0 +1,80 @@
+:root{
+  color-scheme:dark;
+  --fg:#eef3ff; --secondary:#b0bdd3; --dim:#8190ad; --rule:#67769660;
+  --clock:#deefff; --cpu:#92f1cd; --ram:#d7c0ff; --net:#ffacd3; --disk:#ffd2a0;
+  --green:#73e4b9; --yellow:#ffce72; --red:#ff908a;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --number:"DIN Alternate","Avenir Next Condensed","Helvetica Neue",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+}
+*{box-sizing:border-box}
+html,body,main{margin:0;width:100%;height:100%;overflow:hidden}
+body{background:#101629;color:var(--fg);font-family:var(--sans);font-variant-numeric:tabular-nums}
+main{position:relative;isolation:isolate;display:grid;grid-template-rows:48px 1fr;padding:18px 42px 30px}
+main::before,main::after{content:"";position:absolute;z-index:-1;inset:0;pointer-events:none}
+main::before{background:url("../../assets/backgrounds/strip/nebula-1920x480.png") center/cover no-repeat;opacity:.34}
+.regular main::before{background-image:url("../../assets/backgrounds/regular/nebula-1920x1088.png");opacity:.39}
+main::after{background:linear-gradient(107deg,#151b31c2 0%,#151b3152 36%,#161a3010 70%,#131a2b8a 100%)}
+.mast,.brand,.machine,.heading,.value,.minor,.hero,.hero-info,.hero-top,.info-pair{display:flex;align-items:center}
+.mast{justify-content:space-between;border-bottom:1px solid var(--rule)}
+.brand{gap:10px;font-size:25px;font-weight:650;letter-spacing:-.06em}
+.brand-mark{display:grid;gap:3px;transform:skewX(-18deg)}
+.brand-mark i{display:block;width:17px;height:3px;background:#90e8cd}
+.brand-mark i:nth-child(2){width:13px;background:#c7abf3}
+.brand-mark i:nth-child(3){width:9px;background:#ffc486}
+.machine{gap:17px;color:var(--secondary);font:500 14px var(--mono);letter-spacing:.07em}
+.machine span+span{border-left:1px solid var(--rule);padding-left:17px}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));min-height:0}
+.cell{min-width:0;min-height:0;position:relative;display:grid;grid-template-rows:36px minmax(0,1fr) 65px 28px;padding:26px 29px 10px}
+.cell+.cell::before{position:absolute;content:"";left:0;top:8%;bottom:2%;width:1px;background:linear-gradient(transparent,var(--rule) 22%,var(--rule) 80%,transparent)}
+.heading{gap:10px;align-self:start}
+h2{font:550 21px var(--sans);letter-spacing:.03em;margin:0}
+.en,.minor,.hero-top,.info-pair,.ghost-value{font:500 14px var(--mono);letter-spacing:.06em}
+.en{color:var(--dim)}
+.stage{align-self:center;justify-self:center;width:100%;height:100%;min-height:0;display:flex;align-items:center;justify-content:center}
+.stage svg{display:block;width:100%;height:100%;max-width:345px;max-height:255px;overflow:visible}
+svg text{font-family:var(--mono);font-weight:500}
+.value{align-self:center;justify-content:center;gap:6px;white-space:nowrap;height:100%;line-height:1}
+.num,.clock-time{font:700 61px/.95 var(--number);letter-spacing:-.035em;color:var(--accent);text-shadow:0 0 19px color-mix(in srgb,var(--accent) 24%,transparent)}
+.unit{align-self:center;color:var(--secondary);font:550 19px var(--mono)}
+.clock .num{font-size:69px}
+.clock{--accent:var(--clock)}.cpu{--accent:var(--cpu)}.ram{--accent:var(--ram)}.net{--accent:var(--net)}.disk{--accent:var(--disk)}
+.minor{justify-content:center;color:var(--secondary);letter-spacing:.025em;align-self:center;white-space:nowrap}
+.net .num{font-size:48px}
+.net .unit{font-size:15px}
+.down{color:var(--dim);font:550 33px var(--number)}
+.arrow{font:550 24px var(--sans);color:var(--accent)}
+.down-arrow{color:var(--dim)}
+.pair-gap{height:25px;width:1px;background:var(--rule);margin:0 9px}
+.regular main{padding:23px 55px 30px;grid-template-rows:55px minmax(180px,22%) 1fr}
+.regular .grid{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));border-top:1px solid var(--rule)}
+.regular .cell{padding:21px 30px 15px;grid-template-rows:36px minmax(0,1fr) 62px 25px}
+.regular .cell:nth-child(5)::before{display:none}
+.regular .cell:nth-child(n+5){border-top:1px solid var(--rule)}
+.regular .stage svg{max-height:240px;max-width:305px}
+.hero{justify-content:space-between;gap:28px;padding:6px 24px 12px}
+.clock-time{color:var(--clock);font-size:clamp(88px,8vw,143px);font-weight:700;line-height:.95;padding-right:22px}
+.seconds{font-size:.38em;color:#a1c9ea;letter-spacing:-.04em;padding-left:.13em}
+.hero-top{color:var(--secondary);gap:18px;align-items:baseline;margin:0 0 9px 4px}
+.hero-top strong{font:550 23px var(--sans);letter-spacing:.025em;color:var(--fg)}
+.hero-info{width:auto;gap:16px;justify-content:flex-end}
+.hero-dial{height:150px;width:176px;opacity:.98}
+.hero-dial svg{width:100%;height:100%}
+.hero-details{display:grid;gap:15px;width:225px}
+.info-pair{justify-content:space-between;color:var(--secondary);font-size:15px}
+.info-pair b{font-weight:500;color:var(--fg)}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:-3px}
+.week i{height:4px;background:#465069}.week i.on{background:#a8c6dc}
+.ghost{--accent:#8493b0}
+.ghost .heading{color:#aeb9ce}.ghost .en{color:#8290ac}
+.ghost .stage{color:#99acc7;opacity:.62}
+.ghost .stage svg{width:76%;max-height:152px}
+.ghost-value{color:#97a5bf;text-align:center;font-size:16px;letter-spacing:.16em}
+.ghost .minor{font-family:var(--sans);color:#8997b0;letter-spacing:.08em}
+/* 固定每组数字和单位的槽位，避免 9 到 10 或 99 到 100 时挪动旁边的文字。 */
+.value .num{display:inline-block;font-variant-numeric:tabular-nums;text-align:right}
+.cpu .num,.disk .num{width:3ch}
+.cpu .unit,.disk .unit{width:3ch;text-align:left}
+.ram .num,.net .num{width:3ch}
+.net .down{display:inline-block;width:2ch;text-align:center}
+.clock .num{width:5ch;text-align:center}

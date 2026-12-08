@@ -15,11 +15,22 @@ enum LayoutMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-/// 一块屏幕的适配档：布局 / 缩放 / 背景主题
+/// 一块屏幕的适配档：布局 / 缩放 / 背景 / 皮肤（背景与皮肤独立选择）
 struct DisplayProfile: Codable, Equatable {
     var layout: LayoutMode = .auto
     var scale: Double = 1.0          // 0.75...2.0，1.0 = 自动
     var background: String = "nebula"
+    var skin: Skin = .dial           // 旧配置缺少该字段时默认 A「刻度台」
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        layout = try c.decodeIfPresent(LayoutMode.self, forKey: .layout) ?? .auto
+        scale = try c.decodeIfPresent(Double.self, forKey: .scale) ?? 1.0
+        background = try c.decodeIfPresent(String.self, forKey: .background) ?? "nebula"
+        skin = try c.decodeIfPresent(Skin.self, forKey: .skin) ?? .dial
+    }
 
     /// 以屏幕高度为基准的基础单位（紧凑按 /24，常规按 /40），用户缩放叠加
     func baseUnit(screenHeight: CGFloat, effectiveLayout: LayoutMode) -> CGFloat {

@@ -7,20 +7,11 @@ struct MetricsSnapshot: Equatable {
     var perCore: [Double] = []               // 每核心 0...1
     var memoryUsedGB: Double = 0
     var memoryTotalGB: Double = 0
-    var netDownBytesPerSec: Double = 0
-    var netUpBytesPerSec: Double = 0
     var diskUsedGB: Double = 0
     var diskTotalGB: Double = 0
     var diskName: String = "Macintosh HD"
+    var networkState: NetworkState = .detecting
     var date: Date = Date()
-    var netHistory: [Double] = []            // 最近 30 个采样的下行速率（字节/秒）
-    var inboundCounterStalled = false        // 接口入站计数不可用（出站在走、入站长期不变）
-}
-
-/// 错误：指标采集失败（日志用英文）
-enum MetricsError: Error {
-    case hostStatisticsFailed(Int32)
-    case processorInfoFailed(Int32)
 }
 
 /// 指标采集服务：每秒采样 CPU / 内存 / 网络，每 10 秒采样磁盘。
@@ -31,20 +22,23 @@ final class MetricsService: ObservableObject {
     /// 调试 / 回归测试：注入一份固定的预览数据（不启动采样）
     func usePreviewSnapshot(_ s: MetricsSnapshot) { snapshot = s }
 
+    /// 网络状态按事件更新（来自 NetworkStatusService），与定时采样无关
+    func updateNetworkState(_ state: NetworkState) {
+        var next = snapshot
+        next.networkState = state
+        snapshot = next
+    }
+
     private var timer: Timer?
     private let queue = DispatchQueue(label: "bardesk.metrics", qos: .utility)
 
     // CPU 采样状态
     private var lastCoreTicks: [(user: UInt64, system: UInt64, idle: UInt64, nice: UInt64)]?
-    // 网络采样状态
-    private var lastNetBytes: (in: UInt64, out: UInt64)?
     private var tickCounter = 0
-    private var inboundStallTicks = 0          // 入站计数连续未变的采样数
-    private var outboundMoved = false
 
     func start(interval: TimeInterval = 1.0) {
         stop()
-        // 先取一次基准值，第一秒的 CPU / 网速才不会是假数据
+        // 先取一次基准值，第一秒的 CPU 才不会是假数据
         queue.async { [weak self] in self?.primeBaseline() }
         DispatchQueue.main.async { [weak self] in self?.scheduleTick(interval: interval) }
     }
@@ -61,7 +55,6 @@ final class MetricsService: ObservableObject {
 
     private func primeBaseline() {
         _ = readCoreTicks()
-        lastNetBytes = readNetBytes()
     }
 
     private func sample() {
@@ -110,25 +103,6 @@ final class MetricsService: ObservableObject {
                 next.memoryTotalGB = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
             }
 
-            // 网络
-            let net = self.readNetBytes()
-            if let last = self.lastNetBytes {
-                let dIn = net.in &- last.in, dOut = net.out &- last.out
-                next.netDownBytesPerSec = Double(dIn)
-                next.netUpBytesPerSec = Double(dOut)
-                // 入站计数健康检查：出站持续有变化而入站连续 10 秒不变 → 该系统/驱动不上报入站
-                if dIn == 0 { self.inboundStallTicks += 1 } else { self.inboundStallTicks = 0; self.outboundMoved = false }
-                if dOut > 0 { self.outboundMoved = true }
-                let stalled = self.inboundStallTicks >= 10 && self.outboundMoved
-                if stalled != next.inboundCounterStalled {
-                    next.inboundCounterStalled = stalled
-                    if stalled { Log.warn("inbound interface counter appears stalled (outbound moving); showing download as unavailable") }
-                }
-            }
-            self.lastNetBytes = net
-            next.netHistory.append(next.netDownBytesPerSec)
-            if next.netHistory.count > 30 { next.netHistory.removeFirst(next.netHistory.count - 30) }
-
             // 磁盘（每 10 秒）
             if wantDisk {
                 let url = URL(fileURLWithPath: "/")
@@ -171,25 +145,4 @@ final class MetricsService: ObservableObject {
         return result
     }
 
-    private func readNetBytes() -> (in: UInt64, out: UInt64) {
-        var ifaddr: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return (0, 0) }
-        defer { freeifaddrs(ifaddr) }
-        var inBytes: UInt64 = 0, outBytes: UInt64 = 0
-        var ptr: UnsafeMutablePointer<ifaddrs>? = first
-        while let current = ptr {
-            let flags = Int32(current.pointee.ifa_flags)
-            let name = String(cString: current.pointee.ifa_name)
-            // 只统计活跃的物理 / Wi‑Fi 接口，排除回环与 bridge
-            if (flags & IFF_UP) != 0, (flags & IFF_RUNNING) != 0, (flags & IFF_LOOPBACK) == 0,
-               name.hasPrefix("en") {
-                if let data = current.pointee.ifa_data?.assumingMemoryBound(to: if_data.self) {
-                    inBytes &+= UInt64(data.pointee.ifi_ibytes)
-                    outBytes &+= UInt64(data.pointee.ifi_obytes)
-                }
-            }
-            ptr = current.pointee.ifa_next
-        }
-        return (inBytes, outBytes)
-    }
 }

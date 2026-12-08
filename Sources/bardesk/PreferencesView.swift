@@ -60,6 +60,12 @@ struct PreferencesView: View {
                         Text("\(s.localizedName)  ·  \(Int(s.frame.width))×\(Int(s.frame.height))").tag(s.displayID)
                     }
                 }
+                Picker("皮肤", selection: $model.profile.skin) {
+                    ForEach(Skin.allCases) { Text($0.title).tag($0) }
+                }
+                Picker("背景", selection: $model.profile.background) {
+                    ForEach(BackgroundTheme.allCases) { Text($0.title).tag($0.rawValue) }
+                }
                 Picker("布局", selection: $model.profile.layout) {
                     ForEach(LayoutMode.allCases) { Text($0.title).tag($0) }
                 }
@@ -77,7 +83,7 @@ struct PreferencesView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 420)
+        .frame(width: 480, height: 480)
     }
 }
 
