@@ -1,0 +1,101 @@
+<!doctype html>
+<!-- 方案 D：Radial / Cells / Waves —— 每个指标用贴合自身的图形 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="forms.css">
+<style>.screen { background-image: url("img/aurora-1920x480.png"); }</style>
+</head>
+<body>
+<div class="screen">
+  <div class="form">
+
+    <!-- 时间：小而安静 -->
+    <section class="m time">
+      <div class="cap">Tuesday · 12.08</div>
+      <div class="num t">14<b>:</b>32</div>
+      <div class="day"><i></i></div>
+      <div class="cap" style="letter-spacing:.1em">61% OF DAY</div>
+    </section>
+
+    <!-- CPU：16 核放射环，环心小数字 -->
+    <section class="m">
+      <div class="head"><span class="cap">CPU · 16 CORES</span></div>
+      <div class="ring-wrap">
+        <svg viewBox="0 0 300 300">
+          <defs>
+            <linearGradient id="coreGrad" x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0" stop-color="#0ea5e9"/><stop offset="1" stop-color="#5eead4"/>
+            </linearGradient>
+          </defs>
+          <circle cx="150" cy="150" r="58" fill="none" stroke="rgba(120,220,255,0.18)" stroke-width="1"/>
+          <g id="bars"></g>
+        </svg>
+        <div class="ring-center"><div><div class="pct num">37<small>%</small></div><div class="sub">AVG LOAD</div></div></div>
+      </div>
+    </section>
+
+    <!-- 内存：36 个容量单元（每格 1 GB） -->
+    <section class="m">
+      <div class="head"><span class="cap">Memory</span></div>
+      <div class="cells" id="cells"></div>
+      <div class="val" style="color:#ede9fe">18.2<small>/ 36 GB</small></div>
+      <div class="cap" style="color:rgba(167,139,250,.8)">pressure low</div>
+    </section>
+
+    <!-- 网络：示波器双波 -->
+    <section class="m" style="align-items:stretch">
+      <div class="head" style="align-self:center"><span class="cap">Network · 30s</span></div>
+      <div class="scope">
+        <svg viewBox="0 0 360 170" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="downGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".55"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient>
+          </defs>
+          <g class="grid">
+            <line x1="0" y1="42" x2="360" y2="42"/><line x1="0" y1="84" x2="360" y2="84"/><line x1="0" y1="126" x2="360" y2="126"/>
+            <line x1="90" y1="0" x2="90" y2="170"/><line x1="180" y1="0" x2="180" y2="170"/><line x1="270" y1="0" x2="270" y2="170"/>
+          </g>
+          <path class="down-area" d="M0,120 L30,96 L60,110 L90,70 L120,90 L150,48 L180,76 L210,34 L240,60 L270,22 L300,50 L330,30 L360,44 L360,170 L0,170 Z"/>
+          <path class="down" d="M0,120 L30,96 L60,110 L90,70 L120,90 L150,48 L180,76 L210,34 L240,60 L270,22 L300,50 L330,30 L360,44"/>
+          <path class="up" d="M0,150 L45,144 L90,148 L135,138 L180,146 L225,132 L270,140 L315,128 L360,136"/>
+          <text class="rates" x="8" y="24">▼ 12.4 MB/s</text>
+          <text class="rates up" x="250" y="24">▲ 320 KB/s</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- 磁盘：半环容量表（外环系统盘，内环外接盘） -->
+    <section class="m">
+      <div class="head"><span class="cap">Disk</span></div>
+      <div class="gauge2">
+        <svg viewBox="0 0 220 120">
+          <path class="t" d="M 20 110 A 90 90 0 0 1 200 110"/>
+          <path class="v1" d="M 20 110 A 90 90 0 0 1 200 110" stroke-dasharray="175 283"/>
+          <path class="t" d="M 50 110 A 60 60 0 0 1 170 110" stroke-width="8"/>
+          <path class="v2" d="M 50 110 A 60 60 0 0 1 170 110" stroke-width="8" stroke-dasharray="43 188"/>
+          <text class="lbl" x="110" y="92" text-anchor="middle">62%</text>
+          <text class="un" x="110" y="108" text-anchor="middle">SYSTEM</text>
+        </svg>
+      </div>
+      <div class="vols">
+        <span><b style="background:#fbbf24"></b>HD 236G</span>
+        <span><b style="background:#fb923c"></b>EXT 410G</span>
+      </div>
+    </section>
+
+  </div>
+</div>
+<script>
+  // 16 核放射条
+  const loads=[.22,.38,.55,.80,.40,.30,.48,.62,.28,.35,.44,.58,.20,.33,.50,.66];
+  const g=document.getElementById('bars'); let html='';
+  loads.forEach((l,i)=>{ const h=Math.max(6,Math.round(l*60));
+    html+=`<g transform="rotate(${i*22.5} 150 150)"><rect class="track" x="144" y="12" width="12" height="60" rx="4"/><rect class="core" x="144" y="${72-h}" width="12" height="${h}" rx="4"/></g>`; });
+  g.innerHTML=html;
+  // 36 格容量单元：18 满 + 1 部分
+  const c=document.getElementById('cells'); let ch='';
+  for(let i=0;i<36;i++){ ch+=`<i class="${i<18?'on':(i===18?'part':'')}"></i>`; }
+  c.innerHTML=ch;
+</script>
+</body>
+</html>

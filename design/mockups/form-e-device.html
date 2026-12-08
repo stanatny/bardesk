@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- 方案 E：Device —— 芯片 / 内存条 / 数据流 / 硬盘 的图标化表达 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="forms.css">
+<style>.screen { background-image: url("img/nebula-1920x480.png"); }</style>
+</head>
+<body>
+<div class="screen">
+  <div class="dev">
+
+    <section class="m" style="align-items:flex-start;padding-left:0">
+      <div class="cap">Tuesday · 12.08</div>
+      <div class="num" style="font-size:64px;font-weight:600;line-height:1;color:#f4fbff">14<span style="color:var(--cyan)">:</span>32</div>
+      <div class="cap" style="margin-top:8px">Day 61% · Week 15%</div>
+    </section>
+
+    <!-- CPU：芯片 + 4×4 核心，格子内液面高度 = 负载 -->
+    <section class="m">
+      <div class="chip"><span class="pins l"></span><span class="pins r"></span>
+        <div class="g" id="cores"></div>
+      </div>
+      <div class="val" style="color:#ccfbf1">37<small>% · 16C</small></div>
+    </section>
+
+    <!-- 内存：两根 DIMM，各 12 单元 -->
+    <section class="m">
+      <div class="dimm">
+        <div class="stick" id="s1"></div>
+        <div class="stick" id="s2"></div>
+      </div>
+      <div class="val" style="color:#ede9fe">18.2<small>/ 36 GB</small></div>
+    </section>
+
+    <!-- 网络：三条数据车道上的光点 + 底部波形 -->
+    <section class="m" style="align-items:stretch">
+      <div class="flow">
+        <svg viewBox="0 0 360 150" preserveAspectRatio="none">
+          <line class="lane" x1="0" y1="40" x2="360" y2="40"/>
+          <line class="lane" x1="0" y1="70" x2="360" y2="70"/>
+          <line class="lane" x1="0" y1="100" x2="360" y2="100"/>
+          <g id="dots"></g>
+          <path d="M0,128 L30,118 L60,124 L90,104 L120,114 L150,92 L180,106 L210,84 L240,98 L270,78 L300,90 L330,80 L360,88 L360,150 L0,150 Z" fill="rgba(34,211,238,.28)"/>
+          <path d="M0,128 L30,118 L60,124 L90,104 L120,114 L150,92 L180,106 L210,84 L240,98 L270,78 L300,90 L330,80 L360,88" fill="none" stroke="#22d3ee" stroke-width="2"/>
+          <text x="8" y="22" class="num" font-size="22" fill="#e6fbff">▼ 12.4 MB/s</text>
+          <text x="262" y="22" class="num" font-size="18" fill="#f472b6">▲ 320 KB/s</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- 磁盘：SSD 外形，液面 = 占用 -->
+    <section class="m">
+      <div class="ssd">
+        <div class="fill"></div>
+        <div class="top"><span>MACINTOSH HD</span><span>SSD</span></div>
+        <div class="pct">62%</div>
+      </div>
+      <div class="cap">236 GB OF 381 GB</div>
+    </section>
+
+  </div>
+</div>
+<script>
+  const loads=[.22,.38,.55,.80,.40,.30,.48,.62,.28,.35,.44,.58,.20,.33,.50,.66];
+  document.getElementById('cores').innerHTML=loads.map(l=>`<i style="--h:${Math.round(l*100)}%"></i>`).join('');
+  const stick=(on)=>Array.from({length:12},(_,i)=>`<i class="${i<on?'on':''}"></i>`).join('');
+  document.getElementById('s1').innerHTML=stick(12); document.getElementById('s2').innerHTML=stick(6);
+  // 车道光点：下行两条密，上行一条稀
+  const lanes=[{y:40,n:11,c:'down'},{y:70,n:9,c:'down'},{y:100,n:4,c:'up'}];
+  let d=''; lanes.forEach((L,k)=>{ for(let i=0;i<L.n;i++){ const x=(i*360/L.n + k*23)%360; const r=(L.c==='down')?3.2:2.4; d+=`<circle class="dot ${L.c==='up'?'up':''}" cx="${x.toFixed(1)}" cy="${L.y}" r="${r}"/>`; } });
+  document.getElementById('dots').innerHTML=d;
+</script>
+</body>
+</html>

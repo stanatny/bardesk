@@ -1,0 +1,108 @@
+/* 形式化指标：图形做主角，数字做注解。无框、大留白。 */
+:root {
+  --text: #eaf6ff;
+  --muted: rgba(200, 225, 255, 0.60);
+  --cyan: #22d3ee;
+  --teal: #2dd4bf;
+  --violet: #a78bfa;
+  --magenta: #f472b6;
+  --amber: #fbbf24;
+  --num: "DIN Alternate", "Avenir Next Condensed", "Helvetica Neue", sans-serif;
+  --mono: "SF Mono", "Menlo", monospace;
+  --cjk: "PingFang SC", "Helvetica Neue", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; background: #05070c; }
+body { font-family: var(--cjk); color: var(--text); -webkit-font-smoothing: antialiased; }
+.screen { position: relative; width: 100%; height: 100%; overflow: hidden; background-size: cover; background-position: center; }
+.screen::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(3,5,10,0.35), rgba(3,5,10,0.55)); pointer-events: none; }
+.num { font-family: var(--num); font-variant-numeric: tabular-nums; }
+.cap { font-family: var(--mono); font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+.val { font-family: var(--num); font-size: 26px; font-weight: 600; color: var(--text); }
+.val small { font-size: 14px; color: var(--muted); font-weight: 500; margin-left: 3px; font-family: var(--mono); }
+
+/* ---- 方案 D：Radial / Cells / Waves ---- */
+.form { position: relative; z-index: 1; display: grid; grid-template-columns: 250px 1.15fr 1fr 1.45fr 1fr; height: 100%; padding: 34px 44px 30px; align-items: center; gap: 0; }
+.form .m { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0 18px; }
+.form .m + .m::before { content: ""; position: absolute; left: 0; top: 70px; bottom: 70px; width: 1px; background: linear-gradient(180deg, transparent, rgba(255,255,255,0.16), transparent); }
+.form .head { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 10px; }
+.form .foot { margin-top: 2px; }
+
+/* 时间：小巧，带日期与一天进度 */
+.form .time { align-items: flex-start; padding-left: 0; }
+.form .time .t { font-size: 64px; line-height: 1; font-weight: 600; color: #f4fbff; }
+.form .time .t b { color: var(--cyan); font-weight: 600; }
+.form .time .d { margin-top: 10px; }
+.form .day { width: 170px; height: 4px; margin-top: 14px; border-radius: 2px; background: rgba(255,255,255,0.12); position: relative; overflow: hidden; }
+.form .day i { position: absolute; inset: 0 auto 0 0; width: 61%; background: linear-gradient(90deg, transparent, var(--cyan)); border-radius: 2px; }
+
+/* CPU：放射状核心环 */
+.ring-wrap { position: relative; width: 300px; height: 300px; }
+.ring-wrap svg { width: 300px; height: 300px; overflow: visible; filter: drop-shadow(0 0 8px rgba(45,212,191,0.55)); }
+.ring-wrap .core { fill: url(#coreGrad); }
+.ring-wrap .track { fill: rgba(120,220,255,0.10); }
+.ring-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.ring-center .pct { font-size: 54px; font-weight: 600; color: #f4fbff; line-height: 1; }
+.ring-center .pct small { font-size: 22px; color: var(--muted); }
+.ring-center .sub { font-family: var(--mono); font-size: 12px; letter-spacing: 0.2em; color: var(--muted); margin-top: 4px; }
+
+/* 内存：容量单元（每格 1 GB，3 行 × 12） */
+.cells { display: grid; grid-template-columns: repeat(12, 18px); grid-auto-rows: 18px; gap: 6px; }
+.cells i { display: block; border-radius: 4px; background: rgba(167,139,250,0.10); box-shadow: inset 0 0 0 1px rgba(167,139,250,0.25); }
+.cells i.on { background: var(--violet); box-shadow: 0 0 10px rgba(167,139,250,0.75); }
+.cells i.part { background: linear-gradient(90deg, var(--violet) 20%, rgba(167,139,250,0.10) 20%); box-shadow: inset 0 0 0 1px rgba(167,139,250,0.4); }
+
+/* 网络：示波器双波 */
+.scope { width: 100%; height: 170px; }
+.scope svg { width: 100%; height: 170px; overflow: visible; }
+.scope .grid line { stroke: rgba(120,220,255,0.10); stroke-width: 1; }
+.scope .down-area { fill: url(#downGrad); }
+.scope .down { fill: none; stroke: var(--cyan); stroke-width: 2.4; stroke-linejoin: round; filter: drop-shadow(0 0 6px rgba(34,211,238,0.8)); }
+.scope .up { fill: none; stroke: var(--magenta); stroke-width: 1.6; stroke-dasharray: 4 4; opacity: 0.85; }
+.scope .rates { font-family: var(--num); font-size: 20px; fill: #e6fbff; }
+.scope .rates.up { fill: var(--magenta); }
+
+/* 磁盘：半环容量表 */
+.gauge2 { position: relative; width: 220px; height: 120px; }
+.gauge2 svg { width: 220px; height: 120px; overflow: visible; }
+.gauge2 .t { fill: none; stroke: rgba(255,255,255,0.12); stroke-width: 14; stroke-linecap: round; }
+.gauge2 .v1 { fill: none; stroke: var(--amber); stroke-width: 14; stroke-linecap: round; filter: drop-shadow(0 0 8px rgba(251,191,36,0.7)); }
+.gauge2 .v2 { fill: none; stroke: #fb923c; stroke-width: 14; stroke-linecap: butt; opacity: 0.9; }
+.gauge2 .lbl { font-family: var(--num); font-size: 30px; fill: #fffbeb; }
+.gauge2 .un { font-family: var(--mono); font-size: 11px; fill: var(--muted); letter-spacing: 0.15em; }
+.vols { display: flex; gap: 16px; font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: 0.08em; }
+.vols b { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+
+/* ---- 方案 E：Device / 图标化 ---- */
+.dev { position: relative; z-index: 1; display: grid; grid-template-columns: 240px 1.2fr 1fr 1.4fr 1fr; height: 100%; padding: 36px 44px 32px; align-items: center; }
+.dev .m { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 0 16px; position: relative; }
+.dev .m + .m::before { content: ""; position: absolute; left: 0; top: 80px; bottom: 80px; width: 1px; background: linear-gradient(180deg, transparent, rgba(255,255,255,0.14), transparent); }
+
+/* CPU 芯片：外框 + 4×4 核心格 */
+.chip { position: relative; width: 190px; height: 190px; border-radius: 18px; border: 1.5px solid rgba(45,212,191,0.55); padding: 18px; box-shadow: 0 0 0 6px rgba(45,212,191,0.06), inset 0 0 30px rgba(45,212,191,0.08); }
+.chip::before, .chip::after { content: ""; position: absolute; left: 50%; transform: translateX(-50%); width: 160px; height: 6px; background: repeating-linear-gradient(90deg, rgba(45,212,191,0.5) 0 4px, transparent 4px 12px); }
+.chip::before { top: -12px; } .chip::after { bottom: -12px; }
+.chip .g { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); gap: 8px; height: 100%; }
+.chip .g i { border-radius: 6px; background: rgba(45,212,191,0.12); box-shadow: inset 0 0 0 1px rgba(45,212,191,0.3); position: relative; overflow: hidden; }
+.chip .g i::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--h); background: var(--teal); box-shadow: 0 0 10px rgba(45,212,191,0.7); }
+.chip .pins { position: absolute; top: 18px; bottom: 18px; width: 6px; background: repeating-linear-gradient(180deg, rgba(45,212,191,0.5) 0 4px, transparent 4px 12px); }
+.chip .pins.l { left: -12px; } .chip .pins.r { right: -12px; }
+
+/* 内存条：两根 DIMM，各 12 单元 */
+.dimm { display: flex; flex-direction: column; gap: 10px; }
+.dimm .stick { display: grid; grid-template-columns: repeat(12, 14px); gap: 4px; padding: 7px 9px; border-radius: 5px; background: rgba(167,139,250,0.08); box-shadow: inset 0 0 0 1px rgba(167,139,250,0.35); }
+.dimm .stick i { height: 20px; border-radius: 2px; background: rgba(167,139,250,0.12); }
+.dimm .stick i.on { background: var(--violet); box-shadow: 0 0 8px rgba(167,139,250,0.7); }
+
+/* 网络：流动的光点 + 波形 */
+.flow { position: relative; width: 100%; height: 150px; }
+.flow svg { width: 100%; height: 150px; overflow: visible; }
+.flow .lane { stroke: rgba(34,211,238,0.18); stroke-width: 1; stroke-dasharray: 2 6; }
+.flow .dot { fill: var(--cyan); filter: drop-shadow(0 0 6px var(--cyan)); }
+.flow .dot.up { fill: var(--magenta); filter: drop-shadow(0 0 6px var(--magenta)); }
+
+/* 磁盘：SSD 外形 + 填充 */
+.ssd { position: relative; width: 220px; height: 130px; border-radius: 10px; border: 1.5px solid rgba(251,191,36,0.55); padding: 12px; box-shadow: inset 0 0 24px rgba(251,191,36,0.08); overflow: hidden; }
+.ssd .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 62%; background: linear-gradient(180deg, rgba(251,191,36,0.0), rgba(251,191,36,0.55)); border-top: 2px solid var(--amber); box-shadow: 0 0 14px rgba(251,191,36,0.7); }
+.ssd .top { position: relative; display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; letter-spacing: 0.15em; color: var(--muted); }
+.ssd .pct { position: absolute; right: 12px; bottom: 10px; font-family: var(--num); font-size: 34px; color: #fffbeb; }
