@@ -1,0 +1,24 @@
+# AGENTS.md — bardesk 项目规则
+
+## 项目定位
+
+macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台仅 macOS，目标机器首先是用户的 M4 Max。产品语言与交互以 `docs/01-需求与交互设计.md` 为准，视觉设计以 `docs/03-视觉设计方案-v1.md` 为准（第一版设计方案，后续迭代在其变更记录登记或发布 v2 替代），技术判断以 `docs/02-技术调研底稿.md` 为准；三份文档共用事实底座，不得相互矛盾。飞书文档只是只读快照，冲突时以仓库为准。
+
+## 阅读顺序
+
+`README.md` → `docs/01-需求与交互设计.md` → `docs/03-视觉设计方案-v1.md` → `docs/02-技术调研底稿.md` → `DECISIONS.md` → `OPEN_LOOPS.md` → `HANDOFF.md`。
+
+## 工作规则
+
+- 需求与交互设计冻结为 v1.0 之前，不写产品代码；允许写技术验证用的小型测试程序（列入 OPEN_LOOPS 的 T 项）。
+- 新信息先做影响分析：只有改变目标用户、体验、可行性、范围或风险时才更新决策与方案；否则只沉淀证据。
+- 决策变化更新 `DECISIONS.md`，问题开闭更新 `OPEN_LOOPS.md`，阶段/路线/默认下一步变化更新 `HANDOFF.md`。旧决策标"已替代"并保留，不删除。
+- 区分：已证实事实 / 直接推断 / 工作假设 / 生效决策 / Demo 临时方案 / 正式化要求 / 已替代路线 / 待验证问题。
+- 面向用户的决策稿定稿前运行 `humanizer-zh`，并用 exploring-product-directions 的 `check_decision_doc.py` 检查。
+- 代码注释中文，日志与错误信息英文，格式化遵循 Swift 官方工具（swift-format / swiftlint）。完成开发后不自动提交，等待用户 review。
+- 不把凭据、个人绝对路径写入将公开的仓库文档；本机路径只出现在 HANDOFF 的"本机环境"小节。
+
+## 仓库
+
+- 个人 GitHub：`stanatny`；工作目录 `~/Developer/GitHub/bardesk`。
+- 可见性 public 已由用户授权（2026-12-08）；仓名待用户确认后创建远端。
