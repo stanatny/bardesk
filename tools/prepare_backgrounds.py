@@ -16,7 +16,7 @@ CANDIDATES = ROOT / "assets" / "backgrounds" / "candidates"
 STRIP_OUT = ROOT / "assets" / "backgrounds" / "strip"
 REGULAR_OUT = ROOT / "assets" / "backgrounds" / "regular"
 DESIGN_OUT = ROOT / "design" / "mockups" / "img"
-SHEET = ROOT / "design" / "background-candidates-sheet.png"
+SHEET = ROOT / "docs" / "assets" / "design" / "background-candidates.png"
 
 LABELS = {
     "aurora": "1 Aurora / 极光",

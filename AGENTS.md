@@ -2,11 +2,11 @@
 
 ## 项目定位
 
-macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台仅 macOS，目标机器首先是用户的 M4 Max。产品语言与交互以 `docs/01-需求与交互设计.md` 为准，视觉设计以 `docs/03-视觉设计方案-v1.md` 为准（第一版设计方案，后续迭代在其变更记录登记或发布 v2 替代），技术判断以 `docs/02-技术调研底稿.md` 为准；三份文档共用事实底座，不得相互矛盾。飞书文档只是只读快照，冲突时以仓库为准。
+macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台仅 macOS，目标机器首先是用户的 M4 Max。产品语言与交互以 `docs/需求与交互设计.md` 为准，视觉设计以 `docs/视觉设计方案-v1.md` 为准（第一版设计方案，后续迭代在其变更记录登记或发布 v2 替代），技术判断以 `docs/技术调研底稿.md` 为准；三份文档共用事实底座，不得相互矛盾。飞书文档只是只读快照，冲突时以仓库为准。
 
 ## 阅读顺序
 
-`README.md` → `docs/01-需求与交互设计.md` → `docs/03-视觉设计方案-v1.md` → `docs/02-技术调研底稿.md` → `DECISIONS.md` → `OPEN_LOOPS.md` → `HANDOFF.md`。
+`README.md` → `docs/需求与交互设计.md` → `docs/视觉设计方案-v1.md` → `docs/技术调研底稿.md` → `DECISIONS.md` → `OPEN_LOOPS.md` → `HANDOFF.md`。
 
 ## 工作规则
 
@@ -22,3 +22,9 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 - 个人 GitHub：`stanatny`；工作目录 `~/Developer/GitHub/bardesk`。
 - 可见性 public 已由用户授权（2026-12-08）；仓名待用户确认后创建远端。
+
+## 文档与资产位置
+
+- `docs/` 只放文档，文件名不带编号；文档引用的图片统一放 `docs/assets/<主题>/`，用相对路径引用。
+- `design/` 放可编辑的设计源文件（HTML/CSS）；渲染产物需要被文档引用时，输出到 `docs/assets/design/`。
+- `assets/backgrounds/` 放生成的背景图与 `sources.json`；`tools/` 放可复现的生成脚本。

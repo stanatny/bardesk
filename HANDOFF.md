@@ -12,9 +12,9 @@
 
 ## 主路线
 
-设计依据：`docs/03-视觉设计方案-v1.md`（第一版设计方案，开发以此为准）。
+设计依据：`docs/视觉设计方案-v1.md`（第一版设计方案，开发以此为准）。
 
-macOS 原生应用：SwiftUI 默认桌面（紧凑/常规两套布局，以屏高为基准单位）+ AppKit 置顶窗口（`.floating` + `.canJoinAllSpaces + .fullScreenAuxiliary`）+ DisplayProfileStore 适配档 + MetricsService 1 s 轮询 + Carbon 热键。详见 `docs/02` §3。
+macOS 原生应用：SwiftUI 默认桌面（紧凑/常规两套布局，以屏高为基准单位）+ AppKit 置顶窗口（`.floating` + `.canJoinAllSpaces + .fullScreenAuxiliary`）+ DisplayProfileStore 适配档 + MetricsService 1 s 轮询 + Carbon 热键。详见 `docs/技术调研底稿.md` §3。
 
 ## 本机环境（仅本机参考）
 
