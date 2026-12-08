@@ -1,0 +1,17 @@
+# macOS
+.DS_Store
+*.swp
+
+# Xcode / Swift Package Manager
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Secrets & local-only
+.env
+*.private.*
