@@ -5,6 +5,10 @@ cd "$(dirname "$0")/.."
 
 swift build -c release
 
+# 版本号：优先取当前提交的 tag（vX.Y.Z），否则 0.1.0
+VERSION=$(git describe --tags --exact-match 2>/dev/null | sed 's/^v//')
+VERSION=${VERSION:-0.1.0}
+
 APP="build/bardesk.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -19,7 +23,7 @@ ICNS=$(find -L "$APP/Contents/Resources" -name AppIcon.icns -print -quit)
 [ -f "$ICNS" ] && cp "$ICNS" "$APP/Contents/Resources/AppIcon.icns"
 [ -f "$APP/Contents/Resources/AppIcon.icns" ] || { echo "ERROR: AppIcon.icns missing"; exit 1; }
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -29,8 +33,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>bardesk</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
