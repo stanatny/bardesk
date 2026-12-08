@@ -1,0 +1,28 @@
+# 打 tag（v*）时在 GitHub 的 macOS runner 上构建并发布到 Releases。
+# 不需要任何 Apple 证书：应用为 ad-hoc 签名，用户通过「系统设置 → 隐私与安全性 → 仍要打开」放行一次。
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14          # Apple Silicon runner
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: swift --version
+      - name: Build, bundle and package
+        run: ./scripts/package.sh
+      - name: Upload to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release create "$TAG" dist/*.zip dist/*.sha256 \
+            --title "$TAG" --generate-notes || gh release upload "$TAG" dist/*.zip dist/*.sha256 --clobber
