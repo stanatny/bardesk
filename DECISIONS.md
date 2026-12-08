@@ -130,3 +130,46 @@
 - 状态：生效
 - 结论：视觉设计沉淀为 `docs/视觉设计方案-v1.md`，标明为第一版设计方案（v1.0 定稿）；后续迭代在其变更记录登记，重大改版发布 v2 文件替代。开发以仓库文档为准，飞书文档仅为只读快照。
 - 依据：用户"设计稿沉淀到仓库里变成 Markdown，以后按仓库文档设计；标明第一版，后面迭代可能更新"。
+
+## D-019 工程形态：Swift Package + 纯 AppKit 入口，CLT 可构建
+
+- 日期：2026-12-08
+- 状态：生效
+- 结论：不使用 xcodeproj / XcodeGen；`Package.swift` + `swift build` 即可构建，`scripts/make-app.sh` 组装 `build/bardesk.app`（ad-hoc 签名）。入口为纯 AppKit（`main.swift`），SwiftUI 仅做内容视图。
+- 依据：本机只有 Command Line Tools（Swift 6.4.2，无 Xcode）；开源仓库用 CLT 即可参与。
+- 约束：CLT 的 SDK 缺少 SwiftUI 宏插件，`@State` 不可用（改用 `@StateObject`/ObservableObject）；SwiftUI `Settings` 场景会自动创建空窗口，菜单栏应用不使用。
+
+## D-020 渲染约束：禁用 SwiftUI Canvas，用形状绘制
+
+- 日期：2026-12-08
+- 状态：生效
+- 结论：所有元件用 SwiftUI 形状 / Path 绘制，不使用 `Canvas`；背景用 `Image`；动画（网络光点）仅在速率 > 50 KB/s 时以 4 fps 驱动 `TimelineView`，空闲暂停。
+- 依据：实测每个 `Canvas` 触发 ~270 MB GPU 堆分配（3 个 Canvas → 461 MB footprint）；改为形状后 footprint 31 MB、空闲 CPU 0.5–0.7%（目标 ≤ 80 MB / ≤ 1%）。逐格 `.shadow` 也会在每次刷新重算模糊，阴影只加在整块一层。
+- 附加规则：NSHostingView 必须 `sizingOptions = []` + `autoresizingMask = [.width, .height]`，否则内容反尺寸会把窗口缩小。
+
+## D-021 置顶层级高于菜单栏
+
+- 日期：2026-12-08
+- 状态：生效
+- 结论：置顶时窗口 level = `statusBar + 1`，完全盖住目标屏（含菜单栏与 Dock）；关闭置顶退回 `.normal`。
+- 依据：用户试用反馈"预期状态栏也要被遮挡住"；floating 层级低于菜单栏。
+
+## D-022 首次启动选屏，记住选择
+
+- 日期：2026-12-08
+- 状态：生效
+- 结论：无已绑定屏幕时弹选屏面板，用户选定后持久化显示器 ID；找不到已绑定屏（被移除）才再次询问；启动不再自动挑屏。
+- 依据：用户原话；v1.0 中"自动推荐"改为"面板内标推荐、由用户确认"。
+
+## D-023 状态栏快捷操作
+
+- 日期：2026-12-08
+- 状态：生效
+- 结论：菜单栏图标提供显示/隐藏、背景（六主题，按屏记忆）、屏幕切换、重新选屏、保持置顶、偏好、退出。
+- 依据：用户希望状态栏图标带切屏、切主题等快捷操作。
+
+## D-024 窗口承载规则（真机踩坑）
+
+- 日期：2026-12-08
+- 状态：生效
+- 结论：NSHostingView 直接做 contentView，`autoresizingMask = [.width, .height]`；窗口尺寸用 `lockFrame` 在 `setFrame` 中锁定为目标屏；**绝不手动设置 contentView.frame**（它是窗口内坐标，设成屏幕坐标会把内容推出窗口导致全黑）；不要用 `sizingOptions = []`（宿主不再布局）。

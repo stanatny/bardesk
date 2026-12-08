@@ -28,3 +28,10 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 - `docs/` 只放文档，文件名不带编号；文档引用的图片统一放 `docs/assets/<主题>/`，用相对路径引用。
 - `design/` 放可编辑的设计源文件（HTML/CSS）；渲染产物需要被文档引用时，输出到 `docs/assets/design/`。
 - `assets/backgrounds/` 放生成的背景图与 `sources.json`；`tools/` 放可复现的生成脚本。
+
+## 开发约束（实测得出）
+
+- 只用 Command Line Tools 也能构建：不要引入 xcodeproj、XcodeGen 或只在 Xcode 可用的能力；`@State` 宏在 CLT SDK 下不可编译，用 `@StateObject` / `ObservableObject`。
+- 不使用 SwiftUI `Canvas`（每个实例分配 ~270 MB GPU 堆）与逐格 `.shadow`；用形状绘制，阴影只加在整块一层。
+- `NSHostingView` 直接做 contentView 并设置 `autoresizingMask = [.width, .height]`；窗口尺寸用 `lockFrame` 锁定为目标屏；禁止手动设置 `contentView.frame`（窗口内坐标，设错会全黑）和 `sizingOptions = []`（宿主不布局）。调试渲染用 `BARDESK_SELF_CAPTURE=/path.png` 自截窗口。
+- 性能预算以 `footprint -p <pid>` 与 `top -l 4 -s 2 -pid <pid>` 稳态为准：footprint ≤ 80 MB、空闲 CPU ≤ 1%。

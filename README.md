@@ -20,3 +20,10 @@
 6. `HANDOFF.md` — 当前交接快照
 
 维护规则见 `AGENTS.md`。
+
+## 开发
+
+- 分支：`main` 稳定线，`dev` 开发线。
+- 构建：`./scripts/make-app.sh`（Swift Package，release）→ `build/bardesk.app`，双击或 `open build/bardesk.app` 运行。无需 Xcode，Command Line Tools 即可。
+- 离屏渲染设计稿：`BARDESK_RENDER_PNG=/tmp/x.png ./build/bardesk.app/Contents/MacOS/bardesk`（`BARDESK_LAYOUT=regular` 渲染主屏布局）。
+- 渲染约束见 `AGENTS.md` 与 `DECISIONS.md` D-020：不使用 SwiftUI `Canvas`。

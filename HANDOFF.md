@@ -4,11 +4,11 @@
 
 ## 当前阶段
 
-需求与交互设计 **v1.0 已冻结**（视觉 E · Device）。下一阶段：技术实施方案。全部原始问题已关闭；HF 链路已打通，背景候选与设计图已产出；剩余 Q11–Q13（内置背景清单、动效层、GPU/电池阶段）。飞书文档版：https://bytedance.larkoffice.com/docx/JiaVdWcY2orRaaxD3EecEpIJnyd。未开始开发。
+需求与交互设计 **v1.0 已冻结**。开发分支 `dev`：M0 垂直切片已实现（贴屏置顶窗口 / 实时指标 / ⌥Esc 回桌键 / 紧凑+常规布局 / 偏好面板），代码待用户 review 后提交。全部原始问题已关闭；HF 链路已打通，背景候选与设计图已产出；剩余 Q11–Q13（内置背景清单、动效层、GPU/电池阶段）。飞书文档版：https://bytedance.larkoffice.com/docx/JiaVdWcY2orRaaxD3EecEpIJnyd。未开始开发。
 
 ## 当前目标
 
-产出技术实施方案，执行 T1/T3/T8 真机验证，进入 MVP 开发。
+用户 review M0 代码并提交到 dev；解锁后做 T1 与热键手测；继续 M1（开机启动、多屏切换打磨、缩放验证 T8）。
 
 ## 主路线
 
