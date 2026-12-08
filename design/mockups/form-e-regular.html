@@ -43,10 +43,13 @@
 .reg .ghost { opacity: .42; }
 .reg .ghost .value { color: var(--muted); font-family: var(--mono); font-size: 15px; letter-spacing: .22em; }
 .reg .ghost-box { width: 206px; height: 206px; border-radius: 22px; border: 1.5px dashed rgba(255,255,255,.35); }
-.reg .net-rates { display: flex; gap: 22px; }
-.reg .net-rates .down { color: #e6fbff; text-shadow: 0 0 16px rgba(34,211,238,.6); }
-.reg .net-rates .up { color: var(--magenta); text-shadow: 0 0 16px rgba(244,114,182,.6); font-size: 40px; }
-.reg .net-rates .up small { color: rgba(244,114,182,.75); }
+.reg .net2 { gap: 26px; font-size: 46px; }
+.reg .net2 span { display: inline-flex; align-items: baseline; gap: 4px; }
+.reg .net2 i { font-style: normal; font-size: 18px; transform: translateY(-3px); }
+.reg .net2 small { font-size: 16px; margin-left: 2px; }
+.reg .net2 .down { color: #e6fbff; text-shadow: 0 0 16px rgba(34,211,238,.6); }
+.reg .net2 .up { color: var(--magenta); text-shadow: 0 0 16px rgba(244,114,182,.6); }
+.reg .net2 .up small { color: rgba(244,114,182,.8); }
 </style>
 </head>
 <body>
@@ -86,7 +89,7 @@
             <path d="M0,238 L22,226 L44,234 L66,210 L88,222 L110,196 L132,212 L154,186 L176,202 L198,178 L220,194 L240,172 L260,184" fill="none" stroke="#22d3ee" stroke-width="2.4"/>
           </svg>
         </div></div>
-        <div class="value" style="color:#e6fbff">12.4<small>MB/s ↓ · ▲ 320 KB/s</small></div>
+        <div class="value net2"><span class="down"><i>▼</i>12.4<small>MB/s</small></span><span class="up"><i>▲</i>320<small>KB/s</small></span></div>
       </section>
 
       <section class="cell">
