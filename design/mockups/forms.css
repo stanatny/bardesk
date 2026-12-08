@@ -135,3 +135,7 @@ body { font-family: var(--cjk); color: var(--text); -webkit-font-smoothing: anti
 /* 磁盘百分比：在填充区内居中，% 缩小 */
 .ssd .pct { left: 0; right: 0; bottom: 12px; text-align: center; }
 .ssd .pct small { font-size: 26px; font-weight: 600; margin-left: 2px; }
+
+/* 百分比在填充区内双向居中 */
+.ssd .fill { display: flex; align-items: center; justify-content: center; }
+.ssd .pct { position: static; left: auto; right: auto; bottom: auto; line-height: 1; }
