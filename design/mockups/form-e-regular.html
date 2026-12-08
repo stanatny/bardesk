@@ -79,11 +79,11 @@
       <section class="cell">
         <div class="cap">Network · 30s</div>
         <div class="stage"><div class="flow">
-          <svg viewBox="0 0 220 230" preserveAspectRatio="none">
-            <line class="lane" x1="0" y1="50" x2="220" y2="50"/><line class="lane" x1="0" y1="100" x2="220" y2="100"/><line class="lane" x1="0" y1="150" x2="220" y2="150"/>
+          <svg viewBox="0 0 351 285" preserveAspectRatio="none">
+            <line class="lane" x1="0" y1="72" x2="351" y2="72"/><line class="lane" x1="0" y1="128" x2="351" y2="128"/><line class="lane" x1="0" y1="184" x2="351" y2="184"/>
             <g id="dots"></g>
-            <path d="M0,170 L20,160 L40,166 L60,146 L80,156 L100,134 L120,148 L140,126 L160,140 L180,120 L200,132 L220,124 L220,230 L0,230 Z" fill="rgba(34,211,238,.28)"/>
-            <path d="M0,170 L20,160 L40,166 L60,146 L80,156 L100,134 L120,148 L140,126 L160,140 L180,120 L200,132 L220,124" fill="none" stroke="#22d3ee" stroke-width="2"/>
+            <path d="M0,236 L26,222 L52,232 L78,206 L104,220 L130,192 L156,210 L182,182 L208,200 L234,174 L260,192 L286,168 L312,186 L338,172 L351,180 L351,285 L0,285 Z" fill="rgba(34,211,238,.28)"/>
+            <path d="M0,236 L26,222 L52,232 L78,206 L104,220 L130,192 L156,210 L182,182 L208,200 L234,174 L260,192 L286,168 L312,186 L338,172 L351,180" fill="none" stroke="#22d3ee" stroke-width="2.4"/>
           </svg>
         </div></div>
         <div class="value net-rates"><span class="down">▼ 12.4<small>MB/s</small></span><span class="up">▲ 320<small>KB/s</small></span></div>
@@ -131,8 +131,8 @@
   document.getElementById('gpu').innerHTML=loads.map(l=>`<i style="--h:${Math.round(l*40)}%"></i>`).join('');
   const stick=(on)=>Array.from({length:12},(_,i)=>`<i class="${i<on?'on':''}"></i>`).join('');
   ['s1','s2','s3','s4'].forEach((id,k)=>document.getElementById(id).innerHTML=stick([12,6,0,0][k]));
-  const lanes=[{y:50,n:8,c:'down'},{y:100,n:7,c:'down'},{y:150,n:3,c:'up'}]; let d='';
-  lanes.forEach((L,k)=>{ for(let i=0;i<L.n;i++){ const x=(i*220/L.n + k*19)%220; d+=`<circle class="dot ${L.c==='up'?'up':''}" cx="${x.toFixed(1)}" cy="${L.y}" r="${L.c==='up'?2.4:3.2}"/>`; } });
+  const lanes=[{y:72,n:10,c:'down'},{y:128,n:8,c:'down'},{y:184,n:4,c:'up'}]; let d='';
+  lanes.forEach((L,k)=>{ for(let i=0;i<L.n;i++){ const x=(i*351/L.n + k*29)%351; d+=`<circle class="dot ${L.c==='up'?'up':''}" cx="${x.toFixed(1)}" cy="${L.y}" r="${L.c==='up'?3.4:4.4}"/>`; } });
   document.getElementById('dots').innerHTML=d;
 </script>
 </body>
