@@ -121,3 +121,13 @@ body { font-family: var(--cjk); color: var(--text); -webkit-font-smoothing: anti
 .dev .time-t { font-size: 84px !important; text-shadow: 0 0 22px rgba(34,211,238,.35); }
 .ssd .pct { font-size: 58px; font-weight: 700; text-shadow: 0 0 18px rgba(251,191,36,.6); }
 .dev .flow .rates { font-size: 40px; font-weight: 700; }
+
+/* 网络表头：HTML flex，左右对齐、同基线 */
+.flow { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.flow svg { flex: 1; height: auto; min-height: 110px; }
+.net-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 2px; }
+.net-head .rate { font-family: var(--num); font-size: 38px; font-weight: 700; line-height: 1; }
+.net-head .rate small { font-size: 18px; font-weight: 500; margin-left: 4px; font-family: var(--mono); color: var(--muted); }
+.net-head .down { color: #e6fbff; text-shadow: 0 0 16px rgba(34,211,238,.6); }
+.net-head .up { color: var(--magenta); text-shadow: 0 0 16px rgba(244,114,182,.6); }
+.net-head .up small { color: rgba(244,114,182,.75); }
