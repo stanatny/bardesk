@@ -23,6 +23,19 @@ enum NetworkState: Equatable {
         }
     }
 
+    /// 紧凑连接类型简称（用于流量看板角标）
+    var shortLabel: String {
+        switch self {
+        case .detecting: return "检测中"
+        case .connected(.wifi): return "Wi-Fi"
+        case .connected(.wired): return "有线"
+        case .connected(.cellular): return "蜂窝"
+        case .connected(.other): return "网络"
+        case .waiting: return "等待"
+        case .disconnected: return "未连接"
+        }
+    }
+
     /// 用于绘制的图标语义（两种皮肤各自映射为自己的图形）
     var icon: Icon {
         switch self {
@@ -52,40 +65,69 @@ enum NetworkState: Equatable {
         }
     }
 
+    var isConnected: Bool {
+        if case .connected = self { return true }
+        return false
+    }
+
     /// 异常 / 断开用红色
-    var isAlarm: Bool { if case .disconnected = self { return true } else { return false } }
+    var isAlarm: Bool {
+        if case .disconnected = self { return true }
+        return false
+    }
 }
 
-/// 基于 NWPathMonitor 的路径监听：按事件更新，不做任何测速
+/// 基于 NWPathMonitor 的路径监听：按事件更新，同时回报主路由接口名（如 en0 / en1）
 final class NetworkStatusService {
-    private let monitor = NWPathMonitor()
+    private var monitor: NWPathMonitor?
     private let queue = DispatchQueue(label: "bardesk.network", qos: .utility)
     private var generation = 0
-    var onUpdate: ((NetworkState) -> Void)?
+    var onUpdate: ((NetworkState, String?) -> Void)?
 
     func start() {
+        stop()
         generation += 1
         let gen = generation
-        monitor.pathUpdateHandler = { [weak self] path in
+        let mon = NWPathMonitor()
+        monitor = mon
+        mon.pathUpdateHandler = { [weak self] path in
             guard let self, gen == self.generation else { return }   // 重启后忽略旧回调
             let state = NetworkStatusService.state(for: path)
-            DispatchQueue.main.async { self.onUpdate?(state) }
+            let iface = NetworkStatusService.primaryInterfaceName(for: path, state: state)
+            DispatchQueue.main.async { self.onUpdate?(state, iface) }
         }
-        monitor.start(queue: queue)
+        mon.start(queue: queue)
     }
 
     func stop() {
         generation += 1
-        monitor.cancel()
+        monitor?.cancel()
+        monitor = nil
     }
 
     static func state(for path: NWPath) -> NetworkState {
         guard path.status == .satisfied else {
             return path.status == .requiresConnection ? .waiting : .disconnected
         }
-        if path.usesInterfaceType(.wifi) { return .connected(.wifi) }
         if path.usesInterfaceType(.wiredEthernet) { return .connected(.wired) }
+        if path.usesInterfaceType(.wifi) { return .connected(.wifi) }
         if path.usesInterfaceType(.cellular) { return .connected(.cellular) }
         return .connected(.other)
+    }
+
+    static func primaryInterfaceName(for path: NWPath, state: NetworkState) -> String? {
+        guard case .connected(let kind) = state else { return nil }
+        let wantedType: NWInterface.InterfaceType? = {
+            switch kind {
+            case .wired: return .wiredEthernet
+            case .wifi: return .wifi
+            case .cellular: return .cellular
+            case .other: return nil
+            }
+        }()
+        if let wantedType, let match = path.availableInterfaces.first(where: { $0.type == wantedType }) {
+            return match.name
+        }
+        return path.availableInterfaces.first?.name
     }
 }

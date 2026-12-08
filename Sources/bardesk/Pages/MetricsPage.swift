@@ -1,39 +1,54 @@
 import SwiftUI
 
-/// 背景层：素色或主题图（按 cover 铺满 + 暗色遮罩，保留色相）。当前底图缓存，避免每秒解码。
-struct BackdropView: View {
+/// 背景层：素色或主题图（按 cover 铺满 + 暗色遮罩，保留色相）。
+/// 同步读取内存缓存，避免每秒重复解码，且在离屏 ImageRenderer 截图模式下也能即时出图。
+struct BackdropView: View, Equatable {
     let theme: String
     var regular: Bool = false
-    @StateObject private var holder = BackdropHolder()
 
     var body: some View {
         ZStack {
             BackdropView.solidBackground
-            if let image = holder.image {
+            if let image = BackdropView.load(theme, regular: regular) {
                 GeometryReader { geo in
                     Image(nsImage: image)
                         .resizable()
                         .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
-                        .overlay(Color.black.opacity(regular ? 0.42 : 0.38))   // 暗色遮罩，保留背景色相
+                        .overlay(
+                            LinearGradient(
+                                colors: [
+                                    Color.black.opacity(regular ? 0.44 : 0.40),
+                                    Color.black.opacity(regular ? 0.34 : 0.30),
+                                    Color.black.opacity(regular ? 0.46 : 0.42),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                 }
             }
         }
         .ignoresSafeArea()
-        .onAppear { holder.show(theme, regular: regular) }
-        .onChange(of: theme) { _, t in holder.show(t, regular: regular) }
-        .onChange(of: regular) { _, r in holder.show(theme, regular: r) }
     }
 
     static var solidBackground: some View {
-        LinearGradient(colors: [Color(red: 0.07, green: 0.08, blue: 0.11), Color(red: 0.03, green: 0.035, blue: 0.05)], startPoint: .top, endPoint: .bottom)
+        LinearGradient(
+            colors: [
+                Color(red: 0.085, green: 0.095, blue: 0.088),
+                Color(red: 0.055, green: 0.060, blue: 0.058),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     private static var cache: [String: NSImage] = [:]
 
-    /// 资源查找：常规尺寸缺失时优先裁切同主题长条图，再回退 Nebula / 任一主题
+    /// 资源查找：素色直接返回 nil；常规尺寸缺失时优先裁切同主题长条图，再回退 Nebula / 任一主题
     static func load(_ theme: String, regular: Bool) -> NSImage? {
+        if theme == BackgroundTheme.solid.rawValue { return nil }
         let key = "\(theme)|\(regular)"
         if let cached = cache[key] { return cached }
         let wanted = regular ? ["-1920x1088", "-1920x480"] : ["-1920x480"]
@@ -51,28 +66,41 @@ struct BackdropView: View {
     }
 }
 
-/// 背景图持有者（CLT 的 SDK 没有 @State 宏，改用 ObservableObject）
-@MainActor
-final class BackdropHolder: ObservableObject {
-    @Published var image: NSImage?
-    func show(_ theme: String, regular: Bool) { image = BackdropView.load(theme, regular: regular) }
-}
-
-/// 指标桌面：共用背景层 + 按皮肤分发前景
+/// 指标桌面：共用背景层 + 按皮肤分发前景。
+/// 不在顶层重复订阅 metrics，避免 1 Hz 指标刷新波及静态背景层。
 struct MetricsPage: View {
-    @ObservedObject var metrics: MetricsService
+    let metrics: MetricsService
     let layout: LayoutMode
     let unit: CGFloat
+    var scale: CGFloat = 1.0
     let size: CGSize
     var background: String = "nebula"
     var skin: Skin = .dial
+    var networkPreference: NetworkDisplayPreference = .auto
 
     var body: some View {
         ZStack {
             BackdropView(theme: background, regular: layout == .regular)
+                .equatable()
             switch skin {
-            case .dial: DialSkinPage(metrics: metrics, layout: layout, unit: unit, size: size)
-            case .matrix: MatrixSkinPage(metrics: metrics, layout: layout, unit: unit, size: size)
+            case .dial:
+                DialSkinPage(
+                    metrics: metrics,
+                    layout: layout,
+                    unit: unit,
+                    scale: scale,
+                    size: size,
+                    networkPreference: networkPreference
+                )
+            case .matrix:
+                MatrixSkinPage(
+                    metrics: metrics,
+                    layout: layout,
+                    unit: unit,
+                    scale: scale,
+                    size: size,
+                    networkPreference: networkPreference
+                )
             }
         }
         .frame(width: size.width, height: size.height)

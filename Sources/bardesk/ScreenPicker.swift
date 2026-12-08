@@ -13,28 +13,31 @@ final class ScreenPickerCoordinator: NSObject {
     }
 
     func show(screens: [NSScreen], recommended: NSScreen?) {
+        let view = ScreenPickerView(
+            screens: screens,
+            recommended: recommended,
+            onHover: { [weak self] screen in self?.flash(screen, briefly: true) },
+            onSelect: { [weak self] screen in
+                self?.window?.close()
+                self?.onSelect(screen)
+            }
+        )
+        let height = max(240, 128 + 78 * CGFloat(screens.count))
         if window == nil {
-            let view = ScreenPickerView(screens: screens, recommended: recommended,
-                                        onHover: { [weak self] screen in self?.flash(screen, briefly: true) },
-                                        onSelect: { [weak self] screen in
-                                            self?.window?.close()
-                                            self?.onSelect(screen)
-                                        })
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 120 + 76 * CGFloat(screens.count)),
-                             styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            let w = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 500, height: height),
+                styleMask: [.titled, .closable],
+                backing: .buffered,
+                defer: false
+            )
             w.title = "bardesk · 选择要覆盖的屏幕"
             w.contentView = NSHostingView(rootView: view)
             w.center()
             w.isReleasedWhenClosed = false
             window = w
-        } else if let hosting = window?.contentView as? NSHostingView<ScreenPickerView> {
-            window?.contentView = NSHostingView(rootView: ScreenPickerView(screens: screens, recommended: recommended,
-                                                                            onHover: { [weak self] screen in self?.flash(screen, briefly: true) },
-                                                                            onSelect: { [weak self] screen in
-                                                                                self?.window?.close()
-                                                                                self?.onSelect(screen)
-                                                                            }))
-            window?.setContentSize(NSSize(width: 420, height: 120 + 76 * CGFloat(screens.count)))
+        } else {
+            window?.contentView = NSHostingView(rootView: view)
+            window?.setContentSize(NSSize(width: 500, height: height))
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
@@ -81,12 +84,19 @@ struct ScreenPickerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("bardesk 要覆盖哪块屏幕？").font(.title3.bold())
-            Text("选择后 bardesk 会记住这块屏；只有它被移除时才会再次询问。").font(.caption).foregroundColor(.secondary)
+            Text("选择后 bardesk 会记住这块屏；只有它被移除时才会再次询问。")
+                .font(.caption)
+                .foregroundColor(.secondary)
             ForEach(screens, id: \.displayID) { screen in
-                ScreenRow(screen: screen, isRecommended: screen == recommended, isMain: screen == NSScreen.main,
-                          onHover: { onHover(screen) }, onSelect: { onSelect(screen) })
+                ScreenRow(
+                    screen: screen,
+                    isRecommended: screen == recommended,
+                    isMain: screen == NSScreen.main,
+                    onHover: { onHover(screen) },
+                    onSelect: { onSelect(screen) }
+                )
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
         .padding(20)
     }
@@ -102,21 +112,44 @@ private struct ScreenRow: View {
     var body: some View {
         HStack(spacing: 14) {
             // 按屏幕比例画的缩略图
+            let aspect = screen.frame.width > 0 ? screen.frame.height / screen.frame.width : 0.5
             RoundedRectangle(cornerRadius: 4)
                 .strokeBorder(Color.accentColor.opacity(0.8), lineWidth: 1.5)
                 .background(Color.accentColor.opacity(0.12))
-                .frame(width: 72, height: max(72 * screen.frame.height / screen.frame.width, 10))
+                .frame(width: 72, height: max(min(72 * aspect, 46), 12))
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(screen.localizedName).font(.headline)
-                    if isMain { Text("主屏").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2).background(Color.secondary.opacity(0.2)).cornerRadius(4) }
-                    if isRecommended { Text("推荐 · 长条屏").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2).background(Color.accentColor.opacity(0.25)).cornerRadius(4) }
+                    Text(screen.localizedName)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if isMain {
+                        Text("主屏")
+                            .font(.caption2)
+                            .fixedSize()
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.secondary.opacity(0.2))
+                            .cornerRadius(4)
+                    }
+                    if isRecommended {
+                        Text("推荐 · 长条屏")
+                            .font(.caption2)
+                            .fixedSize()
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.accentColor.opacity(0.25))
+                            .cornerRadius(4)
+                    }
                 }
                 Text("\(Int(screen.frame.width)) × \(Int(screen.frame.height)) 点\(screen.backingScaleFactor > 1 ? " · Retina" : "")")
-                    .font(.caption).foregroundColor(.secondary)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
-            Spacer()
-            Button("选择此屏", action: onSelect).buttonStyle(.borderedProminent)
+            Spacer(minLength: 8)
+            Button("选择此屏", action: onSelect)
+                .buttonStyle(.borderedProminent)
+                .fixedSize()
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))

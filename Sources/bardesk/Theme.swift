@@ -25,10 +25,13 @@ enum Theme {
 
 /// 文字光晕修饰符：与指标同色，模拟设计稿中的发光数字
 struct Glow: ViewModifier {
+    /// 启动时一次性读取环境变量，避免每次刷新都拷贝整个进程环境字典
+    private static let hideGlow: Bool = ProcessInfo.processInfo.environment["BARDESK_HIDE"]?.contains("glow") == true
+
     let color: Color
     let radius: CGFloat
     func body(content: Content) -> some View {
-        if ProcessInfo.processInfo.environment["BARDESK_HIDE"]?.contains("glow") == true {
+        if Self.hideGlow {
             content.foregroundStyle(color)
         } else {
             content.foregroundStyle(color).shadow(color: color.opacity(0.6), radius: radius)

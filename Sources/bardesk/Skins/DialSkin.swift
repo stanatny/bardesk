@@ -1,249 +1,752 @@
 import SwiftUI
 
-// MARK: - A · 刻度台：24 小时表盘 / 扇形核心仪表 / 堆叠内存层 / 同心弧磁盘 / 圆形网络仪表
+// MARK: - A · 刻度台：严格复刻 `dial.js` + `dial-compact-nebula.png` / `dial-regular-nebula.png`
 
-/// 24 小时表盘
-struct DialClock: View {
-    let date: Date
-    let size: CGFloat
-    var body: some View {
-        let cal = Calendar.current
-        let h = cal.component(.hour, from: date), m = cal.component(.minute, from: date), s = cal.component(.second, from: date)
-        let frac = (Double(h) + Double(m) / 60 + Double(s) / 3600) / 24
-        let angle = frac * 360
-        let r = size / 2
-        return ZStack {
-            Circle().fill(Color.white.opacity(0.03))
-            Circle().strokeBorder(Theme.text.opacity(0.75), lineWidth: 1.5)
-            // 刻度：60 格，每 6 小时一个主刻度
-            ForEach(0..<96, id: \.self) { i in
-                let a = Double(i) / 96 * 360 - 90
-                let major = i % 24 == 0
-                let len: CGFloat = major ? r * 0.16 : r * 0.07
-                RoundedRectangle(cornerRadius: 0.5)
-                    .fill(Theme.text.opacity(major ? 0.95 : 0.45))
-                    .frame(width: major ? 2 : 1, height: len)
-                    .offset(y: -r + len + r * 0.06)
-                    .rotationEffect(.degrees(a))
-            }
-            // 24 小时数字：00 / 06 / 12 / 18（按角度平移，不旋转文字）
-            ForEach([0, 6, 12, 18], id: \.self) { hh in
-                let a = Double(hh) / 24 * 2 * Double.pi - Double.pi / 2
-                Text(String(format: "%02d", hh)).font(SkinText.caption(r * 0.17)).foregroundColor(Theme.text)
-                    .fixedSize()
-                    .offset(x: cos(a) * r * 0.68, y: sin(a) * r * 0.68)
-            }
-            Text("24 H").font(SkinText.caption(r * 0.14)).foregroundColor(Theme.textMuted)
-            // 指针
-            RoundedRectangle(cornerRadius: 1).fill(Theme.text).frame(width: 2.5, height: r * 0.72)
-                .offset(y: -r * 0.36).rotationEffect(.degrees(angle))
-            Circle().fill(Theme.text).frame(width: r * 0.08, height: r * 0.08)
-            Circle().fill(Color.black).frame(width: r * 0.035, height: r * 0.035)
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-/// 扇形核心仪表：16 个径向扇区（每核一个）+ 平均负载指针
-struct DialCPU: View {
-    let loads: [Double]
-    let average: Double
-    let size: CGFloat
-    private let startAngle = -225.0   // 左下
-    private let sweep = 270.0
-
-    var body: some View {
-        let r = size / 2
-        let inner = r * 0.42
-        let n = max(loads.count, 1)
-        let per = sweep / Double(n)
-        let gap = per * 0.18
-        ZStack {
-            ForEach(0..<n, id: \.self) { i in
-                let load = i < loads.count ? loads[i] : 0
-                Wedge(start: .degrees(startAngle + Double(i) * per + gap / 2),
-                      end: .degrees(startAngle + Double(i + 1) * per - gap / 2),
-                      inner: inner, outer: r * 0.93)
-                    .fill(load > 0.02 ? LoadColor.color(for: load) : Theme.text.opacity(0.16))
-            }
-            // 外圈刻度
-            ForEach(0..<48, id: \.self) { i in
-                let a = startAngle + Double(i) / 48 * sweep
-                RoundedRectangle(cornerRadius: 0.5).fill(Theme.text.opacity(0.35)).frame(width: 1, height: r * 0.06)
-                    .offset(y: -r * 0.97).rotationEffect(.degrees(a + 90))
-            }
-            // 指针：指向平均负载
-            let needleAngle = startAngle + average * sweep
-            RoundedRectangle(cornerRadius: 1).fill(Theme.text).frame(width: 2.5, height: r * 0.78)
-                .offset(y: -r * 0.39).rotationEffect(.degrees(needleAngle + 90))
-            Circle().fill(Theme.netDown).frame(width: r * 0.1, height: r * 0.1).shadow(color: Theme.netDown.opacity(0.8), radius: 4)
-            Text("\(n) CORES").font(SkinText.caption(r * 0.13)).foregroundColor(Theme.textMuted).offset(y: r * 0.22)
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-struct Wedge: Shape {
-    let start: Angle
-    let end: Angle
-    let inner: CGFloat
-    let outer: CGFloat
+/// 24 小时表盘刻度（96 根刻度合并为两条 Path，紧贴外圈不压数字）
+private struct DialClockTicksShape: Shape {
+    let major: Bool
     func path(in rect: CGRect) -> Path {
         let c = CGPoint(x: rect.midX, y: rect.midY)
+        let r = min(rect.width, rect.height) / 2
         var p = Path()
-        p.addArc(center: c, radius: outer, startAngle: start, endAngle: end, clockwise: false)
-        p.addArc(center: c, radius: inner, startAngle: end, endAngle: start, clockwise: true)
-        p.closeSubpath()
-        return p
-    }
-}
-
-/// 四层的容器（逐层向上、向右错位）
-struct DialMemoryStack: View {
-    let usedGB: Double
-    let totalGB: Double
-    let width: CGFloat
-    var body: some View {
-        let ratio = totalGB > 0 ? usedGB / totalGB : 0
-        let level = LoadColor.color(for: ratio)
-        let layerH = width * 0.12
-        let skew = width * 0.2
-        let lit = ratio * 4
-        return ZStack(alignment: .bottomLeading) {
-            ForEach(0..<4, id: \.self) { i in
-                let fill = max(0, min(1, lit - Double(3 - i)))   // 从底层开始点亮
-                ZStack {
-                    Parallelogram(skew: skew).fill(Color.white.opacity(0.03))
-                    if fill > 0 {
-                        HatchedFill(skew: skew, fraction: fill, color: level)
-                        Parallelogram(skew: skew).fill(level.opacity(0.18))
-                            .mask(GeometryReader { geo in Parallelogram(skew: skew).fill(Color.black).scaleEffect(x: CGFloat(max(fill, 0.001)), anchor: .leading) })
-                    }
-                    Parallelogram(skew: skew).stroke(Theme.memory.opacity(0.9), lineWidth: 1.2)
-                }
-                .frame(width: width, height: layerH)
-                .offset(x: CGFloat(i) * skew * 0.55, y: -CGFloat(i) * layerH * 1.5)
-            }
-        }
-        .frame(width: width + skew * 1.65, height: layerH * 1.5 * 4, alignment: .bottomLeading)
-    }
-}
-
-struct Parallelogram: Shape {
-    let skew: CGFloat
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX + skew, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX - skew, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        p.closeSubpath()
-        return p
-    }
-}
-
-/// 斜线图案（Shape，可被描边 / 裁剪 / 蒙版）
-struct HatchLines: Shape {
-    let spacing: CGFloat
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        var x = -rect.height
-        while x < rect.width {
-            p.move(to: CGPoint(x: x, y: rect.height))
-            p.addLine(to: CGPoint(x: x + rect.height, y: 0))
-            x += spacing
+        for i in 0..<96 {
+            let isMajor = i % 4 == 0
+            if isMajor != major { continue }
+            let angle = (Double(i) / 96.0 * 360.0 - 90.0) * .pi / 180.0
+            let innerR = r * (major ? 0.78 : 0.845)
+            let outerR = r * 0.905
+            let cosA = CGFloat(cos(angle)), sinA = CGFloat(sin(angle))
+            p.move(to: CGPoint(x: c.x + cosA * innerR, y: c.y + sinA * innerR))
+            p.addLine(to: CGPoint(x: c.x + cosA * outerR, y: c.y + sinA * outerR))
         }
         return p
     }
 }
 
-/// 在平行四边形内按比例填充斜线
-struct HatchedFill: View {
-    let skew: CGFloat
-    let fraction: Double
-    let color: Color
-    var body: some View {
-        HatchLines(spacing: 5)
-            .stroke(color, lineWidth: 1.5)
-            .clipShape(Parallelogram(skew: skew))
-            .mask(GeometryReader { geo in
-                Parallelogram(skew: skew)
-                    .fill(Color.black)
-                    .scaleEffect(x: CGFloat(max(fraction, 0.001)), anchor: .leading)
-            })
-    }
-}
-
-/// 同心弧磁盘：多圈同心弧按占用比例累计点亮，中心标签与指针
-struct DialDisk: View {
-    let usedGB: Double
-    let totalGB: Double
-    let name: String
-    let size: CGFloat
-    private let rings = 5
-
-    var body: some View {
-        let ratio = totalGB > 0 ? usedGB / totalGB : 0
-        let level = LoadColor.color(for: ratio)
-        let r = size / 2
-        let gapAngle = 60.0
-        let start = 90.0 + gapAngle / 2, sweep = 360 - gapAngle
-        ZStack {
-            ForEach(0..<rings, id: \.self) { i in
-                let radius = r * (0.36 + 0.14 * CGFloat(i))
-                let ringFrac = max(0, min(1, ratio * Double(rings) - Double(i)))
-                RingArc(start: .degrees(start), end: .degrees(start + sweep))
-                    .stroke(Theme.text.opacity(0.14), style: StrokeStyle(lineWidth: r * 0.085, lineCap: .butt))
-                    .frame(width: radius * 2, height: radius * 2)
-                if ringFrac > 0 {
-                    RingArc(start: .degrees(start), end: .degrees(start + sweep * ringFrac))
-                        .stroke(level, style: StrokeStyle(lineWidth: r * 0.085, lineCap: .butt))
-                        .frame(width: radius * 2, height: radius * 2)
-                }
-            }
-            ForEach(0..<48, id: \.self) { i in
-                let a = start + Double(i) / 48 * sweep
-                RoundedRectangle(cornerRadius: 0.5).fill(Theme.text.opacity(0.35)).frame(width: 1, height: r * 0.05)
-                    .offset(y: -r * 0.99).rotationEffect(.degrees(a))
-            }
-            Text(name.uppercased()).font(SkinText.caption(r * 0.13)).foregroundColor(Theme.text).frame(width: r * 0.5, height: r * 0.5)
-                .background(Circle().fill(Color.black.opacity(0.55)))
-            let na = start + ratio * sweep
-            RoundedRectangle(cornerRadius: 1).fill(Theme.text).frame(width: 2, height: r * 0.5)
-                .offset(y: -r * 0.55).rotationEffect(.degrees(na))
-        }
-        .frame(width: size, height: size)
-    }
-}
-
+/// 圆弧 Path（0° = 3 点钟，顺时针递增）
 struct RingArc: Shape {
     let start: Angle
     let end: Angle
+    var inset: CGFloat = 0
     func path(in rect: CGRect) -> Path {
+        let radius = max(1, min(rect.width, rect.height) / 2 - inset)
         var p = Path()
-        p.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: rect.width / 2, startAngle: start, endAngle: end, clockwise: false)
+        p.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: radius, startAngle: start, endAngle: end, clockwise: false)
         return p
     }
 }
 
-/// 圆形网络仪表：圆环内放连接图标，下方状态文字
-struct DialNetwork: View {
-    let state: NetworkState
+/// 24 小时表盘（深色实底 `#182135` + 紧贴外环的当日进度弧 + 清晰内缩数字 + 下置 24 H）
+struct DialClock: View, Equatable {
+    let hour: Int
+    let minute: Int
     let size: CGFloat
+
+    static func == (lhs: DialClock, rhs: DialClock) -> Bool {
+        lhs.hour == rhs.hour && lhs.minute == rhs.minute && abs(lhs.size - rhs.size) < 0.5
+    }
+
     var body: some View {
-        let color: Color = state.isAlarm ? LoadColor.red : (state.isConnected ? Theme.cpu : Theme.textMuted)
+        let frac = (Double(hour) + Double(minute) / 60.0) / 24.0
+        let handDeg = frac * 360.0
+        let arcRad = (handDeg - 90.0) * .pi / 180.0
+        let r = size / 2
+        let faceR = r * 0.915
+        let outerArcR = r * 0.965
+        let labelFont = max(9.5, r * 0.145)
+
         ZStack {
-            Circle().fill(Color.black.opacity(0.35))
-            Circle().strokeBorder(color.opacity(0.9), lineWidth: 2)
-                .shadow(color: color.opacity(0.6), radius: 8)
-            Circle().strokeBorder(color.opacity(0.25), lineWidth: 6).padding(-size * 0.03)
-            NetworkSymbol(state: state, size: size * 0.42, color: color)
+            // 深海蓝实底，避免背后星空噪点干扰刻度读数
+            Circle()
+                .fill(Color(red: 0.094, green: 0.129, blue: 0.208).opacity(0.92))
+                .frame(width: faceR * 2, height: faceR * 2)
+            Circle()
+                .stroke(Color(red: 0.447, green: 0.529, blue: 0.624).opacity(0.85), lineWidth: 1.1)
+                .frame(width: faceR * 2, height: faceR * 2)
+            Circle()
+                .stroke(Color(red: 0.282, green: 0.341, blue: 0.451).opacity(0.65), lineWidth: 0.8)
+                .frame(width: r * 1.65, height: r * 1.65)
+
+            // 96 根刻度（2 条 Path）
+            DialClockTicksShape(major: false)
+                .stroke(Color(red: 0.40, green: 0.50, blue: 0.60).opacity(0.82), lineWidth: 1.0)
+            DialClockTicksShape(major: true)
+                .stroke(Color(red: 0.76, green: 0.81, blue: 0.88).opacity(0.92), lineWidth: 1.6)
+
+            // 外圈细锐当日进度弧 + 小白珠
+            if frac > 0.002 {
+                RingArc(start: .degrees(-90), end: .degrees(-90 + handDeg))
+                    .stroke(Color(red: 0.659, green: 0.827, blue: 0.933), style: StrokeStyle(lineWidth: max(1.8, r * 0.028), lineCap: .round))
+                    .frame(width: outerArcR * 2, height: outerArcR * 2)
+                Circle()
+                    .fill(Color(red: 0.93, green: 0.97, blue: 1.0))
+                    .frame(width: max(3.5, r * 0.052), height: max(3.5, r * 0.052))
+                    .offset(x: CGFloat(cos(arcRad)) * outerArcR, y: CGFloat(sin(arcRad)) * outerArcR)
+            }
+
+            // 00 / 06 / 12 / 18
+            ForEach([0, 6, 12, 18], id: \.self) { hh in
+                let a = (Double(hh) / 24.0 * 360.0 - 90.0) * .pi / 180.0
+                Text(String(format: "%02d", hh))
+                    .font(SkinText.caption(labelFont, .medium))
+                    .foregroundColor(Color(red: 0.74, green: 0.80, blue: 0.88))
+                    .fixedSize()
+                    .offset(x: CGFloat(cos(a)) * r * 0.61, y: CGFloat(sin(a)) * r * 0.61)
+            }
+
+            Text("24 H")
+                .font(SkinText.caption(max(8.5, r * 0.128), .medium))
+                .foregroundColor(Color(red: 0.545, green: 0.647, blue: 0.737))
+                .offset(y: r * 0.30)
+
+            // 表针 + 中心轴点
+            Path { p in
+                let cosA = CGFloat(cos(arcRad)), sinA = CGFloat(sin(arcRad))
+                p.move(to: CGPoint(x: r - cosA * r * 0.10, y: r - sinA * r * 0.10))
+                p.addLine(to: CGPoint(x: r + cosA * r * 0.67, y: r + sinA * r * 0.67))
+            }
+            .stroke(Color(red: 0.886, green: 0.949, blue: 1.0), style: StrokeStyle(lineWidth: max(1.8, r * 0.028), lineCap: .round))
+
+            Circle()
+                .fill(Color(red: 0.86, green: 0.93, blue: 0.99))
+                .overlay(Circle().stroke(Color(red: 0.16, green: 0.20, blue: 0.28), lineWidth: max(1.2, r * 0.02)))
+                .frame(width: max(5, r * 0.095), height: max(5, r * 0.095))
         }
         .frame(width: size, height: size)
     }
 }
 
-/// 网络状态图标（两种皮肤共用的语义映射；A 用系统符号，B 用点阵）
+/// CPU 扇形仪表的导轨与外圈刻度（对齐 `dial.js` 4 道同心细弧 + 外圈边界 + 47 根外刻度）
+private struct DialCPUGuideShape: Shape {
+    enum Layer { case arcs, minorTicks, majorTicks }
+    let layer: Layer
+    private let startDeg = -205.0    // -90 - 115
+    private let sweepDeg = 230.0
+
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.midY + rect.height * 0.15)
+        let r = min(rect.width, rect.height) * 0.50
+        var p = Path()
+        switch layer {
+        case .arcs:
+            for frac in [0.40, 0.52, 0.64, 0.76, 0.88, 0.94] as [CGFloat] {
+                p.addArc(center: c, radius: r * frac, startAngle: .degrees(startDeg), endAngle: .degrees(startDeg + sweepDeg), clockwise: false)
+            }
+        case .minorTicks:
+            for i in 0...46 where i % 5 != 0 {
+                let a = (startDeg + Double(i) / 46.0 * sweepDeg) * .pi / 180.0
+                let cosA = CGFloat(cos(a)), sinA = CGFloat(sin(a))
+                p.move(to: CGPoint(x: c.x + cosA * r * 0.99, y: c.y + sinA * r * 0.99))
+                p.addLine(to: CGPoint(x: c.x + cosA * r * 1.03, y: c.y + sinA * r * 1.03))
+            }
+        case .majorTicks:
+            for i in 0...46 where i % 5 == 0 {
+                let a = (startDeg + Double(i) / 46.0 * sweepDeg) * .pi / 180.0
+                let cosA = CGFloat(cos(a)), sinA = CGFloat(sin(a))
+                p.move(to: CGPoint(x: c.x + cosA * r * 0.96, y: c.y + sinA * r * 0.96))
+                p.addLine(to: CGPoint(x: c.x + cosA * r * 1.04, y: c.y + sinA * r * 1.04))
+            }
+        }
+        return p
+    }
+}
+
+/// CPU 扇形背景槽（固定核心数，静态 Equatable 仅绘制一次）
+private struct DialCPUTrackShape: Shape {
+    let coreCount: Int
+    private let startDeg = -202.0
+    private let sweepDeg = 224.0
+
+    func path(in rect: CGRect) -> Path {
+        let n = max(coreCount, 1)
+        let c = CGPoint(x: rect.midX, y: rect.midY + rect.height * 0.15)
+        let r = min(rect.width, rect.height) * 0.50
+        let innerR = r * 0.465
+        let outerR = r * 0.89
+        let stepDeg = n > 1 ? sweepDeg / Double(n - 1) : 0
+        var p = Path()
+        for i in 0..<n {
+            let a = (n > 1 ? (startDeg + Double(i) * stepDeg) : -90.0) * .pi / 180.0
+            let cosA = CGFloat(cos(a)), sinA = CGFloat(sin(a))
+            p.move(to: CGPoint(x: c.x + cosA * innerR, y: c.y + sinA * innerR))
+            p.addLine(to: CGPoint(x: c.x + cosA * outerR, y: c.y + sinA * outerR))
+        }
+        return p
+    }
+}
+
+/// CPU 扇形仪表的静态导轨、外刻度与 "N CORES" 标签（不随负载变化重绘）
+private struct DialCPUStaticOverlay: View, Equatable {
+    let coreCount: Int
+    let size: CGFloat
+
+    static func == (lhs: DialCPUStaticOverlay, rhs: DialCPUStaticOverlay) -> Bool {
+        lhs.coreCount == rhs.coreCount && abs(lhs.size - rhs.size) < 0.5
+    }
+
+    var body: some View {
+        let r = size * 0.50
+        let cyOffset = size * 0.15
+        ZStack {
+            DialCPUGuideShape(layer: .arcs)
+                .stroke(Color(red: 0.08, green: 0.12, blue: 0.18).opacity(0.85), lineWidth: 1.4)
+            DialCPUGuideShape(layer: .arcs)
+                .stroke(Color(red: 0.46, green: 0.62, blue: 0.60).opacity(0.55), lineWidth: 0.75)
+            DialCPUGuideShape(layer: .minorTicks)
+                .stroke(Color(red: 0.35, green: 0.45, blue: 0.46).opacity(0.8), lineWidth: 1.0)
+            DialCPUGuideShape(layer: .majorTicks)
+                .stroke(Color(red: 0.70, green: 0.81, blue: 0.78).opacity(0.9), lineWidth: 1.2)
+            Text("\(coreCount) CORES")
+                .font(SkinText.caption(max(13, r * 0.145), .medium))
+                .foregroundColor(Color(red: 0.714, green: 0.812, blue: 0.780))
+                .offset(y: cyOffset + r * 0.39)
+        }
+    }
+}
+
+private struct DialCPUStaticTrack: View, Equatable {
+    let coreCount: Int
+    let barWidth: CGFloat
+
+    static func == (lhs: DialCPUStaticTrack, rhs: DialCPUStaticTrack) -> Bool {
+        lhs.coreCount == rhs.coreCount && abs(lhs.barWidth - rhs.barWidth) < 0.25
+    }
+
+    var body: some View {
+        DialCPUTrackShape(coreCount: coreCount)
+            .stroke(Color(red: 0.208, green: 0.294, blue: 0.318).opacity(0.75), style: StrokeStyle(lineWidth: barWidth, lineCap: .butt))
+    }
+}
+
+/// CPU 逐核连续径向柱（按量化 0...200 负载值绘制，对齐 `dial-compact-nebula.png`）
+private struct DialCPUBarsShape: Shape {
+    let quantizedLoads: [UInt8]
+    enum Bucket { case green, yellow, red, tip }
+    let bucket: Bucket
+
+    private let startDeg = -202.0
+    private let sweepDeg = 224.0
+
+    func path(in rect: CGRect) -> Path {
+        let n = max(quantizedLoads.count, 1)
+        let c = CGPoint(x: rect.midX, y: rect.midY + rect.height * 0.15)
+        let r = min(rect.width, rect.height) * 0.50
+        let innerR = r * 0.465
+        let outerR = r * 0.89
+        let span = outerR - innerR
+        let stepDeg = n > 1 ? sweepDeg / Double(n - 1) : 0
+
+        var p = Path()
+        for i in 0..<quantizedLoads.count {
+            let q = quantizedLoads[i]
+            guard q > 2 else { continue } // > 0.01
+            let load = Double(q) / 200.0
+            let match: Bool = {
+                switch bucket {
+                case .green: return load < 0.60
+                case .yellow: return load >= 0.60 && load < 0.85
+                case .red: return load >= 0.85
+                case .tip: return true
+                }
+            }()
+            guard match else { continue }
+
+            let angleDeg = n > 1 ? (startDeg + Double(i) * stepDeg) : -90.0
+            let a = angleDeg * .pi / 180.0
+            let cosA = CGFloat(cos(a)), sinA = CGFloat(sin(a))
+            let fillEnd = innerR + max(span * 0.10, span * CGFloat(load))
+
+            if bucket == .tip {
+                let tipStart = fillEnd
+                let tipEnd = min(outerR, fillEnd + max(2.0, r * 0.022))
+                p.move(to: CGPoint(x: c.x + cosA * tipStart, y: c.y + sinA * tipStart))
+                p.addLine(to: CGPoint(x: c.x + cosA * tipEnd, y: c.y + sinA * tipEnd))
+            } else {
+                p.move(to: CGPoint(x: c.x + cosA * innerR, y: c.y + sinA * innerR))
+                p.addLine(to: CGPoint(x: c.x + cosA * fillEnd, y: c.y + sinA * fillEnd))
+            }
+        }
+        return p
+    }
+}
+
+/// 扇形核心仪表：连续径向核心柱 + 静态 4 道同心圆弧网 + 平均负载指针 + 底部 `N CORES`
+struct DialCPU: View, Equatable {
+    let quantizedLoads: [UInt8]
+    let quantizedAvg: UInt16
+    let size: CGFloat
+    private let hasGreen: Bool
+    private let hasYellow: Bool
+    private let hasRed: Bool
+
+    private let startDeg = -205.0
+    private let sweepDeg = 230.0
+
+    init(loads: [Double], average: Double, size: CGFloat) {
+        self.size = size
+        var g = false, y = false, r = false
+        self.quantizedLoads = loads.map { raw in
+            let clamped = max(0, min(1, raw))
+            let q = UInt8(min(200, max(0, Int((clamped * 200.0).rounded()))))
+            if q > 2 {
+                if clamped < 0.60 { g = true } else if clamped < 0.85 { y = true } else { r = true }
+            }
+            return q
+        }
+        self.quantizedAvg = UInt16(min(400, max(0, Int((max(0, min(1, average)) * 400.0).rounded()))))
+        self.hasGreen = g
+        self.hasYellow = y
+        self.hasRed = r
+    }
+
+    static func == (lhs: DialCPU, rhs: DialCPU) -> Bool {
+        lhs.quantizedLoads == rhs.quantizedLoads
+            && lhs.quantizedAvg == rhs.quantizedAvg
+            && abs(lhs.size - rhs.size) < 0.5
+    }
+
+    var body: some View {
+        let n = max(quantizedLoads.count, 1)
+        let r = size * 0.50
+        let barW = max(4.2, min(9.0, (r * 1.40) / CGFloat(n)))
+        let average = Double(quantizedAvg) / 400.0
+        let needleAngle = (startDeg + average * sweepDeg) * .pi / 180.0
+        let cyOffset = size * 0.15
+
+        ZStack {
+            // 静态底层背景槽
+            DialCPUStaticTrack(coreCount: n, barWidth: barW)
+                .equatable()
+
+            // 逐核连续径向负载柱（仅实例化非空色桶）
+            if hasGreen {
+                DialCPUBarsShape(quantizedLoads: quantizedLoads, bucket: .green)
+                    .stroke(Color(red: 0.451, green: 0.894, blue: 0.725), style: StrokeStyle(lineWidth: barW, lineCap: .butt))
+            }
+            if hasYellow {
+                DialCPUBarsShape(quantizedLoads: quantizedLoads, bucket: .yellow)
+                    .stroke(Color(red: 1.000, green: 0.808, blue: 0.447), style: StrokeStyle(lineWidth: barW, lineCap: .butt))
+            }
+            if hasRed {
+                DialCPUBarsShape(quantizedLoads: quantizedLoads, bucket: .red)
+                    .stroke(Color(red: 1.000, green: 0.565, blue: 0.541), style: StrokeStyle(lineWidth: barW, lineCap: .butt))
+            }
+            if hasGreen || hasYellow || hasRed {
+                DialCPUBarsShape(quantizedLoads: quantizedLoads, bucket: .tip)
+                    .stroke(Color(red: 0.937, green: 1.0, blue: 0.945), style: StrokeStyle(lineWidth: barW, lineCap: .butt))
+            }
+
+            // 静态同心弧、外刻度与 "N CORES"
+            DialCPUStaticOverlay(coreCount: n, size: size)
+                .equatable()
+
+            // 平均负载指针 + 中心双层轴点
+            Path { p in
+                let cx = size / 2, cy = size / 2 + cyOffset
+                let cosA = CGFloat(cos(needleAngle)), sinA = CGFloat(sin(needleAngle))
+                p.move(to: CGPoint(x: cx - cosA * r * 0.08, y: cy - sinA * r * 0.08))
+                p.addLine(to: CGPoint(x: cx + cosA * r * 0.86, y: cy + sinA * r * 0.86))
+            }
+            .stroke(Color(red: 0.898, green: 1.0, blue: 0.937), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+
+            Circle()
+                .fill(Color(red: 0.161, green: 0.271, blue: 0.243))
+                .overlay(Circle().stroke(Color(red: 0.765, green: 0.969, blue: 0.871), lineWidth: 1.8))
+                .frame(width: max(9, r * 0.12), height: max(9, r * 0.12))
+                .offset(y: cyOffset)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// 严格按 `dial.js` 3D 等轴测投影绘制四层堆叠统一内存板（倾斜 11°、垂直正堆叠、每层 2×16 独立内存芯片格 + 正面厚度条）
+private struct IsometricMemoryShape: Shape {
+    let ratio: Double
+    enum Part { case topFace, frontFace, rightFace, unlitCells, litCells, frontBar, outline }
+    let part: Part
+
+    // 设计稿原坐标系：viewBox 300×220，tx=34, ty=108, sx=14.6, sy=3.0, dx=4.0, dy=-2.6
+    private func project(_ i: CGFloat, _ j: CGFloat, _ z: CGFloat, in rect: CGRect) -> CGPoint {
+        let scale = min(rect.width / 240.0, rect.height / 172.0)
+        let ox = rect.midX - 150.0 * scale
+        let oy = rect.midY - 108.0 * scale
+        let x = 34.0 + 14.6 * i + 4.0 * j
+        let y = 108.0 - 3.0 * i - 2.6 * j + z
+        return CGPoint(x: ox + x * scale, y: oy + y * scale)
+    }
+
+    private func addQuad(_ p: inout Path, _ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint) {
+        p.move(to: a)
+        p.addLine(to: b)
+        p.addLine(to: c)
+        p.addLine(to: d)
+        p.closeSubpath()
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let clamped = max(0, min(1, ratio))
+        let totalCells = 128.0       // 4 层 × 32 格，与设计稿颗粒密度完全一致
+        let usedCells = clamped * totalCells
+
+        for layer in 0..<4 {
+            let z: CGFloat = 82.0 - CGFloat(layer) * 26.0
+            let layerActive = max(0, min(32.0, usedCells - Double(layer) * 32.0))
+            let activeInt = Int(layerActive.rounded())
+
+            switch part {
+            case .topFace:
+                addQuad(&p, project(0, 0, z, in: rect), project(14, 0, z, in: rect), project(14, 6, z, in: rect), project(0, 6, z, in: rect))
+            case .frontFace:
+                addQuad(&p, project(0, 0, z, in: rect), project(14, 0, z, in: rect), project(14, 0, z + 6, in: rect), project(0, 0, z + 6, in: rect))
+            case .rightFace:
+                addQuad(&p, project(14, 0, z, in: rect), project(14, 6, z, in: rect), project(14, 6, z + 6, in: rect), project(14, 0, z + 6, in: rect))
+            case .outline:
+                addQuad(&p, project(0, 0, z, in: rect), project(14, 0, z, in: rect), project(14, 6, z, in: rect), project(0, 6, z, in: rect))
+                addQuad(&p, project(0, 0, z, in: rect), project(14, 0, z, in: rect), project(14, 0, z + 6, in: rect), project(0, 0, z + 6, in: rect))
+                addQuad(&p, project(14, 0, z, in: rect), project(14, 6, z, in: rect), project(14, 6, z + 6, in: rect), project(14, 0, z + 6, in: rect))
+            case .frontBar:
+                if layerActive > 0.2 {
+                    let frac = CGFloat(layerActive / 32.0)
+                    addQuad(&p, project(0, 0, z + 1.4, in: rect), project(14 * frac, 0, z + 1.4, in: rect), project(14 * frac, 0, z + 4.3, in: rect), project(0, 0, z + 4.3, in: rect))
+                }
+            case .unlitCells, .litCells:
+                for c in 0..<16 {
+                    for r in 0..<2 {
+                        let isOn = (c * 2 + r) < activeInt
+                        if (part == .litCells) != isOn { continue }
+                        let ii: CGFloat = 0.55 + CGFloat(c) * 0.817
+                        let jj: CGFloat = 0.65 + CGFloat(r) * 2.45
+                        addQuad(
+                            &p,
+                            project(ii, jj, z - 0.3, in: rect),
+                            project(ii + 0.64, jj, z - 0.3, in: rect),
+                            project(ii + 0.64, jj + 1.83, z - 0.3, in: rect),
+                            project(ii, jj + 1.83, z - 0.3, in: rect)
+                        )
+                    }
+                }
+            }
+        }
+        return p
+    }
+}
+
+/// 四层 3D 等轴测堆叠内存（逐层由底向上点亮芯片格，与 `dial-compact-nebula.png` 一致）
+struct DialMemoryStack: View, Equatable {
+    let usedTenthGB: Int
+    let totalGB: Double
+    let size: CGSize
+
+    static func == (lhs: DialMemoryStack, rhs: DialMemoryStack) -> Bool {
+        lhs.usedTenthGB == rhs.usedTenthGB && Int(lhs.totalGB) == Int(rhs.totalGB)
+            && abs(lhs.size.width - rhs.size.width) < 1 && abs(lhs.size.height - rhs.size.height) < 1
+    }
+
+    var body: some View {
+        let usedGB = Double(usedTenthGB) / 10.0
+        let ratio = totalGB > 0 ? max(0, min(1, usedGB / totalGB)) : 0
+        let fillColor: Color = {
+            if ratio < 0.60 { return Color(red: 0.451, green: 0.894, blue: 0.725) }
+            if ratio < 0.85 { return Color(red: 1.000, green: 0.808, blue: 0.447) }
+            return Color(red: 1.000, green: 0.565, blue: 0.541)
+        }()
+
+        ZStack {
+            IsometricMemoryShape(ratio: ratio, part: .topFace).fill(Color(red: 0.20, green: 0.19, blue: 0.28).opacity(0.92))
+            IsometricMemoryShape(ratio: ratio, part: .frontFace).fill(Color(red: 0.137, green: 0.133, blue: 0.216))
+            IsometricMemoryShape(ratio: ratio, part: .rightFace).fill(Color(red: 0.322, green: 0.275, blue: 0.353))
+            IsometricMemoryShape(ratio: ratio, part: .unlitCells).fill(Color(red: 0.298, green: 0.282, blue: 0.388))
+            IsometricMemoryShape(ratio: ratio, part: .litCells).fill(fillColor)
+            IsometricMemoryShape(ratio: ratio, part: .frontBar).fill(fillColor)
+            IsometricMemoryShape(ratio: ratio, part: .outline).stroke(Color(red: 0.631, green: 0.569, blue: 0.714).opacity(0.85), lineWidth: 0.9)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+}
+
+/// 磁盘外圈 61 刻度（底部 6 点钟对称开口）
+private struct DialDiskTicksShape: Shape {
+    let major: Bool
+    private let startDeg = 121.0
+    private let sweepDeg = 298.0
+
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        let r = min(rect.width, rect.height) / 2
+        var p = Path()
+        for i in 0...60 {
+            let isMajor = i % 5 == 0
+            if isMajor != major { continue }
+            let a = (startDeg + Double(i) / 60.0 * sweepDeg) * .pi / 180.0
+            let cosA = CGFloat(cos(a)), sinA = CGFloat(sin(a))
+            let r0 = r * (major ? 0.90 : 0.935)
+            let r1 = r * 0.99
+            p.move(to: CGPoint(x: c.x + cosA * r0, y: c.y + sinA * r0))
+            p.addLine(to: CGPoint(x: c.x + cosA * r1, y: c.y + sinA * r1))
+        }
+        return p
+    }
+}
+
+/// 同心弧磁盘（对齐 `dial-compact-nebula.png`：6 圈同心弧齐扫、底部无多余 APFS 字样、白针齐弧末）
+struct DialDisk: View, Equatable {
+    let usedGBInt: Int
+    let totalGBInt: Int
+    let label: String
+    let size: CGFloat
+
+    private let rings = 6
+    private let startDeg = 121.0
+    private let sweepDeg = 298.0
+
+    static func == (lhs: DialDisk, rhs: DialDisk) -> Bool {
+        lhs.usedGBInt == rhs.usedGBInt && lhs.totalGBInt == rhs.totalGBInt && lhs.label == rhs.label && abs(lhs.size - rhs.size) < 0.5
+    }
+
+    var body: some View {
+        let ratio = totalGBInt > 0 ? max(0, min(1, Double(usedGBInt) / Double(totalGBInt))) : 0
+        let level: Color = {
+            if ratio < 0.60 { return Color(red: 0.451, green: 0.894, blue: 0.725) }
+            if ratio < 0.85 { return Color(red: 1.000, green: 0.808, blue: 0.447) }
+            return Color(red: 1.000, green: 0.540, blue: 0.515)
+        }()
+        let r = size / 2
+        let endDeg = startDeg + sweepDeg * ratio
+        let needleRad = endDeg * .pi / 180.0
+        let lineW = max(3.0, r * 0.058)
+
+        ZStack {
+            ForEach(0..<rings, id: \.self) { i in
+                let ringR = r * (0.44 + 0.080 * CGFloat(i))
+                RingArc(start: .degrees(startDeg), end: .degrees(startDeg + sweepDeg))
+                    .stroke(Color(red: 0.224, green: 0.251, blue: 0.322).opacity(0.75), style: StrokeStyle(lineWidth: lineW, lineCap: .butt))
+                    .frame(width: ringR * 2, height: ringR * 2)
+                if ratio > 0.005 {
+                    RingArc(start: .degrees(startDeg), end: .degrees(endDeg))
+                        .stroke(i % 2 == 0 ? level : level.opacity(0.78), style: StrokeStyle(lineWidth: lineW, lineCap: .butt))
+                        .frame(width: ringR * 2, height: ringR * 2)
+                }
+            }
+
+            DialDiskTicksShape(major: false)
+                .stroke(Theme.text.opacity(0.32), lineWidth: 1.0)
+            DialDiskTicksShape(major: true)
+                .stroke(Theme.text.opacity(0.75), lineWidth: 1.2)
+
+            Path { p in
+                let cosA = CGFloat(cos(needleRad)), sinA = CGFloat(sin(needleRad))
+                p.move(to: CGPoint(x: r + cosA * r * 0.37, y: r + sinA * r * 0.37))
+                p.addLine(to: CGPoint(x: r + cosA * r * 0.89, y: r + sinA * r * 0.89))
+            }
+            .stroke(Color(red: 1.0, green: 0.953, blue: 0.894), style: StrokeStyle(lineWidth: 2.0, lineCap: .round))
+
+            Circle()
+                .fill(Color(red: 0.125, green: 0.168, blue: 0.228).opacity(0.95))
+                .overlay(Circle().stroke(Theme.text.opacity(0.32), lineWidth: 1))
+                .frame(width: r * 0.68, height: r * 0.68)
+            Text(label.uppercased())
+                .font(SkinText.caption(max(12, r * 0.16), .semibold))
+                .foregroundColor(Color(red: 0.85, green: 0.78, blue: 0.75))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(width: r * 0.56)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// 皮肤 A 流量图静态水平虚线与 30 秒刻度（Equatable 避免每秒重绘）
+private struct DialNetStaticGrid: View, Equatable {
+    private struct GridShape: Shape {
+        func path(in rect: CGRect) -> Path {
+            let chartRect = CGRect(x: 2, y: 6, width: max(10, rect.width - 4), height: max(16, rect.height - 14))
+            var p = Path()
+            for frac in [0.0, 0.5, 1.0] as [CGFloat] {
+                let y = chartRect.minY + chartRect.height * frac
+                p.move(to: CGPoint(x: chartRect.minX, y: y))
+                p.addLine(to: CGPoint(x: chartRect.maxX, y: y))
+            }
+            return p
+        }
+    }
+
+    private struct TicksShape: Shape {
+        func path(in rect: CGRect) -> Path {
+            let chartRect = CGRect(x: 2, y: 6, width: max(10, rect.width - 4), height: max(16, rect.height - 14))
+            var p = Path()
+            let ticks = 30
+            for i in 0...ticks {
+                let x = chartRect.minX + chartRect.width * CGFloat(i) / CGFloat(ticks)
+                let h: CGFloat = (i % 5 == 0) ? 6 : 3
+                p.move(to: CGPoint(x: x, y: chartRect.maxY + 1))
+                p.addLine(to: CGPoint(x: x, y: chartRect.maxY + 1 + h))
+            }
+            return p
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            GridShape()
+                .stroke(Theme.text.opacity(0.22), style: StrokeStyle(lineWidth: 0.85, dash: [2, 5]))
+            TicksShape()
+                .stroke(Theme.text.opacity(0.35), lineWidth: 1)
+        }
+    }
+}
+
+private struct DialNetCurveShape: Shape {
+    let quantized: [UInt8]
+    let closed: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let chartRect = CGRect(x: 2, y: 6, width: max(10, rect.width - 4), height: max(16, rect.height - 14))
+        var p = Path()
+        guard quantized.count >= 2, chartRect.width > 4, chartRect.height > 4 else { return p }
+        let stepX = chartRect.width / CGFloat(quantized.count - 1)
+        for (i, q) in quantized.enumerated() {
+            let x = chartRect.minX + CGFloat(i) * stepX
+            let y = chartRect.maxY - (CGFloat(q) / 255.0) * chartRect.height
+            if i == 0 { p.move(to: CGPoint(x: x, y: y)) } else { p.addLine(to: CGPoint(x: x, y: y)) }
+        }
+        if closed {
+            p.addLine(to: CGPoint(x: chartRect.maxX, y: chartRect.maxY))
+            p.addLine(to: CGPoint(x: chartRect.minX, y: chartRect.maxY))
+            p.closeSubpath()
+        }
+        return p
+    }
+}
+
+private struct DialNetEndDotShape: Shape {
+    let lastQuantized: UInt8
+
+    func path(in rect: CGRect) -> Path {
+        let chartRect = CGRect(x: 2, y: 6, width: max(10, rect.width - 4), height: max(16, rect.height - 14))
+        let y = chartRect.maxY - (CGFloat(lastQuantized) / 255.0) * chartRect.height
+        return Path(ellipseIn: CGRect(x: chartRect.maxX - 3.5, y: y - 3.5, width: 7, height: 7))
+    }
+}
+
+/// 皮肤 A 实时双通道流量波形看板（静态网格 + 预量化曲线 Shape，消除 GeometryReader 每秒布局开销）
+private struct DialNetworkWaveChart: View, Equatable {
+    let downQuantized: [UInt8]
+    let upQuantized: [UInt8]
+    let icon: NetworkState.Icon
+    let shortLabel: String
+    let ceilingText: String
+    let baseUnit: CGFloat
+
+    init(downHistory: [Double], upHistory: [Double], state: NetworkState, baseUnit: CGFloat) {
+        let downCeiling = NetRateFormat.niceCeiling(values: downHistory)
+        let upCeiling = NetRateFormat.niceCeiling(values: upHistory)
+        let effUpCeiling = max(upCeiling, downCeiling * 0.25)
+        self.downQuantized = Self.quantize(downHistory, ceiling: downCeiling)
+        self.upQuantized = Self.quantize(upHistory, ceiling: effUpCeiling)
+        self.icon = state.icon
+        self.shortLabel = state.shortLabel
+        self.ceilingText = "↓ " + NetRateFormat.ceilingLabel(downCeiling)
+        self.baseUnit = baseUnit
+    }
+
+    private static func quantize(_ values: [Double], ceiling: Double) -> [UInt8] {
+        values.map { v in
+            guard v > 0, ceiling > 0 else { return 0 }
+            let r = NetRateFormat.visualRatio(value: v, ceiling: ceiling)
+            return UInt8(min(255, max(0, Int((r * 255.0).rounded()))))
+        }
+    }
+
+    static func == (lhs: DialNetworkWaveChart, rhs: DialNetworkWaveChart) -> Bool {
+        lhs.downQuantized == rhs.downQuantized
+            && lhs.upQuantized == rhs.upQuantized
+            && lhs.icon == rhs.icon
+            && lhs.shortLabel == rhs.shortLabel
+            && lhs.ceilingText == rhs.ceilingText
+            && abs(lhs.baseUnit - rhs.baseUnit) < 0.25
+    }
+
+    var body: some View {
+        let captionSize = max(13, baseUnit * 0.65)
+
+        VStack(spacing: 4) {
+            HStack(spacing: 6) {
+                HStack(spacing: 4) {
+                    Image(systemName: NetworkSymbol.symbolName(icon))
+                        .font(.system(size: captionSize * 0.9, weight: .semibold))
+                        .foregroundColor(Theme.netDown)
+                    Text(shortLabel)
+                        .font(SkinText.zh(captionSize, .semibold))
+                        .foregroundColor(Theme.text.opacity(0.9))
+                }
+                Spacer(minLength: 4)
+                Text(ceilingText)
+                    .font(SkinText.caption(captionSize, .medium))
+                    .foregroundColor(Theme.textMuted)
+            }
+
+            ZStack {
+                DialNetStaticGrid()
+                    .equatable()
+
+                // 下行面积曲线（独立纵轴上限，绝不被突发上行压平）
+                DialNetCurveShape(quantized: downQuantized, closed: true)
+                    .fill(
+                        LinearGradient(
+                            colors: [Theme.netDown.opacity(0.36), Theme.netDown.opacity(0.03)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                DialNetCurveShape(quantized: downQuantized, closed: false)
+                    .stroke(Theme.netDown, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+
+                // 上行细曲线
+                DialNetCurveShape(quantized: upQuantized, closed: false)
+                    .stroke(Theme.netUp.opacity(0.88), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+
+                if let lastDown = downQuantized.last {
+                    DialNetEndDotShape(lastQuantized: lastDown)
+                        .fill(Color.white)
+                    DialNetEndDotShape(lastQuantized: lastDown)
+                        .stroke(Theme.netDown, lineWidth: 1.8)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack {
+                Text("−30 s")
+                Spacer()
+                Text("NOW")
+            }
+            .font(SkinText.caption(captionSize, .medium))
+            .foregroundColor(Theme.textMuted)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// 圆形网络状态仪表（断开 / 检测中 / 入站异常降级 / 仅状态模式）
+struct DialNetworkStatus: View, Equatable {
+    let state: NetworkState
+    let size: CGFloat
+
+    static func == (lhs: DialNetworkStatus, rhs: DialNetworkStatus) -> Bool {
+        lhs.state == rhs.state && abs(lhs.size - rhs.size) < 0.5
+    }
+    var body: some View {
+        let color: Color = state.isAlarm ? LoadColor.red : (state.isConnected ? Color(red: 0.451, green: 0.894, blue: 0.725) : Theme.textMuted)
+        ZStack {
+            Circle().fill(Color(red: 0.094, green: 0.129, blue: 0.208).opacity(0.75))
+            Circle().strokeBorder(color.opacity(0.85), lineWidth: 1.6)
+            Circle().strokeBorder(color.opacity(0.25), lineWidth: 4).padding(-size * 0.05)
+            NetworkSymbol(state: state, size: size * 0.36, color: color)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 struct NetworkSymbol: View {
     let state: NetworkState
     let size: CGFloat
@@ -252,14 +755,14 @@ struct NetworkSymbol: View {
         Image(systemName: Self.symbolName(state.icon))
             .font(.system(size: size, weight: .semibold))
             .foregroundColor(color)
-            .shadow(color: color.opacity(0.7), radius: size * 0.18)
+            .shadow(color: color.opacity(0.45), radius: size * 0.14)
     }
 
     static func symbolName(_ icon: NetworkState.Icon) -> String {
         switch icon {
         case .detecting: return "questionmark.circle"
         case .wifi: return "wifi"
-        case .wired: return "cable.connector"
+        case .wired: return "network"
         case .cellular: return "antenna.radiowaves.left.and.right"
         case .other: return "globe"
         case .waiting: return "hourglass"
@@ -268,17 +771,15 @@ struct NetworkSymbol: View {
     }
 }
 
-extension NetworkState {
-    var isConnected: Bool { if case .connected = self { return true } else { return false } }
-}
-
 // MARK: - A 皮肤布局
 
 struct DialSkinPage: View {
     @ObservedObject var metrics: MetricsService
     let layout: LayoutMode
     let unit: CGFloat
+    var scale: CGFloat = 1.0
     let size: CGSize
+    var networkPreference: NetworkDisplayPreference = .auto
 
     var body: some View {
         switch layout {
@@ -287,209 +788,451 @@ struct DialSkinPage: View {
         }
     }
 
-    private var s: MetricsSnapshot { metrics.snapshot }
+    private var baseU: CGFloat { size.height / (layout == .regular ? 40 : 24) }
+    private var textScale: CGFloat { max(0.75, min(scale, 1.45)) }
 
-    /// 紧凑布局：等宽五列
+    private func netCaption(for s: MetricsSnapshot, showLiveNet: Bool) -> String {
+        if showLiveNet {
+            if let iface = s.networkInterface { return "\(s.networkState.title) · \(iface)" }
+            return s.networkState.title
+        }
+        return s.inboundCounterStalled ? "接口入站计数不可用" : ""
+    }
+
+    /// 紧凑布局：顶部品牌栏 + 等宽五列
     private var compact: some View {
-        let u = unit
-        return VStack(spacing: u * 0.4) {
-            SkinTopBar(unit: u * 0.8, showBrand: true)
+        let s = metrics.snapshot
+        let dateEntry = CachedDateFormatters.entry(for: s.date)
+        let hour = dateEntry.hour
+        let minute = dateEntry.minute
+        let cores = s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16)
+        let memRatio = s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0
+        let diskRatio = s.diskTotalGB > 0 ? s.diskUsedGB / s.diskTotalGB : 0
+        let netColor: Color = s.networkState.isAlarm ? LoadColor.red : (s.networkState.isConnected ? Color(red: 0.451, green: 0.894, blue: 0.725) : Theme.textMuted)
+        let showLiveNet = s.shouldShowLiveTraffic(preference: networkPreference)
+        let captionNet = netCaption(for: s, showLiveNet: showLiveNet)
+
+        let u = baseU
+        let numSize = u * 3.05 * min(textScale, 1.24)
+        let capSize = max(14, u * 0.72 * min(textScale, 1.18))
+        return VStack(spacing: u * 0.3) {
+            SkinTopBar(baseUnit: u)
+                .equatable()
             HStack(alignment: .top, spacing: 0) {
-                column("时间", "LOCAL", caption: "\(s.date.monthDayZh) · \(s.date.weekdayZh)") {
-                    DialClock(date: s.date, size: u * 9.6)
+                column("时间", "LOCAL", caption: "\(dateEntry.monthDayZh) · \(dateEntry.weekdayZh)", captionSize: capSize) { avail in
+                    DialClock(hour: hour, minute: minute, size: min(avail.width * 0.80, avail.height * 0.87))
+                        .equatable()
                 } readout: {
-                    Text(String(format: "%02d:%02d", hour, minute)).font(SkinText.number(u * 3.2)).glow(.white)
+                    Readout(value: String(format: "%02d:%02d", hour, minute), unit: "", color: Color(red: 0.87, green: 0.94, blue: 1.0), numberSize: numSize * 1.08, alignment: .center)
+                        .equatable()
                 }
-                divider
-                column("处理器", "CPU", caption: "平均负载 · \(cores.count) 核心") {
-                    DialCPU(loads: cores, average: s.cpuTotal, size: u * 10.2)
+                verticalDivider
+                column("处理器", "CPU", caption: "平均负载 · \(cores.count) 核心", captionSize: capSize) { avail in
+                    DialCPU(loads: cores, average: s.cpuTotal, size: min(avail.width * 0.92, avail.height * 0.96))
+                        .equatable()
                 } readout: {
-                    Readout(value: String(format: "%.0f", s.cpuTotal * 100), unit: "%", color: LoadColor.color(for: s.cpuTotal), numberSize: u * 3.0)
+                    Readout(value: String(format: "%.0f", s.cpuTotal * 100), unit: "%", color: Color(red: 0.573, green: 0.945, blue: 0.804), numberSize: numSize, alignment: .center)
+                        .equatable()
                 }
-                divider
-                column("内存", "MEMORY", caption: "统一内存 · 已用 \(Int(memRatio * 100))%") {
-                    DialMemoryStack(usedGB: s.memoryUsedGB, totalGB: s.memoryTotalGB, width: u * 7.4)
+                verticalDivider
+                column("内存", "MEMORY", caption: "统一内存 · 已用 \(Int((memRatio * 100).rounded()))%", captionSize: capSize) { avail in
+                    DialMemoryStack(usedTenthGB: Int((s.memoryUsedGB * 10).rounded()), totalGB: s.memoryTotalGB, size: CGSize(width: avail.width * 0.92, height: avail.height * 0.90))
+                        .equatable()
                 } readout: {
-                    Readout(value: String(format: "%.0f", s.memoryUsedGB), unit: "/ \(Int(s.memoryTotalGB)) GB", color: memColor, numberSize: u * 3.0)
+                    Readout(value: String(format: "%.0f", s.memoryUsedGB), unit: "/ \(Int(s.memoryTotalGB)) GB", color: Color(red: 0.843, green: 0.753, blue: 1.0), numberSize: numSize, alignment: .center)
+                        .equatable()
                 }
-                divider
-                column("网络", "NETWORK", caption: "系统可用路径") {
-                    DialNetwork(state: s.networkState, size: u * 7.6)
+                verticalDivider
+                column("网络", "NETWORK", caption: captionNet, captionSize: capSize) { avail in
+                    if showLiveNet {
+                        DialNetworkWaveChart(
+                            downHistory: s.netDownHistory,
+                            upHistory: s.netUpHistory,
+                            state: s.networkState,
+                            baseUnit: u
+                        )
+                        .equatable()
+                        .frame(maxWidth: avail.width * 0.94, maxHeight: avail.height * 0.92)
+                    } else {
+                        DialNetworkStatus(state: s.networkState, size: min(avail.width * 0.68, avail.height * 0.80))
+                            .equatable()
+                    }
                 } readout: {
-                    Text(s.networkState.title).font(SkinText.zh(u * 1.8, .bold)).glow(netColor)
+                    if showLiveNet {
+                        NetworkRateReadout(
+                            downBytesPerSec: s.netDownBytesPerSec,
+                            upBytesPerSec: s.netUpBytesPerSec,
+                            numberSize: numSize * 0.60,
+                            alignment: .center
+                        )
+                        .equatable()
+                    } else {
+                        Text(s.networkState.title)
+                            .font(SkinText.zh(u * 1.85 * min(textScale, 1.25), .bold))
+                            .glow(netColor, radius: 6)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
                 }
-                divider
-                column("存储", "DISK", caption: String(format: "%.0f / %.0f GB · %@", s.diskUsedGB, s.diskTotalGB, s.diskName)) {
-                    DialDisk(usedGB: s.diskUsedGB, totalGB: s.diskTotalGB, name: s.diskName == "Macintosh HD" ? "SSD" : s.diskName, size: u * 10.2)
+                verticalDivider
+                column("存储", "DISK", caption: String(format: "%.0f / %.0f GB · %@", s.diskUsedGB, s.diskTotalGB, s.diskName), captionSize: capSize) { avail in
+                    DialDisk(
+                        usedGBInt: Int(s.diskUsedGB.rounded()),
+                        totalGBInt: Int(s.diskTotalGB.rounded()),
+                        label: s.diskName == "Macintosh HD" ? "SSD" : s.diskName,
+                        size: min(avail.width * 0.90, avail.height * 0.94)
+                    )
+                    .equatable()
                 } readout: {
-                    Readout(value: String(format: "%.0f", diskRatio * 100), unit: "%", color: diskColor, numberSize: u * 3.0)
+                    Readout(value: String(format: "%.0f", diskRatio * 100), unit: "%", color: Color(red: 1.0, green: 0.824, blue: 0.627), numberSize: numSize, alignment: .center)
+                        .equatable()
+                }
+            }
+            .padding(.horizontal, u * 1.5)
+            .padding(.bottom, u * 0.9)
+        }
+        .padding(.top, u * 0.65)
+    }
+
+    /// 常规布局：对齐 `dial-regular-nebula.png`
+    private var regular: some View {
+        let s = metrics.snapshot
+        let dateEntry = CachedDateFormatters.entry(for: s.date)
+        let hour = dateEntry.hour
+        let minute = dateEntry.minute
+        let second = Calendar.current.component(.second, from: s.date)
+        let cores = s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16)
+        let memRatio = s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0
+        let diskRatio = s.diskTotalGB > 0 ? s.diskUsedGB / s.diskTotalGB : 0
+        let netColor: Color = s.networkState.isAlarm ? LoadColor.red : (s.networkState.isConnected ? Color(red: 0.451, green: 0.894, blue: 0.725) : Theme.textMuted)
+        let dayPct = Int(((Double(hour) * 60 + Double(minute)) / 1440.0 * 100.0).rounded())
+        let isoWeekday = dateEntry.isoWeekdayIndex
+        let showLiveNet = s.shouldShowLiveTraffic(preference: networkPreference)
+        let captionNet = netCaption(for: s, showLiveNet: showLiveNet)
+
+        let u = baseU
+        let numSize = u * 2.45 * min(textScale, 1.24)
+        let capSize = max(14, u * 0.60 * min(textScale, 1.15))
+
+        return VStack(alignment: .leading, spacing: 0) {
+            SkinTopBar(baseUnit: u * 0.85)
+                .equatable()
+                .padding(.top, u * 0.6)
+
+            // Hero 页首（秒数为柔和冷银蓝，非亮青）
+            HStack(alignment: .center, spacing: u * 2.4) {
+                VStack(alignment: .leading, spacing: u * 0.25) {
+                    Text("\(dateEntry.monthDayZh) · \(dateEntry.weekdayZh)")
+                        .font(SkinText.zh(max(15, u * 0.82 * min(textScale, 1.15)), .semibold))
+                        .foregroundColor(Theme.text.opacity(0.92))
+                    HStack(alignment: .firstTextBaseline, spacing: u * 0.16) {
+                        Text(String(format: "%02d:%02d", hour, minute))
+                            .font(SkinText.dialNumber(u * 5.4 * min(textScale, 1.2)))
+                            .monospacedDigit()
+                            .glow(Color(red: 0.90, green: 0.96, blue: 1.0), radius: u * 0.8)
+                        Text(String(format: ":%02d", second))
+                            .font(SkinText.dialNumber(u * 2.1 * min(textScale, 1.2)))
+                            .monospacedDigit()
+                            .foregroundColor(Color(red: 0.69, green: 0.76, blue: 0.86))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                }
+                Spacer(minLength: u)
+                DialClock(hour: hour, minute: minute, size: u * 4.8)
+                    .equatable()
+                VStack(alignment: .leading, spacing: u * 0.48) {
+                    HStack {
+                        Text("当日进度")
+                            .font(SkinText.zh(max(14, u * 0.60), .medium))
+                            .foregroundColor(Theme.textMuted)
+                        Spacer()
+                        Text("\(dayPct)%")
+                            .font(SkinText.caption(max(14, u * 0.60), .semibold))
+                            .monospacedDigit()
+                            .foregroundColor(Theme.text)
+                    }
+                    HStack {
+                        Text("本周进度")
+                            .font(SkinText.zh(max(14, u * 0.60), .medium))
+                            .foregroundColor(Theme.textMuted)
+                        Spacer()
+                        Text("\(isoWeekday) / 7")
+                            .font(SkinText.caption(max(14, u * 0.60), .semibold))
+                            .monospacedDigit()
+                            .foregroundColor(Theme.text)
+                    }
+                    HStack(spacing: 5) {
+                        ForEach(1...7, id: \.self) { day in
+                            Rectangle()
+                                .fill(day <= isoWeekday ? Color(red: 0.66, green: 0.78, blue: 0.86) : Theme.text.opacity(0.20))
+                                .frame(height: 4)
+                        }
+                    }
+                }
+                .frame(width: u * 8.4)
+            }
+            .padding(.horizontal, u * 2.2)
+            .padding(.vertical, u * 0.9)
+
+            Rectangle().fill(Theme.text.opacity(0.16)).frame(height: 1).padding(.horizontal, u * 2.2)
+
+            // 第一行：四项实时指标
+            HStack(alignment: .top, spacing: 0) {
+                gridCell("处理器", "CPU", caption: "平均负载 · \(cores.count) 核心", captionSize: capSize) { avail in
+                    DialCPU(loads: cores, average: s.cpuTotal, size: min(avail.width * 0.90, avail.height * 0.94))
+                        .equatable()
+                } readout: {
+                    Readout(value: String(format: "%.0f", s.cpuTotal * 100), unit: "%", color: Color(red: 0.573, green: 0.945, blue: 0.804), numberSize: numSize, alignment: .center)
+                        .equatable()
+                }
+                gridVerticalDivider
+                gridCell("内存", "MEMORY", caption: "统一内存 · 已用 \(Int((memRatio * 100).rounded()))%", captionSize: capSize) { avail in
+                    DialMemoryStack(usedTenthGB: Int((s.memoryUsedGB * 10).rounded()), totalGB: s.memoryTotalGB, size: CGSize(width: avail.width * 0.90, height: avail.height * 0.88))
+                        .equatable()
+                } readout: {
+                    Readout(value: String(format: "%.0f", s.memoryUsedGB), unit: "/ \(Int(s.memoryTotalGB)) GB", color: Color(red: 0.843, green: 0.753, blue: 1.0), numberSize: numSize, alignment: .center)
+                        .equatable()
+                }
+                gridVerticalDivider
+                gridCell("网络", "NETWORK", caption: captionNet, captionSize: capSize) { avail in
+                    if showLiveNet {
+                        DialNetworkWaveChart(
+                            downHistory: s.netDownHistory,
+                            upHistory: s.netUpHistory,
+                            state: s.networkState,
+                            baseUnit: u * 0.88
+                        )
+                        .equatable()
+                        .frame(maxWidth: avail.width * 0.94, maxHeight: avail.height * 0.92)
+                    } else {
+                        DialNetworkStatus(state: s.networkState, size: min(avail.width * 0.64, avail.height * 0.78))
+                            .equatable()
+                    }
+                } readout: {
+                    if showLiveNet {
+                        NetworkRateReadout(
+                            downBytesPerSec: s.netDownBytesPerSec,
+                            upBytesPerSec: s.netUpBytesPerSec,
+                            numberSize: numSize * 0.62,
+                            alignment: .center
+                        )
+                        .equatable()
+                    } else {
+                        Text(s.networkState.title)
+                            .font(SkinText.zh(u * 1.65 * min(textScale, 1.25), .bold))
+                            .glow(netColor, radius: 6)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                }
+                gridVerticalDivider
+                gridCell("存储", "DISK", caption: String(format: "%.0f / %.0f GB · %@", s.diskUsedGB, s.diskTotalGB, s.diskName), captionSize: capSize) { avail in
+                    DialDisk(
+                        usedGBInt: Int(s.diskUsedGB.rounded()),
+                        totalGBInt: Int(s.diskTotalGB.rounded()),
+                        label: s.diskName == "Macintosh HD" ? "SSD" : s.diskName,
+                        size: min(avail.width * 0.88, avail.height * 0.94)
+                    )
+                    .equatable()
+                } readout: {
+                    Readout(value: String(format: "%.0f", diskRatio * 100), unit: "%", color: Color(red: 1.0, green: 0.824, blue: 0.627), numberSize: numSize, alignment: .center)
+                        .equatable()
                 }
             }
             .padding(.horizontal, u * 1.6)
-            Spacer(minLength: 0)
-        }
-        .padding(.top, u * 0.9)
-    }
+            .frame(maxHeight: .infinity)
 
-    /// 常规布局：页首时钟 + 等宽等高 4×2
-    private var regular: some View {
-        let u = unit
-        return VStack(alignment: .leading, spacing: 0) {
-            SkinTopBar(unit: u * 0.75, showBrand: true).padding(.top, u * 0.8)
-            HStack(alignment: .center, spacing: u * 3) {
-                VStack(alignment: .leading, spacing: u * 0.3) {
-                    Text("\(s.date.monthDayZh) · \(s.date.weekdayZh)").font(SkinText.zh(u * 0.85, .semibold)).foregroundColor(Theme.text)
-                    HStack(alignment: .firstTextBaseline, spacing: u * 0.2) {
-                        Text(String(format: "%02d:%02d", hour, minute)).font(SkinText.number(u * 6.2)).glow(.white, radius: u * 1.2)
-                        Text(String(format: ":%02d", second)).font(SkinText.number(u * 2.4)).foregroundColor(Theme.netDown)
-                    }
-                }
-                Spacer()
-                DialClock(date: s.date, size: u * 4.6)
-                VStack(alignment: .leading, spacing: u * 0.55) {
-                    progressRow("当日进度", dayProgress, unit: u)
-                    progressRow("本周进度", weekProgress, unit: u)
-                }
-                .frame(width: u * 8.5)
-            }
-            .padding(.horizontal, u * 2.2).padding(.top, u * 1.0).padding(.bottom, u * 1.2)
-            Rectangle().fill(Theme.text.opacity(0.14)).frame(height: 1).padding(.horizontal, u * 2.2)
+            Rectangle().fill(Theme.text.opacity(0.16)).frame(height: 1).padding(.horizontal, u * 2.2)
+
+            // 第二行：四项第二阶段占位（严格对齐 `dial-regular-nebula.png`：空心线框电池、仅展示“第二阶段”）
             HStack(alignment: .top, spacing: 0) {
-                gridCell("处理器", "CPU", caption: "平均负载 · \(cores.count) 核心") {
-                    DialCPU(loads: cores, average: s.cpuTotal, size: u * 8.4).padding(.top, u * 0.8)
-                } readout: {
-                    Readout(value: String(format: "%.0f", s.cpuTotal * 100), unit: "%", color: LoadColor.color(for: s.cpuTotal), numberSize: u * 2.4)
+                dialGhost("图形处理器", "GPU") {
+                    Image(systemName: "square.3.layers.3d")
+                        .font(.system(size: u * 2.7, weight: .ultraLight))
+                        .foregroundColor(.white.opacity(0.32))
                 }
-                gridCell("内存", "MEMORY", caption: "统一内存 · 已用 \(Int(memRatio * 100))%") {
-                    DialMemoryStack(usedGB: s.memoryUsedGB, totalGB: s.memoryTotalGB, width: u * 6.4).padding(.top, u * 1.6)
-                } readout: {
-                    Readout(value: String(format: "%.0f", s.memoryUsedGB), unit: "/ \(Int(s.memoryTotalGB)) GB", color: memColor, numberSize: u * 2.4)
+                gridVerticalDivider
+                dialGhost("电池", "BATTERY") {
+                    OutlineBatteryGlyph()
+                        .stroke(.white.opacity(0.36), style: StrokeStyle(lineWidth: 2.0, lineJoin: .round))
+                        .frame(width: u * 4.6, height: u * 3.1)
                 }
-                gridCell("网络", "NETWORK", caption: "系统可用路径") {
-                    DialNetwork(state: s.networkState, size: u * 6.4).padding(.top, u * 1.0)
-                } readout: {
-                    Text(s.networkState.title).font(SkinText.zh(u * 1.6, .bold)).glow(netColor)
+                gridVerticalDivider
+                dialGhost("功耗与温度", "THERMALS") {
+                    Image(systemName: "thermometer.medium")
+                        .font(.system(size: u * 2.7, weight: .ultraLight))
+                        .foregroundColor(.white.opacity(0.32))
                 }
-                gridCell("存储", "DISK", caption: String(format: "%.0f / %.0f GB · %@", s.diskUsedGB, s.diskTotalGB, s.diskName)) {
-                    DialDisk(usedGB: s.diskUsedGB, totalGB: s.diskTotalGB, name: s.diskName == "Macintosh HD" ? "SSD" : s.diskName, size: u * 8.4).padding(.top, u * 0.8)
-                } readout: {
-                    Readout(value: String(format: "%.0f", diskRatio * 100), unit: "%", color: diskColor, numberSize: u * 2.4)
+                gridVerticalDivider
+                dialGhost("预留", "EXPANSION") {
+                    Image(systemName: "viewfinder")
+                        .font(.system(size: u * 2.7, weight: .ultraLight))
+                        .foregroundColor(.white.opacity(0.32))
                 }
             }
-            Rectangle().fill(Theme.text.opacity(0.14)).frame(height: 1).padding(.horizontal, u * 2.2)
-            HStack(alignment: .top, spacing: 0) {
-                ghost("图形处理器", "GPU", "square.3.layers.3d")
-                ghost("电池", "BATTERY", "battery.100.bolt")
-                ghost("功耗与温度", "THERMALS", "thermometer.medium")
-                ghost("预留", "EXPANSION", "viewfinder")
-            }
-            .padding(.bottom, u * 1.2)
+            .padding(.horizontal, u * 1.6)
+            .padding(.bottom, u * 0.9)
+            .frame(maxHeight: .infinity)
         }
     }
 
-    // MARK: helpers
-    private var hour: Int { Calendar.current.component(.hour, from: s.date) }
-    private var minute: Int { Calendar.current.component(.minute, from: s.date) }
-    private var second: Int { Calendar.current.component(.second, from: s.date) }
-    private var cores: [Double] { s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16) }
-    private var memRatio: Double { s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0 }
-    private var diskRatio: Double { s.diskTotalGB > 0 ? s.diskUsedGB / s.diskTotalGB : 0 }
-    private var memColor: Color { LoadColor.color(for: memRatio) }
-    private var diskColor: Color { LoadColor.color(for: diskRatio) }
-    private var netColor: Color { s.networkState.isAlarm ? LoadColor.red : (s.networkState.isConnected ? Theme.cpu : Theme.textMuted) }
-    private var dayProgress: Double { (Double(hour) * 3600 + Double(minute) * 60) / 86400 }
-    private var weekProgress: Double { Double(Calendar.current.component(.weekday, from: s.date) - 1) / 7 + dayProgress / 7 }
+    // MARK: 辅助容器
 
-    private var divider: some View {
-        Rectangle().fill(LinearGradient(colors: [.clear, Color.white.opacity(0.16), .clear], startPoint: .top, endPoint: .bottom))
-            .frame(width: 1, height: size.height * 0.72)
+    private var verticalDivider: some View {
+        Rectangle()
+            .fill(LinearGradient(colors: [.clear, Color.white.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom))
+            .frame(width: 1)
+            .padding(.vertical, baseU * 1.2)
     }
 
-    private func column<G: View, R: View>(_ zh: String, _ en: String, caption: String, @ViewBuilder graphic: () -> G, @ViewBuilder readout: () -> R) -> some View {
-        VStack(alignment: .leading, spacing: unit * 0.5) {
-            SkinHeader(zh: zh, en: en, unit: unit * 0.75, ruleColor: nil)
-            graphic().frame(maxWidth: .infinity).frame(height: unit * 10.4)
-            readout().frame(maxWidth: .infinity)
-            Text(caption).font(SkinText.zh(unit * 0.72, .medium)).foregroundColor(Theme.textMuted).frame(maxWidth: .infinity)
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .padding(.horizontal, unit * 0.9)
-        .padding(.top, unit * 0.6)
+    private var gridVerticalDivider: some View {
+        Rectangle()
+            .fill(LinearGradient(colors: [.clear, Color.white.opacity(0.14), .clear], startPoint: .top, endPoint: .bottom))
+            .frame(width: 1)
+            .padding(.vertical, baseU * 0.8)
     }
 
-    private func gridCell<G: View, R: View>(_ zh: String, _ en: String, caption: String, @ViewBuilder graphic: () -> G, @ViewBuilder readout: () -> R) -> some View {
-        VStack(alignment: .leading, spacing: unit * 0.45) {
-            SkinHeader(zh: zh, en: en, unit: unit * 0.75, ruleColor: nil)
-            graphic().frame(maxWidth: .infinity).frame(height: unit * 9.4)
-            readout().frame(maxWidth: .infinity)
-            Text(caption).font(SkinText.zh(unit * 0.72, .medium)).foregroundColor(Theme.textMuted).frame(maxWidth: .infinity)
+    private func column<G: View, R: View>(
+        _ zh: String,
+        _ en: String,
+        caption: String,
+        captionSize: CGFloat,
+        @ViewBuilder graphic: @escaping (CGSize) -> G,
+        @ViewBuilder readout: () -> R
+    ) -> some View {
+        VStack(alignment: .leading, spacing: baseU * 0.35) {
+            DialColumnHeader(zh: zh, en: en, baseUnit: baseU)
+                .equatable()
+            GeometryReader { geo in
+                graphic(geo.size)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            readout()
+                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(height: max(baseU * 2.7, baseU * 2.9 * min(textScale, 1.35)))
+            Text(caption.isEmpty ? " " : caption)
+                .font(SkinText.zh(captionSize, .medium))
+                .foregroundColor(Theme.textMuted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, unit * 1.1).padding(.vertical, unit * 1.0)
+        .padding(.horizontal, baseU * 0.85)
+        .padding(.top, baseU * 0.45)
     }
 
-    private func ghost(_ zh: String, _ en: String, _ symbol: String) -> some View {
-        PhaseTwoCell(title: "\(zh)  \(en)", subtitle: "尚未启用", symbol: symbol, unit: unit)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, unit * 1.1).padding(.vertical, unit * 1.0)
-            .overlay(alignment: .top) { Rectangle().fill(Theme.text.opacity(0.14)).frame(height: 1) }
-    }
-
-    private func progressRow(_ title: String, _ value: Double, unit: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: unit * 0.2) {
-            HStack { Text(title).font(SkinText.zh(unit * 0.75, .medium)).foregroundColor(Theme.textMuted); Spacer(); Text(String(format: "%.0f%", value * 100)).font(SkinText.caption(unit * 0.72)).foregroundColor(Theme.text) }
-            ProgressSegments(value: value, segments: title == "本周进度" ? 7 : 10, unit: unit)
-        }
-    }
-}
-
-struct ProgressSegments: View {
-    let value: Double
-    let segments: Int
-    let unit: CGFloat
-    var body: some View {
-        HStack(spacing: unit * 0.18) {
-            ForEach(0..<segments, id: \.self) { i in
-                let segValue = value * Double(segments) - Double(i)
-                Rectangle().fill(segValue > 0 ? Theme.text.opacity(0.85) : Theme.text.opacity(0.2)).frame(height: unit * 0.28)
+    private func gridCell<G: View, R: View>(
+        _ zh: String,
+        _ en: String,
+        caption: String,
+        captionSize: CGFloat,
+        @ViewBuilder graphic: @escaping (CGSize) -> G,
+        @ViewBuilder readout: () -> R
+    ) -> some View {
+        VStack(alignment: .leading, spacing: baseU * 0.32) {
+            DialColumnHeader(zh: zh, en: en, baseUnit: baseU * 0.92)
+                .equatable()
+            GeometryReader { geo in
+                graphic(geo.size)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            readout()
+                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(height: max(baseU * 2.2, baseU * 2.45 * min(textScale, 1.3)))
+            Text(caption.isEmpty ? " " : caption)
+                .font(SkinText.zh(captionSize, .medium))
+                .foregroundColor(Theme.textMuted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .frame(maxWidth: .infinity, alignment: .center)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, baseU * 1.0)
+        .padding(.vertical, baseU * 0.75)
+    }
+
+    private func dialGhost<Icon: View>(_ zh: String, _ en: String, @ViewBuilder icon: () -> Icon) -> some View {
+        VStack(alignment: .leading, spacing: baseU * 0.4) {
+            HStack(alignment: .firstTextBaseline, spacing: baseU * 0.35) {
+                Text(zh)
+                    .font(SkinText.zh(max(15, baseU * 0.78), .semibold))
+                    .foregroundColor(Theme.textMuted.opacity(0.85))
+                Text(en)
+                    .font(SkinText.caption(max(13, baseU * 0.55), .medium))
+                    .foregroundColor(Theme.textMuted.opacity(0.62))
+            }
+            icon()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("第二阶段")
+                .font(SkinText.zh(max(14, baseU * 0.74), .medium))
+                .foregroundColor(Theme.textMuted.opacity(0.78))
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.bottom, baseU * 0.3)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, baseU * 1.0)
+        .padding(.vertical, baseU * 0.75)
     }
 }
 
-/// 列标题（中文 + 小号英文），可选顶部色条
-struct SkinHeader: View {
+private struct DialColumnHeader: View, Equatable {
     let zh: String
     let en: String
-    let unit: CGFloat
-    let ruleColor: Color?
+    let baseUnit: CGFloat
+
+    static func == (lhs: DialColumnHeader, rhs: DialColumnHeader) -> Bool {
+        lhs.zh == rhs.zh && lhs.en == rhs.en && abs(lhs.baseUnit - rhs.baseUnit) < 0.25
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: unit * 0.3) {
-            if let ruleColor { Rectangle().fill(ruleColor).frame(height: 1.5) }
-            HStack(alignment: .firstTextBaseline, spacing: unit * 0.3) {
-                Text(zh).font(SkinText.zh(unit * 1.0, .bold)).foregroundColor(Theme.text)
-                Text(en).font(SkinText.caption(unit * 0.72)).foregroundColor(Theme.textMuted)
-            }
+        HStack(alignment: .firstTextBaseline, spacing: baseUnit * 0.4) {
+            Text(zh)
+                .font(SkinText.zh(max(17, baseUnit * 0.96), .semibold))
+                .foregroundColor(Theme.text)
+            Text(en)
+                .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
+                .foregroundColor(Theme.textMuted)
         }
+        .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// 顶部品牌条：≡ bardesk ｜ 内存总量 ｜ macOS
-struct SkinTopBar: View {
-    let unit: CGFloat
-    let showBrand: Bool
+/// 皮肤 A 顶部品牌条：Tri-bar 标志 + bardesk | 芯片型号 | 内存总量 | macOS + 底部细分隔线
+struct SkinTopBar: View, Equatable {
+    let baseUnit: CGFloat
+
+    static func == (lhs: SkinTopBar, rhs: SkinTopBar) -> Bool {
+        abs(lhs.baseUnit - rhs.baseUnit) < 0.25
+    }
     var body: some View {
-        HStack(spacing: unit * 0.4) {
-            if showBrand {
-                Image(systemName: "chart.bar.fill").font(.system(size: unit * 0.9, weight: .bold)).foregroundColor(Theme.netDown)
-                Text("bardesk").font(.system(size: unit * 1.1, weight: .bold, design: .rounded)).foregroundColor(Theme.text)
+        VStack(spacing: baseUnit * 0.4) {
+            HStack(spacing: baseUnit * 0.5) {
+                TriBarMark(height: max(14, baseUnit * 0.85))
+                Text("bardesk")
+                    .font(.system(size: max(18, baseUnit * 1.05), weight: .bold, design: .rounded))
+                    .foregroundColor(Theme.text)
+                Spacer()
+                HStack(spacing: baseUnit * 0.65) {
+                    Text(HostHardwareInfo.chipBrand)
+                    Rectangle().fill(Theme.text.opacity(0.28)).frame(width: 1, height: max(12, baseUnit * 0.72))
+                    Text("\(HostHardwareInfo.memoryGB) GB")
+                    Rectangle().fill(Theme.text.opacity(0.28)).frame(width: 1, height: max(12, baseUnit * 0.72))
+                    Text("macOS")
+                }
+                .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
+                .foregroundColor(Theme.textMuted)
             }
-            Spacer()
-            Text("\(Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824)) GB").font(SkinText.caption(unit * 0.8)).foregroundColor(Theme.textMuted)
-            Rectangle().fill(Theme.text.opacity(0.3)).frame(width: 1, height: unit * 1.0)
-            Text("macOS").font(SkinText.caption(unit * 0.8)).foregroundColor(Theme.textMuted)
+            .padding(.horizontal, baseUnit * 2.0)
+
+            Rectangle()
+                .fill(Theme.text.opacity(0.18))
+                .frame(height: 1)
+                .padding(.horizontal, baseUnit * 2.0)
         }
-        .padding(.horizontal, unit * 2.0)
     }
 }
