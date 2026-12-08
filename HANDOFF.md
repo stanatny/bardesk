@@ -4,11 +4,11 @@
 
 ## 当前阶段
 
-需求与交互设计 v0.8（视觉定稿 E · Device）。全部原始问题已关闭；HF 链路已打通，背景候选与设计图已产出；剩余 Q11–Q13（内置背景清单、动效层、GPU/电池阶段）。飞书文档版：https://bytedance.larkoffice.com/docx/JiaVdWcY2orRaaxD3EecEpIJnyd。未开始开发。
+需求与交互设计 **v1.0 已冻结**（视觉 E · Device）。下一阶段：技术实施方案。全部原始问题已关闭；HF 链路已打通，背景候选与设计图已产出；剩余 Q11–Q13（内置背景清单、动效层、GPU/电池阶段）。飞书文档版：https://bytedance.larkoffice.com/docx/JiaVdWcY2orRaaxD3EecEpIJnyd。未开始开发。
 
 ## 当前目标
 
-让用户在飞书文档中验收设计图并选择背景主题（Q11–Q13），然后冻结 v1.0，进入技术实施方案与 MVP。
+产出技术实施方案，执行 T1/T3/T8 真机验证，进入 MVP 开发。
 
 ## 主路线
 
@@ -22,8 +22,9 @@ macOS 原生应用：SwiftUI 默认桌面（紧凑/常规两套布局，以屏�
 
 ## 默认下一步
 
-1. 收到 Q11–Q13 回复 → 更新 `docs/01` 至 v1.0
-2. 技术实施方案 → T1/T3/T8 验证 → MVP 开发
+1. 技术实施方案（docs/03）
+2. T1 / T3 / T8 验证
+3. MVP 开发
 
 ## 阻塞项
 

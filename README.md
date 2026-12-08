@@ -2,7 +2,7 @@
 
 把主屏下方的 1920×480 长条副屏（ZeroMOD）变成可切换的监控桌面：CPU / 内存 / 磁盘 / 网络，可换桌面，带全局老板键。
 
-**当前阶段：需求与交互设计 v0.8（视觉定稿 E · Device）。尚未开始开发。**
+**当前阶段：需求与交互设计 v1.0 已冻结（视觉 E · Device）。下一阶段：技术实施方案 → 真机验证 → MVP。**
 
 飞书文档版（含设计图，供验收）：https://bytedance.larkoffice.com/docx/JiaVdWcY2orRaaxD3EecEpIJnyd
 
