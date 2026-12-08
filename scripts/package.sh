@@ -9,6 +9,7 @@ ZIP="dist/bardesk-${VERSION}-macOS-arm64.zip"
 rm -f "$ZIP" "$ZIP.sha256"
 # ditto 保留 bundle 结构、扩展属性与软链接（不要用 zip -r）
 ditto -c -k --sequesterRsrc --keepParent build/bardesk.app "$ZIP"
-shasum -a 256 "$ZIP" > "$ZIP.sha256"
+# 校验文件只记录文件名，用户下载后可直接 shasum -a 256 -c
+(cd dist && shasum -a 256 "$(basename "$ZIP")" > "$(basename "$ZIP").sha256")
 echo "Packaged $ZIP"
 cat "$ZIP.sha256"
