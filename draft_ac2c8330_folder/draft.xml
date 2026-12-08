@@ -1,0 +1,147 @@
+<title>bardesk 需求与交互设计 v0.6（设计定稿）</title>
+<callout emoji="📌" background-color="light-blue" border-color="blue">
+<p><b>状态</b>：v0.6（2026-12-08）。视觉方向定稿为 <b>E · Device</b>，紧凑与常规布局设计图均已确认；剩余开放问题见末章，确认后冻结 v1.0 进入开发。</p>
+<p><b>本文替代 v0.3–v0.5 文档</b>（旧文档因应用缺少编辑权限无法更新）。</p>
+<p><b>仓库</b>：<a href="https://github.com/stanatny/bardesk">stanatny/bardesk</a>（public，MIT）</p>
+</callout>
+
+<h1 seq="auto">当前结论</h1>
+<p>做一款开源的 macOS 常驻应用 bardesk：出现在你指定的任意一块屏幕上（长条副屏或主屏），<b>默认置顶</b>覆盖其他应用，显示 CPU、内存、磁盘、网络等机器指标；按 <b>⌥ Esc</b> 隐藏、露出底下的任何应用或网页，再按一下回到最顶端。</p>
+<p>三件事决定形态：这类副屏在 macOS 上分辨率锁死，所以 App 不改分辨率，而是用"适配档"控制内容的大小和排布；默认置顶是核心姿态，与回桌键的显隐成对；性能是硬指标，默认桌面用系统原生绘制，炫酷背景以静态图为主。</p>
+<p>链路核验（2026-12-08）：个人技能库已同步到最新；Hugging Face token 已就位并实测可用（月度 Credits 余 $1.865）；背景图生成链路跑通（约 20 秒/张）；设计图渲染链路跑通；仓库可推送。<b>当前无技术卡点。</b></p>
+
+<h1 seq="auto">用户问题与证据</h1>
+<ul>
+<li>一块 4:1 长条液晶（1920×480，60Hz）挂在主屏下方，macOS 中无 HiDPI、不可调分辨率，用户旋转 90° 横用。实测 NSScreen frame = 1920×480 点、1x。</li>
+<li>社区反馈（二手，2026-03 起）：同类条形屏模式存在但切不过去；Apple Silicon 用户加 HiDPI 后命令成功画面不变；"允许低于 720p"也无效。结论：只能在应用层做内容缩放与布局适配。</li>
+<li>竞品 MiraBox/妙联宝 D92 的价值在 Windows 端软件（监控 + 主题编辑），macOS 无官方方案。</li>
+<li>用户诉求（原话归纳）：适配所有屏幕不绑品牌；也能放主屏；默认置顶可配置；回桌键显隐切换；不带触摸；小屏别塞太多，需要小屏与普通屏两套设计；关键数字明显放大；效果要炫酷；性能默认不吃资源；本期自用优先，开源 MIT。</li>
+</ul>
+
+<h1 seq="auto">目标与 MVP 成功标准</h1>
+<p>目标：让这块长条屏成为一眼可读、随时可调出的监控桌面，并能在任何屏幕上等比适配。</p>
+<table>
+<colgroup><col width="60"/><col /></colgroup>
+<thead><tr><th background-color="light-gray"><p>#</p></th><th background-color="light-gray"><p>验收项（M4 Max 实测）</p></th></tr></thead>
+<tbody>
+<tr><td><p>1</p></td><td><p>启动 ≤ 1.5 秒贴屏；拔插、唤醒、改旋转后 2 秒内贴回，不跑到别的屏</p></td></tr>
+<tr><td><p>2</p></td><td><p>1920×480 紧凑布局所有文字 ≥ 14 px 可读；移到主屏自动切常规布局</p></td></tr>
+<tr><td><p>3</p></td><td><p>缩放 75%–200% 即时生效，无重启无闪烁</p></td></tr>
+<tr><td><p>4</p></td><td><p>副屏任意应用（含原生全屏视频）被盖住；⌥ Esc ≤ 200 毫秒隐藏露出原内容，再按回来</p></td></tr>
+<tr><td><p>5</p></td><td><p>CPU / 内存 / 网络 1 秒刷新，与活动监视器抽查偏差可解释；磁盘准确</p></td></tr>
+<tr><td><p>6</p></td><td><p>空闲 10 分钟 CPU 平均 ≤ 1%，内存 ≤ 80 MB，无闪烁残影</p></td></tr>
+<tr><td><p>7</p></td><td><p>不弹任何系统权限授权框</p></td></tr>
+</tbody>
+</table>
+
+<h1 seq="auto">范围与非目标</h1>
+<table>
+<colgroup><col width="140"/><col /></colgroup>
+<thead><tr><th background-color="light-gray"><p>分层</p></th><th background-color="light-gray"><p>内容</p></th></tr></thead>
+<tbody>
+<tr><td><p><b>MVP</b></p></td><td><p>任意显示器选择（默认推荐长条屏）；每屏适配档；紧凑/常规两套布局；指标：时间、CPU、内存、网络、磁盘；默认置顶可配置；⌥ Esc 回桌键；菜单栏控制 + ⌘ , 打开偏好；开机自启；内置桌面三套（指标 / 时钟 / 纯背景）；内置背景图</p></td></tr>
+<tr><td><p><b>第二阶段</b></p></td><td><p>GPU、电池、温度/功耗、Now Playing、天气、日程；动效主题与视频背景；自定义 HTML 主题包；多屏并行窗口；按显示器序列号绑定</p></td></tr>
+<tr><td><p><b>非目标</b></p></td><td><p>触摸；可视化拖拽主题编辑器；Windows / Linux；Mac App Store 上架；本期不做签名公证</p></td></tr>
+</tbody>
+</table>
+
+<h1 seq="auto">场景与行为需求</h1>
+<h2 seq="auto">贴屏与默认置顶</h2>
+<ul>
+<li>首次启动列出所有显示器（名称 + 分辨率），长条屏标"推荐"；点选后对应屏闪一下确认，窗口贴满该屏。</li>
+<li>窗口无边框、无阴影，位置尺寸 = 目标屏全区域；默认浮动层盖住该屏其他应用；偏好可关闭"保持置顶"。</li>
+<li>屏幕拔掉时隐藏不乱跑；接回、唤醒、改旋转后 2 秒内贴回。不进入 macOS 全屏 Space，不抢键盘焦点。</li>
+<li>副屏上处于 macOS 原生全屏的应用也需被盖住（系统级"全屏辅助"行为，开发前真机验证 T1）。</li>
+</ul>
+<h2 seq="auto">回桌键：⌥ Esc 显隐切换</h2>
+<ul>
+<li>按一下（当前显示）：窗口隐藏，完全让出屏幕，露出底下原来的任何应用或网页。</li>
+<li>再按一下：窗口回到该屏最顶端，并切回默认桌面（指标）。</li>
+<li>默认键改为 <b>⌥ Esc</b>（原 ⌃⌥⌘B 太复杂），可在偏好中修改；注册冲突时菜单栏图标提示。</li>
+<li>鼠标移入窗口、滚轮翻页、Esc 单键都不触发显隐。</li>
+</ul>
+<h2 seq="auto">适配档：内容缩放与两套布局</h2>
+<p>面板分辨率不可改，App 内部给每块屏保存一份适配档，三个维度：布局（自动 / 紧凑 / 常规，宽高比 ≥ 2.2 或高度 &lt; 600 点自动选紧凑）、缩放（自动 / 75%–200%，自动档以屏幕高度为基准单位排版，任何分辨率都等比、字不虚）、背景（按屏选择）。</p>
+<p>设计原则（三轮迭代后定稿）：每个指标用它最贴切的图形做主角，数字做第二主角并带同色光晕；无外框、大留白、列间细线分隔。</p>
+<img path="@./design/mockups/form-e-device@2x.png" caption="紧凑布局定稿（1920×480 长条屏，Nebula 背景）：时间 · CPU 芯片核心格 · 内存 DIMM · 网络车道与波形 · SSD 液面"/>
+<p>紧凑布局五格：时间（84 px + 一天进度条）；CPU 芯片图标 + 4×4 核心格（格内液面 = 各核负载），下方 37%；两根 DIMM 内存条（每格 1 GB），下方 18.2 / 36 GB；网络表头左"▼ 下行"右"▲ 上行"（同基线、单位缩小），下方数据车道光点 + 波形；SSD 外形液面 = 占用，百分比在填充区内双向居中。</p>
+<img path="@./design/mockups/form-e-regular@2x.png" caption="常规布局定稿 v3（主屏 1728×1117 点）：等宽等高 4×2 网格；网络区按舞台比例绘制；SSD 百分比固定在下 1/3"/>
+<p>常规布局：大时钟 + 状态条；严格等宽等高 4×2 网格，每格固定三段（标题 / 舞台 / 数值行）：第一行 CPU、内存、网络、磁盘，第二行 GPU、电池、功耗/温度、预留（灰显 PHASE 2）。SSD 百分比固定在块的下 1/3 处。紧凑布局的 CPU 芯片缩小至与其他列等高。两套布局是同一桌面的自适应排布，移屏即切换。</p>
+<p>历史候选（已替代）：首版玻璃卡片大数字（缺乏吸引力）→ A Neon HUD / B Cyber / C Glow（被评乱）→ D Radial·Cells·Waves（备选未选）。</p>
+<h2 seq="auto">配置入口</h2>
+<ul>
+<li>窗口获得焦点时 <b>⌘ ,</b> 打开偏好设置（macOS 惯例）；菜单栏图标 → 偏好设置 同效。</li>
+<li>本期偏好设置保持简单：通用（开机启动、刷新间隔）、屏幕（选屏、布局、缩放、背景）、快捷键（回桌键、置顶键）、桌面（启停与排序）。</li>
+<li>悬停工具条等就地微调交互放第二阶段。</li>
+</ul>
+<h2 seq="auto">桌面与切换</h2>
+<p>内置桌面：指标（默认）、时钟（大字时间 + 背景图）、纯背景（全景图）。切换方式：菜单栏「桌面」子菜单；⌃⌥⌘ 1–9 直达；鼠标在窗口内滚轮翻页。</p>
+
+<h1 seq="auto">背景主题候选（请选择）</h1>
+<p>以下六款由 Hugging Face <latex>Qwen\text{-}Image\text{-}2512</latex> 生成，1920×480 直出，深色低对比，左侧 2/3 保持安静以承载指标文字。可多选或指定方向再生成。</p>
+<img path="@./design/background-candidates-sheet.png" caption="背景候选对比：1 Aurora 极光 · 2 Synthwave 赛博网格 · 3 Chrome Flow 液态金属 · 4 Nebula 星云 · 5 Abyss 深海荧光 · 6 Datastream 数据流"/>
+<table>
+<colgroup><col width="60"/><col width="200"/><col /></colgroup>
+<thead><tr><th background-color="light-gray"><p>#</p></th><th background-color="light-gray"><p>主题</p></th><th background-color="light-gray"><p>观感</p></th></tr></thead>
+<tbody>
+<tr><td><p>1</p></td><td><p>Aurora / 极光</p></td><td><p>翡翠与紫罗兰极光带，深邃宁静；设计图当前采用</p></td></tr>
+<tr><td><p>2</p></td><td><p>Synthwave / 赛博网格</p></td><td><p>紫粉地平线网格，上半部大片留黑，最利于文字</p></td></tr>
+<tr><td><p>3</p></td><td><p>Chrome Flow / 液态金属</p></td><td><p>银蓝流体金属带，高级感强，中段较亮</p></td></tr>
+<tr><td><p>4</p></td><td><p>Nebula / 星云</p></td><td><p>靛蓝青色星云，天文摄影质感</p></td></tr>
+<tr><td><p>5</p></td><td><p>Abyss / 深海荧光</p></td><td><p>深海光柱与荧光粒子，冷调</p></td></tr>
+<tr><td><p>6</p></td><td><p>Datastream / 数据流</p></td><td><p>青紫数据流横向奔涌，最具"监控屏"氛围</p></td></tr>
+</tbody>
+</table>
+
+<h1 seq="auto">动图与动效主题：可行性</h1>
+<p>可以做成动态，而且有三档成本不同的实现，建议 MVP 后按需开放：</p>
+<table>
+<colgroup><col width="150"/><col width="180"/><col /></colgroup>
+<thead><tr><th background-color="light-gray"><p>方式</p></th><th background-color="light-gray"><p>资源成本</p></th><th background-color="light-gray"><p>说明</p></th></tr></thead>
+<tbody>
+<tr><td><p>程序化动效（推荐）</p></td><td><p>低；M4 上全屏 30 fps 约 1–3% GPU</p></td><td><p>静态背景图上叠加缓慢流动的极光/粒子/扫描线层（SwiftUI Canvas 或 Metal 着色器），矢量清晰、任意分辨率、隐藏即暂停</p></td></tr>
+<tr><td><p>动图（WebP / GIF / APNG）</p></td><td><p>中；全屏解码约 2–5% CPU</p></td><td><p>易制作易分享，但 1920×480 文件偏大、色彩受限于 256 色（GIF）；适合小面积动效</p></td></tr>
+<tr><td><p>视频循环（AVPlayer）</p></td><td><p>低 CPU；文件大</p></td><td><p>硬件解码最省 CPU，由静态图经 Wan2.2-I2V / LTX-2 生成 3–5 秒循环；默认关闭，仅在常规屏开放</p></td></tr>
+</tbody>
+</table>
+<p>建议：主题 = 静态背景 + 可选程序化动效层（内置"流动极光""粒子""扫描线"三种）；动图与视频作为第二阶段可选导入。你选定主题后我可以先出一段程序化动效的预览视频供验收。</p>
+
+<h1 seq="auto">异常与边界</h1>
+<ul>
+<li>副屏原生全屏应用无法被盖住（T1 失败）：文档写明，引导用户用普通最大化窗口；置顶对普通窗口仍有效。</li>
+<li>显示器识别冲突（两块同型号长条屏）：引导点名一次，之后按显示器标识绑定。</li>
+<li>1x 低分辨率屏 14 px 以下字体发虚：字号下限 14 px、中等字重。</li>
+<li>廉价面板休眠闪断：监听屏幕参数变更通知重贴附；连续 24 小时挂机测试。</li>
+<li>热键冲突：注册失败时菜单栏提示并引导改键。</li>
+</ul>
+
+<h1 seq="auto">质量约束</h1>
+<table>
+<colgroup><col width="180"/><col width="200"/><col /></colgroup>
+<thead><tr><th background-color="light-gray"><p>项</p></th><th background-color="light-gray"><p>目标</p></th><th background-color="light-gray"><p>手段</p></th></tr></thead>
+<tbody>
+<tr><td><p>空闲 CPU</p></td><td><p>≤ 1%</p></td><td><p>指标 1 秒轮询；仅数值变化时重绘；无网页内核</p></td></tr>
+<tr><td><p>内存</p></td><td><p>≤ 80 MB</p></td><td><p>SwiftUI 原生绘制；背景图加载即降采样到屏尺寸</p></td></tr>
+<tr><td><p>对其他应用影响</p></td><td><p>零</p></td><td><p>不注入、不挂钩、不改系统设置；无需任何权限授权框</p></td></tr>
+<tr><td><p>分发</p></td><td><p>本期自用</p></td><td><p>Xcode 本地运行；README 写明源码构建与"右键打开"；Developer ID 签名 + 公证列为 TODO（US$99/年，仅在向其他 Mac 分发时需要）</p></td></tr>
+</tbody>
+</table>
+
+<h1 seq="auto">依赖与开放问题</h1>
+<ul>
+<li><b>已确认</b>：回桌键显隐切换；无触摸；默认置顶可配置；bardesk / MIT / 开源；本期自用；⌥ Esc；⌘ , 打开偏好。</li>
+<li><b>已定稿</b>：视觉方向 E · Device（含网络表头重排、磁盘百分比居中两轮微调）；背景候选六款整体通过，设计稿采用 Nebula。</li>
+<li><b>待你确认</b>：最终内置背景选几款（低优先级）；程序化动效层是否进第二阶段；GPU / 电池保持第二阶段。</li>
+<li><b>开发前验证</b>：T1 原生全屏遮挡；T3 SwiftUI 常驻内存；T8 75%–200% 缩放排版矩阵。</li>
+<li><b>阻塞项</b>：无。</li>
+</ul>
+
+<h1 seq="auto">变更记录</h1>
+<ul>
+<li>v0.1（2026-12-08）：首版需求与交互设计、技术调研。</li>
+<li>v0.2：吸收六项确认；新增通用屏幕与适配档、默认置顶、两套布局、就地调整交互；默认桌面改 SwiftUI 原生；仓库建立。</li>
+<li>v0.3：回桌键改 ⌥ Esc；新增 ⌘ , 配置入口；HF 链路打通并产出六款背景候选与两张设计图；新增动效主题可行性；悬停工具条移至第二阶段。</li>
+<li>v0.4：视觉方向定稿 E · Device；补出常规布局设计图。</li>
+<li>v0.5：常规布局改为等宽等高 4×2 网格；SSD 百分比固定在下 1/3。</li>
+<li>v0.6：紧凑布局 CPU 芯片缩小、整列等高；常规布局网络区按舞台比例重绘，光点恢复圆形。</li>
+</ul>
