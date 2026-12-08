@@ -1,0 +1,70 @@
+<!doctype html>
+<!-- bardesk 常规布局设计稿（1728×1117 点，主屏 2x） -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="mockup.css">
+<style>.screen { background-image: url("img/aurora-1920x1088.png"); }</style>
+</head>
+<body>
+<div class="screen">
+  <div class="grid regular">
+
+    <div class="hero">
+      <div class="value"><span class="num">14:32</span></div>
+      <div class="date">2026年12月08日 · 周二</div>
+    </div>
+
+    <section class="card cpu" style="--accent: var(--cpu)">
+      <div class="label">CPU</div>
+      <div class="value"><span class="num">37</span><span class="unit">%</span></div>
+      <div class="sub">
+        <div class="cores">
+          <i style="height:22%"></i><i style="height:38%"></i><i style="height:55%"></i><i style="height:80%"></i>
+          <i style="height:40%"></i><i style="height:30%"></i><i style="height:48%"></i><i style="height:62%"></i>
+          <i style="height:28%"></i><i style="height:35%"></i><i style="height:44%"></i><i style="height:58%"></i>
+        </div>
+      </div>
+    </section>
+
+    <section class="card mem" style="--accent: var(--mem)">
+      <div class="label">内存</div>
+      <div class="value"><span class="num">18.2</span><span class="unit">/ 36 GB</span></div>
+      <div class="sub"><div class="bar" style="--w:51%"><i></i></div><span>压力 低</span></div>
+    </section>
+
+    <section class="card net" style="--accent: var(--net)">
+      <div class="label">网络</div>
+      <div class="value"><span class="num">12.4</span><span class="unit">MB/s ↓</span></div>
+      <div class="sub"><span>↑ 320 KB/s</span><span>Wi‑Fi · 192.168.1.20</span></div>
+    </section>
+
+    <section class="card disk" style="--accent: var(--disk)">
+      <div class="label">磁盘</div>
+      <div class="value"><span class="num">62</span><span class="unit">%</span></div>
+      <div class="sub"><div class="bar" style="--w:62%"><i></i></div><span>Macintosh HD</span></div>
+    </section>
+
+    <section class="card" style="--accent:#34d399">
+      <div class="label">GPU</div>
+      <div class="value"><span class="num">24</span><span class="unit">%</span></div>
+      <div class="sub"><div class="bar" style="--w:24%"><i></i></div><span>40 核</span></div>
+    </section>
+
+    <section class="card" style="--accent:#f472b6">
+      <div class="label">电池</div>
+      <div class="value"><span class="num">98</span><span class="unit">%</span></div>
+      <div class="sub"><div class="bar" style="--w:98%"><i></i></div><span>电源适配器</span></div>
+    </section>
+
+    <section class="card span2" style="--accent:#94a3b8">
+      <div class="label">预留</div>
+      <div class="sub" style="justify-content:center;align-items:center;height:100%;font-size:28px;color:rgba(238,242,247,0.35)">
+        第二阶段：温度 / 功耗 / Now Playing / 日程
+      </div>
+    </section>
+
+  </div>
+</div>
+</body>
+</html>

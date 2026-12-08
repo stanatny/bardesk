@@ -1,0 +1,131 @@
+{
+  "model": "Qwen/Qwen-Image-2512",
+  "items": [
+    {
+      "theme": "aurora",
+      "file": "aurora-1920x480.png",
+      "width": 1920,
+      "height": 512,
+      "prompt": "Flowing aurora ribbons in emerald, teal and violet over a deep navy-black sky, soft volumetric glow, a few drifting light particles, serene and premium, cinematic lighting, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-08T10:22:08+00:00",
+      "processed": {
+        "file": "strip/aurora-1920x480.png",
+        "width": 1920,
+        "height": 480,
+        "crop": "center"
+      }
+    },
+    {
+      "theme": "aurora",
+      "file": "aurora-1920x1088.png",
+      "width": 1920,
+      "height": 1088,
+      "prompt": "Flowing aurora ribbons in emerald, teal and violet over a deep navy-black sky, soft volumetric glow, a few drifting light particles, serene and premium, cinematic lighting, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-08T10:22:31+00:00",
+      "processed": {
+        "file": "regular/aurora-1920x1088.png",
+        "width": 1920,
+        "height": 1088
+      }
+    },
+    {
+      "theme": "synthwave",
+      "file": "synthwave-1920x480.png",
+      "width": 1920,
+      "height": 512,
+      "prompt": "Retro-futuristic synthwave horizon, glowing magenta and cyan wireframe grid receding into the distance, subtle scanlines, dark purple-black sky, a thin bright horizon line, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-08T10:22:52+00:00",
+      "processed": {
+        "file": "strip/synthwave-1920x480.png",
+        "width": 1920,
+        "height": 480,
+        "crop": "center"
+      }
+    },
+    {
+      "theme": "chrome",
+      "file": "chrome-1920x480.png",
+      "width": 1920,
+      "height": 512,
+      "prompt": "Abstract liquid chrome, flowing metallic ribbons with soft blue and violet reflections, sleek premium surfaces, smooth gradients, mostly dark negative space, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-08T10:23:05+00:00",
+      "processed": {
+        "file": "strip/chrome-1920x480.png",
+        "width": 1920,
+        "height": 480,
+        "crop": "center"
+      }
+    },
+    {
+      "theme": "nebula",
+      "file": "nebula-1920x480.png",
+      "width": 1920,
+      "height": 512,
+      "prompt": "Deep space nebula in indigo, cyan and faint magenta with scattered stars, dark and moody, soft volumetric clouds, astronomy photography style, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-08T10:23:20+00:00",
+      "processed": {
+        "file": "strip/nebula-1920x480.png",
+        "width": 1920,
+        "height": 480,
+        "crop": "center"
+      }
+    },
+    {
+      "theme": "abyss",
+      "file": "abyss-1920x480.png",
+      "width": 1920,
+      "height": 512,
+      "prompt": "Abyssal deep sea at night, glowing bioluminescent teal particles drifting like stars, navy-black water, ethereal light rays from above, serene, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-08T10:23:33+00:00",
+      "processed": {
+        "file": "strip/abyss-1920x480.png",
+        "width": 1920,
+        "height": 480,
+        "crop": "center"
+      }
+    },
+    {
+      "theme": "datastream",
+      "file": "datastream-1920x480.png",
+      "width": 1920,
+      "height": 512,
+      "prompt": "Faint holographic cyan and violet data streams and light streaks flowing horizontally across a black background, futuristic HUD ambiance, subtle depth of field, minimal, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-08T10:23:46+00:00",
+      "processed": {
+        "file": "strip/datastream-1920x480.png",
+        "width": 1920,
+        "height": 480,
+        "crop": "center"
+      }
+    },
+    {
+      "theme": "chrome",
+      "file": "chrome-1920x1088.png",
+      "width": 1920,
+      "height": 1088,
+      "prompt": "Abstract liquid chrome, flowing metallic ribbons with soft blue and violet reflections, sleek premium surfaces, smooth gradients, mostly dark negative space, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-08T10:24:09+00:00",
+      "processed": {
+        "file": "regular/chrome-1920x1088.png",
+        "width": 1920,
+        "height": 1088
+      }
+    }
+  ]
+}

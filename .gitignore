@@ -15,3 +15,6 @@ xcuserdata/
 # Secrets & local-only
 .env
 *.private.*
+
+# 原始生成输出（已裁切版本在 strip/ regular/）
+assets/backgrounds/candidates/

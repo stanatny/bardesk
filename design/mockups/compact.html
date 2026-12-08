@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- bardesk 紧凑布局设计稿（1920×480，1x 长条屏） -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="mockup.css">
+<style>.screen { background-image: url("img/aurora-1920x480.png"); }</style>
+</head>
+<body>
+<div class="screen">
+  <div class="grid compact">
+
+    <section class="card clock">
+      <div class="label">时间</div>
+      <div class="value"><span class="num">14:32</span></div>
+      <div class="date">周二 · 12月08日</div>
+    </section>
+
+    <section class="card cpu" style="--accent: var(--cpu)">
+      <div class="label">CPU</div>
+      <div class="value"><span class="num">37</span><span class="unit">%</span></div>
+      <div class="sub">
+        <div class="cores">
+          <i style="height:22%"></i><i style="height:38%"></i><i style="height:55%"></i><i style="height:80%"></i>
+          <i style="height:40%"></i><i style="height:30%"></i><i style="height:48%"></i><i style="height:62%"></i>
+          <i style="height:28%"></i><i style="height:35%"></i><i style="height:44%"></i><i style="height:58%"></i>
+        </div>
+        <span>M4 Max · 16 核</span>
+      </div>
+    </section>
+
+    <section class="card mem" style="--accent: var(--mem)">
+      <div class="label">内存</div>
+      <div class="value"><span class="num">18.2</span><span class="unit">/ 36 GB</span></div>
+      <div class="sub">
+        <div class="bar" style="--w:51%"><i></i></div>
+        <span>压力 低</span>
+      </div>
+    </section>
+
+    <section class="card net" style="--accent: var(--net)">
+      <div class="label">网络</div>
+      <div class="value"><span class="num">12.4</span><span class="unit">MB/s ↓</span></div>
+      <div class="sub">
+        <svg class="spark" viewBox="0 0 200 44" preserveAspectRatio="none">
+          <path class="area" d="M0,36 L20,30 L40,34 L60,22 L80,26 L100,14 L120,20 L140,8 L160,16 L180,6 L200,12 L200,44 L0,44 Z"/>
+          <path class="line" d="M0,36 L20,30 L40,34 L60,22 L80,26 L100,14 L120,20 L140,8 L160,16 L180,6 L200,12"/>
+        </svg>
+        <span>↑ 320 KB/s</span>
+      </div>
+    </section>
+
+    <section class="card disk" style="--accent: var(--disk)">
+      <div class="label">磁盘</div>
+      <div class="value"><span class="num">62</span><span class="unit">%</span></div>
+      <div class="sub">
+        <div class="bar" style="--w:62%"><i></i></div>
+        <span>236 / 381 GB</span>
+      </div>
+    </section>
+
+  </div>
+</div>
+</body>
+</html>

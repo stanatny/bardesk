@@ -1,0 +1,1 @@
+{"audience":"产品所有者（唯一用户）","reader_task":"看图验收需求与交互设计，选定背景主题，确认剩余开放问题后冻结 v1.0","genre_contract":"workplace.prd","adapter":null,"presentation_mode":"rich","visual_plan":{"reason":"用户明确要求以图片形式查看背景候选与界面设计效果；MD 文本无法承载视觉信息","blocks":[{"type":"img","min_count":3,"purpose":"背景候选对比图、紧凑布局设计图、常规布局设计图"}]}}
