@@ -17,12 +17,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Show toolchain
         run: swift --version
-      - name: Build, bundle and package
-        run: ./scripts/package.sh
+      - name: Install dmgbuild (DMG layout, no Finder automation)
+        run: pip3 install --user dmgbuild
+      - name: Build, bundle and package (zip + dmg)
+        run: |
+          ./scripts/package.sh
+          ./scripts/package-dmg.sh
       - name: Upload to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          gh release create "$TAG" dist/*.zip dist/*.sha256 \
-            --title "$TAG" --generate-notes || gh release upload "$TAG" dist/*.zip dist/*.sha256 --clobber
+          gh release create "$TAG" dist/*.zip dist/*.dmg dist/*.sha256 \
+            --title "$TAG" --generate-notes || gh release upload "$TAG" dist/*.zip dist/*.dmg dist/*.sha256 --clobber

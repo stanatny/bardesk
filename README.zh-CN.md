@@ -22,11 +22,11 @@
 
 ## 下载与安装
 
-预构建版本发布在 [Releases](https://github.com/stanatny/bardesk/releases) 页面（`bardesk-<版本>-macOS-arm64.zip`）。
+预构建版本发布在 [Releases](https://github.com/stanatny/bardesk/releases) 页面：`.dmg`（经典的拖入应用程序窗口）和纯 `.zip`（`bardesk-<版本>-macOS-arm64.*`）。
 
 bardesk **没有使用 Apple 开发者证书签名，也未做公证**，因此 macOS 会在首次启动时拦截。这是正常现象，允许一次之后即可正常使用：
 
-1. 下载 zip，把 `bardesk.app` 拖到 **应用程序** 文件夹。
+1. 打开 `.dmg`，把 `bardesk.app` 拖到 **应用程序** 文件夹（或解压 `.zip` 后拖入）。
 2. 双击 `bardesk.app`。macOS 弹出警告并拒绝打开——没关系，这一步是为了让系统记录这次尝试。
 3. 打开 **系统设置 → 隐私与安全性**，滚动到 **安全性** 一栏，在 bardesk 的提示旁点击 **仍要打开**，输入密码或使用触控 ID 确认。
 4. 再次双击 `bardesk.app`，确认 **打开**。

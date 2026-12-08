@@ -22,11 +22,11 @@ Turn any display — an ultra-wide strip monitor under your main screen, or the 
 
 ## Download & install
 
-Prebuilt builds are published on the [Releases](https://github.com/stanatny/bardesk/releases) page (`bardesk-<version>-macOS-arm64.zip`).
+Prebuilt builds are published on the [Releases](https://github.com/stanatny/bardesk/releases) page: a `.dmg` with the classic drag-to-Applications window, plus a plain `.zip` (`bardesk-<version>-macOS-arm64.*`).
 
 bardesk is **not signed with an Apple Developer certificate** and is not notarized. macOS will therefore block the first launch. This is expected and the app works normally once you allow it:
 
-1. Download the zip and move `bardesk.app` to **Applications**.
+1. Open the `.dmg` and drag `bardesk.app` to **Applications** (or unzip the `.zip` and move the app to Applications).
 2. Double-click `bardesk.app`. macOS shows a warning and refuses to open it — that is fine, it registers the attempt.
 3. Open **System Settings → Privacy & Security**, scroll to the **Security** section and click **Open Anyway** next to the bardesk message. Authenticate with your password (or Touch ID).
 4. Double-click `bardesk.app` again and confirm **Open**.
