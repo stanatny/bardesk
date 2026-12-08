@@ -1,0 +1,122 @@
+<!doctype html>
+<!-- 方案 E · Device：常规布局（主屏 1728×1117 点） -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="forms.css">
+<style>
+.screen { background-image: url("img/nebula-1920x1088.png"); }
+.reg { position: relative; z-index: 1; height: 100%; padding: 64px 72px 56px; display: grid; grid-template-rows: auto 1fr 1fr; gap: 28px; }
+.reg .hero { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,.14); }
+.reg .hero .t { font-size: 168px; line-height: .9; font-weight: 700; color: #f4fbff; text-shadow: 0 0 30px rgba(34,211,238,.35); }
+.reg .hero .d { margin-top: 14px; font-size: 16px; }
+.reg .chips { display: flex; gap: 14px; padding-bottom: 26px; }
+.reg .chips span { font-family: var(--mono); font-size: 13px; letter-spacing: .18em; color: var(--muted); padding: 6px 14px; border: 1px solid rgba(120,220,255,.35); border-radius: 4px; background: rgba(10,30,50,.35); }
+.reg .chips span.on { color: #6ee7b7; border-color: rgba(110,231,183,.5); }
+.reg .row { display: grid; gap: 28px; }
+.reg .r1 { grid-template-columns: 1.2fr 1fr 1.6fr; }
+.reg .r2 { grid-template-columns: 1.2fr 1fr 1fr 1.2fr; }
+.reg .m { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 34px 16px 10px; }
+.reg .m + .m::before { content: ""; position: absolute; left: -14px; top: 30px; bottom: 30px; width: 1px; background: linear-gradient(180deg, transparent, rgba(255,255,255,.14), transparent); }
+.reg .m .cap { position: absolute; top: 2px; left: 16px; }
+.reg .val { font-size: 72px; }
+.reg .val small { font-size: 24px; }
+/* 放大版元件 */
+.reg .chip { width: 300px; height: 300px; border-radius: 26px; padding: 26px; }
+.reg .chip::before, .reg .chip::after { width: 260px; }
+.reg .chip .g { gap: 12px; }
+.reg .dimm { gap: 12px; }
+.reg .dimm .stick { grid-template-columns: repeat(12, 22px); gap: 6px; padding: 9px 12px; }
+.reg .dimm .stick i { height: 26px; }
+.reg .flow { height: 100%; min-height: 240px; }
+.reg .net-head .rate { font-size: 46px; }
+.reg .net-head .rate small { font-size: 22px; }
+.reg .ssd { width: 250px; height: 150px; }
+.reg .ssd .pct { font-size: 66px; }
+.reg .ssd .pct small { font-size: 28px; }
+.reg .ssd.small { width: 250px; height: 110px; }
+.reg .ssd.small .pct { font-size: 48px; }
+.reg .disks { display: flex; flex-direction: column; gap: 14px; }
+.reg .disks .ssd { width: 300px; height: 120px; }
+.reg .disks .ssd .pct { font-size: 44px; }
+.reg .disks .ssd .pct small { font-size: 24px; }
+.reg .ghost { opacity: .45; }
+.reg .ghost .cap2 { font-family: var(--mono); font-size: 13px; letter-spacing: .2em; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="reg">
+
+    <div class="hero">
+      <div>
+        <div class="cap">Tuesday · December 08 · 2026</div>
+        <div class="num t">14:32<span style="font-size:64px;color:var(--cyan)">:07</span></div>
+        <div class="cap d">Day 61% · Week 15% · Uptime 12d 4h</div>
+      </div>
+      <div class="chips"><span class="on">● ONLINE</span><span>M4 MAX · 16C / 40GPU</span><span>36 GB</span><span>macOS 27.2</span></div>
+    </div>
+
+    <div class="row r1">
+      <section class="m">
+        <div class="cap">CPU · 16 CORES</div>
+        <div class="chip"><span class="pins l"></span><span class="pins r"></span><div class="g" id="cores"></div></div>
+        <div class="val" style="color:#ccfbf1">37<small>% AVG · 37°C</small></div>
+      </section>
+      <section class="m">
+        <div class="cap">Memory</div>
+        <div class="dimm"><div class="stick" id="s1"></div><div class="stick" id="s2"></div><div class="stick" id="s3"></div><div class="stick" id="s4"></div></div>
+        <div class="val" style="color:#ede9fe">18.2<small>/ 36 GB · LOW</small></div>
+      </section>
+      <section class="m" style="align-items:stretch">
+        <div class="cap">Network · 30s</div>
+        <div class="flow">
+          <div class="net-head"><div class="rate down">▼ 12.4<small>MB/s</small></div><div class="rate up">▲ 320<small>KB/s</small></div></div>
+          <svg viewBox="0 0 560 120" preserveAspectRatio="none">
+            <line class="lane" x1="0" y1="22" x2="560" y2="22"/><line class="lane" x1="0" y1="48" x2="560" y2="48"/><line class="lane" x1="0" y1="74" x2="560" y2="74"/>
+            <g id="dots"></g>
+            <path d="M0,100 L40,88 L80,96 L120,72 L160,84 L200,60 L240,76 L280,50 L320,66 L360,44 L400,58 L440,40 L480,54 L520,46 L560,56 L560,120 L0,120 Z" fill="rgba(34,211,238,.28)"/>
+            <path d="M0,100 L40,88 L80,96 L120,72 L160,84 L200,60 L240,76 L280,50 L320,66 L360,44 L400,58 L440,40 L480,54 L520,46 L560,56" fill="none" stroke="#22d3ee" stroke-width="2"/>
+          </svg>
+        </div>
+      </section>
+    </div>
+
+    <div class="row r2">
+      <section class="m">
+        <div class="cap">Disk</div>
+        <div class="disks">
+          <div class="ssd"><div class="fill"><div class="pct">62<small>%</small></div></div><div class="top"><span>MACINTOSH HD</span><span>SSD · 236 / 381 GB</span></div></div>
+          <div class="ssd"><div class="fill" style="height:23%"><div class="pct">23<small>%</small></div></div><div class="top"><span>EXTERNAL</span><span>410 GB FREE</span></div></div>
+        </div>
+      </section>
+      <section class="m ghost">
+        <div class="cap">GPU · 40 CORES</div>
+        <div class="chip" style="border-color:rgba(244,114,182,.5)"><span class="pins l"></span><span class="pins r"></span><div class="g" id="gpu"></div></div>
+        <div class="cap2">PHASE 2</div>
+      </section>
+      <section class="m ghost">
+        <div class="cap">Battery</div>
+        <div class="ssd" style="border-color:rgba(52,211,153,.5))"><div class="fill" style="height:98%"><div class="pct" style="font-size:52px">98<small>%</small></div></div><div class="top"><span>POWER</span><span>AC</span></div></div>
+        <div class="cap2">PHASE 2</div>
+      </section>
+      <section class="m ghost" style="justify-content:center">
+        <div class="cap">Reserved</div>
+        <div class="cap2" style="font-size:15px;line-height:1.8;text-align:center">TEMPERATURE · POWER<br>NOW PLAYING · CALENDAR<br>PHASE 2</div>
+      </section>
+    </div>
+
+  </div>
+</div>
+<script>
+  const loads=[.22,.38,.55,.80,.40,.30,.48,.62,.28,.35,.44,.58,.20,.33,.50,.66];
+  document.getElementById('cores').innerHTML=loads.map(l=>`<i style="--h:${Math.round(l*100)}%"></i>`).join('');
+  document.getElementById('gpu').innerHTML=loads.map(l=>`<i style="--h:${Math.round(l*40)}%"></i>`).join('');
+  const stick=(on)=>Array.from({length:12},(_,i)=>`<i class="${i<on?'on':''}"></i>`).join('');
+  ['s1','s2','s3','s4'].forEach((id,k)=>document.getElementById(id).innerHTML=stick([12,6,0,0][k]));
+  const lanes=[{y:22,n:16,c:'down'},{y:48,n:13,c:'down'},{y:74,n:6,c:'up'}]; let d='';
+  lanes.forEach((L,k)=>{ for(let i=0;i<L.n;i++){ const x=(i*560/L.n + k*37)%560; d+=`<circle class="dot ${L.c==='up'?'up':''}" cx="${x.toFixed(1)}" cy="${L.y}" r="${L.c==='up'?2.6:3.4}"/>`; } });
+  document.getElementById('dots').innerHTML=d;
+</script>
+</body>
+</html>

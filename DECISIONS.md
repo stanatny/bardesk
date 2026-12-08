@@ -106,3 +106,11 @@
 - 状态：生效
 - 结论：HF token 已存于 `~/.cache/huggingface/token`（Inbox 原文件已删）；`tools/gen_backgrounds.py` + `tools/prepare_backgrounds.py` 可复现；六款长条候选 + 两款常规样张已生成于 `assets/backgrounds/`。
 - 依据：whoami 200、PRO prepaid、Credits 余 $1.865；8 张实出。
+
+## D-016 视觉方向定稿：E · Device（图形优先 + 数字第二主角）
+
+- 日期：2026-12-08
+- 状态：生效（用户确认）
+- 结论：每个指标用贴合自身的图形（CPU 芯片核心格 / 内存 DIMM / 网络数据车道 + 波形 / 磁盘 SSD 液面），数字 40–84 px 带同色光晕；无外框、大留白。紧凑与常规布局共用元件。
+- 依据：三轮迭代——首版"大数字居中"被评缺乏吸引力；A/B/C 风格被评乱；D/E 形式化候选中用户选 E，并要求数字加强、网络表头重排、磁盘百分比双向居中。
+- 替代关系：替代 A/B/C（已替代）与 D（备选未选）；首版玻璃卡片（已替代）。

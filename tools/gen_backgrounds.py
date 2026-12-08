@@ -46,6 +46,7 @@ JOBS = [
     *(dict(theme=t, size=STRIP) for t in THEMES),
     dict(theme="aurora", size=REGULAR),
     dict(theme="chrome", size=REGULAR),
+    dict(theme="nebula", size=REGULAR),
 ]
 
 
