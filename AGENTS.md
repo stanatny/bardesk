@@ -47,3 +47,9 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 - v2 网络格按系统路径展示连接状态。以下是 v1 速率组件的历史限制。
 - 本机 Wi-Fi（en0）入站接口计数恒为 0（出站正常），不要把 `ifi_ibytes` 为 0 当成"无下行"；`MetricsService` 已做健康检查并在不可用时让 UI 显示 "—"。nettop 常驻需 147% CPU，禁止作为数据源。
+
+## 打包与发版
+
+- 规则唯一事实源是 `docs/RELEASING.md`：版本号从 git tag 读取；`make-app.sh` 缺 AppIcon.icns 必须失败；zip 用 `ditto`；签名固定 ad-hoc；DMG 布局在 `packaging/dmg/`，不依赖 Finder 自动化。
+- CI 固定用 `macos-latest` + `astral-sh/setup-uv` + `uvx --from dmgbuild`；不要改回 `macos-14` 或 `pip3 install`。
+- 发版前必须按 RELEASING.md 第 6 节预演并回收校验；发版只由维护者打 tag 触发，Agent 不得自行打 tag 发版，除非用户明确要求。

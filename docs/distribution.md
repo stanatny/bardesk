@@ -38,6 +38,8 @@ macOS 14 及更早也可以右键 → 「打开」；macOS 15（Sequoia）起 Ap
 
 ## 发布流程（维护者）
 
+完整规则见 [RELEASING.md](RELEASING.md)（版本号来源、脚本、CI 约束、发版与回滚步骤），此处只保留最短路径。
+
 ```bash
 git tag v0.1.0 && git push origin v0.1.0   # Actions 自动构建并创建 Release
 ```

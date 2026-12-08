@@ -103,6 +103,7 @@ cd bardesk
 - [需求与交互设计](docs/需求与交互设计.md)
 - [技术调研底稿](docs/技术调研底稿.md)
 - [贡献者 / Agent 指南](AGENTS.md)——构建约束、渲染规则、日志
+- [打包与发版规则](docs/RELEASING.md)——版本号、DMG/zip 脚本、GitHub Actions 流程
 
 ## 路线图
 

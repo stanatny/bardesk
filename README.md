@@ -103,6 +103,7 @@ Performance targets on the reference machine (M4 Max, 1920×480 1× panel): idle
 - [Product requirements & interaction](docs/需求与交互设计.md) (Chinese)
 - [Technical research notes](docs/技术调研底稿.md) (Chinese)
 - [Agent/contributor guide](AGENTS.md) — build constraints, rendering rules, logging
+- [Packaging & release rules](docs/RELEASING.md) — versioning, DMG/zip scripts, GitHub Actions workflow (Chinese)
 
 ## Roadmap
 
