@@ -64,7 +64,7 @@ struct CoreCell: View {
             ZStack(alignment: .bottom) {
                 RoundedRectangle(cornerRadius: geo.size.width * 0.18, style: .continuous).fill(accent.opacity(0.12))
                 RoundedRectangle(cornerRadius: geo.size.width * 0.18, style: .continuous)
-                    .fill(accent)
+                    .fill(LoadColor.color(for: load))
                     .frame(height: max(geo.size.height * load, 1.5))
             }
             .overlay(RoundedRectangle(cornerRadius: geo.size.width * 0.18, style: .continuous).strokeBorder(accent.opacity(0.30), lineWidth: 1))
@@ -85,20 +85,22 @@ struct DimmView: View {
         let cellsPerStick = 12
         let totalCells = sticks * cellsPerStick
         let usedCells = totalGB > 0 ? min(Int((usedGB / totalGB * Double(totalCells)).rounded(.down)), totalCells) : 0
-        VStack(spacing: cellSize * 0.35) {
+        let ratio = totalGB > 0 ? usedGB / totalGB : 0
+        let lit = LoadColor.color(for: ratio)
+        return VStack(spacing: cellSize * 0.35) {
             ForEach(0..<sticks, id: \.self) { s in
                 HStack(spacing: cellSize * 0.2) {
                     ForEach(0..<cellsPerStick, id: \.self) { c in
                         let index = s * cellsPerStick + c
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(index < usedCells ? accent : accent.opacity(0.12))
+                            .fill(index < usedCells ? lit : accent.opacity(0.12))
                             .frame(width: cellSize * 0.78, height: cellSize)
                     }
                 }
                 .padding(cellSize * 0.3)
                 .background(RoundedRectangle(cornerRadius: cellSize * 0.25, style: .continuous).fill(accent.opacity(0.08)))
                 .overlay(RoundedRectangle(cornerRadius: cellSize * 0.25, style: .continuous).strokeBorder(accent.opacity(0.35), lineWidth: 1))
-                .shadow(color: usedCells > s * cellsPerStick ? accent.opacity(0.25) : .clear, radius: cellSize * 0.5)
+                .shadow(color: usedCells > s * cellsPerStick ? lit.opacity(0.25) : .clear, radius: cellSize * 0.5)
             }
         }
     }
@@ -125,10 +127,11 @@ struct SSDView: View {
             GeometryReader { geo in
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    LinearGradient(colors: [accent.opacity(0.05), accent.opacity(0.55)], startPoint: .top, endPoint: .bottom)
+                    let level = LoadColor.color(for: ratio)
+                    LinearGradient(colors: [level.opacity(0.05), level.opacity(0.55)], startPoint: .top, endPoint: .bottom)
                         .frame(height: max(geo.size.height * ratio, 0))
                         .overlay(alignment: .top) {
-                            Rectangle().fill(accent).frame(height: 2).shadow(color: accent.opacity(0.8), radius: 6)
+                            Rectangle().fill(level).frame(height: 2).shadow(color: level.opacity(0.8), radius: 6)
                         }
                 }
             }

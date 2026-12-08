@@ -108,6 +108,7 @@ final class DisplayBinder: ObservableObject {
     @Published private(set) var screens: [NSScreen] = NSScreen.screens
 
     private var cancellables: Set<AnyCancellable> = []
+    private var missingTimer: DispatchSourceTimer?
 
     init() {
         // 屏幕参数变化、显示器唤醒、从睡眠恢复：都重新解析绑定并通知重贴附
@@ -124,9 +125,11 @@ final class DisplayBinder: ObservableObject {
     @discardableResult
     func bindInitial() -> Bool {
         screens = NSScreen.screens
+        Log.info("bindInitial screens=\(describe(screens)) boundID=\(String(describing: DisplayProfileStore.shared.boundDisplayID))")
         if let screen = DisplayProfileStore.shared.resolveBound(in: screens) {
             target = screen
             DisplayProfileStore.shared.remember(screen)   // 补齐名称 + 分辨率，供唤醒后兜底匹配
+            Log.info("bound to \(name(screen))")
             return true
         }
         target = nil
@@ -136,6 +139,7 @@ final class DisplayBinder: ObservableObject {
     func bind(to screen: NSScreen) {
         target = screen
         DisplayProfileStore.shared.remember(screen)
+        Log.info("user selected \(name(screen))")
     }
 
     /// 自动候选：宽高比 ≥ 2.2 或高度 < 600 的屏（长条屏）
@@ -146,15 +150,40 @@ final class DisplayBinder: ObservableObject {
 
     /// 屏幕参数变化：已绑定的屏还在就保持；不在则置 nil（窗口隐藏，由 AppDelegate 决定是否弹选屏）
     func rebind() {
-        screens = NSScreen.screens
+        let list = NSScreen.screens
+        let listChanged = !sameList(list, screens)
+        screens = list
         if let screen = DisplayProfileStore.shared.resolveBound(in: screens) {
-            let changed = screen.displayID != target?.displayID
-            target = screen
-            if changed { NotificationCenter.default.post(name: .bardeskDisplayReattached, object: screen) }
-        } else {
-            target = nil
+            missingTimer?.cancel(); missingTimer = nil
+            // 同一块屏不要重复赋值，避免触发无谓的贴附 / 置顶造成闪烁
+            if target?.displayID != screen.displayID {
+                let wasMissing = target == nil
+                target = screen
+                Log.info("rebind -> \(name(screen))\(wasMissing ? " (recovered)" : "")")
+                if wasMissing || listChanged { NotificationCenter.default.post(name: .bardeskDisplayReattached, object: screen) }
+            }
+        } else if target != nil {
+            // 屏幕列表可能瞬时不完整：延迟判定"屏幕被移除"，1.5 秒内恢复则不隐藏窗口
+            Log.warn("bound display missing in list=\(describe(screens)); grace 1.5s")
+            missingTimer?.cancel()
+            let t = DispatchSource.makeTimerSource(queue: .main)
+            t.schedule(deadline: .now() + 1.5)
+            t.setEventHandler { [weak self] in
+                guard let self, DisplayProfileStore.shared.resolveBound(in: NSScreen.screens) == nil else { return }
+                Log.warn("bound display still missing -> hide and ask user")
+                self.target = nil
+            }
+            t.resume()
+            missingTimer = t
         }
     }
+
+    private func sameList(_ a: [NSScreen], _ b: [NSScreen]) -> Bool {
+        a.map(\.displayID) == b.map(\.displayID)
+    }
+
+    private func name(_ s: NSScreen) -> String { "\(s.localizedName)#\(s.displayID) \(Int(s.frame.width))x\(Int(s.frame.height))" }
+    private func describe(_ list: [NSScreen]) -> String { list.map(name).joined(separator: " | ") }
 }
 
 extension Notification.Name {

@@ -14,6 +14,7 @@ struct MetricsSnapshot: Equatable {
     var diskName: String = "Macintosh HD"
     var date: Date = Date()
     var netHistory: [Double] = []            // 最近 30 个采样的下行速率（字节/秒）
+    var inboundCounterStalled = false        // 接口入站计数不可用（出站在走、入站长期不变）
 }
 
 /// 错误：指标采集失败（日志用英文）
@@ -38,6 +39,8 @@ final class MetricsService: ObservableObject {
     // 网络采样状态
     private var lastNetBytes: (in: UInt64, out: UInt64)?
     private var tickCounter = 0
+    private var inboundStallTicks = 0          // 入站计数连续未变的采样数
+    private var outboundMoved = false
 
     func start(interval: TimeInterval = 1.0) {
         stop()
@@ -97,6 +100,7 @@ final class MetricsService: ObservableObject {
                     host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
                 }
             }
+            if kr != KERN_SUCCESS && tickCounter % 60 == 1 { Log.warn("host_statistics64 failed kr=\(kr)") }
             if kr == KERN_SUCCESS {
                 var pageSize: vm_size_t = 0
                 host_page_size(mach_host_self(), &pageSize)
@@ -109,8 +113,17 @@ final class MetricsService: ObservableObject {
             // 网络
             let net = self.readNetBytes()
             if let last = self.lastNetBytes {
-                next.netDownBytesPerSec = Double(net.in &- last.in)
-                next.netUpBytesPerSec = Double(net.out &- last.out)
+                let dIn = net.in &- last.in, dOut = net.out &- last.out
+                next.netDownBytesPerSec = Double(dIn)
+                next.netUpBytesPerSec = Double(dOut)
+                // 入站计数健康检查：出站持续有变化而入站连续 10 秒不变 → 该系统/驱动不上报入站
+                if dIn == 0 { self.inboundStallTicks += 1 } else { self.inboundStallTicks = 0; self.outboundMoved = false }
+                if dOut > 0 { self.outboundMoved = true }
+                let stalled = self.inboundStallTicks >= 10 && self.outboundMoved
+                if stalled != next.inboundCounterStalled {
+                    next.inboundCounterStalled = stalled
+                    if stalled { Log.warn("inbound interface counter appears stalled (outbound moving); showing download as unavailable") }
+                }
             }
             self.lastNetBytes = net
             next.netHistory.append(next.netDownBytesPerSec)

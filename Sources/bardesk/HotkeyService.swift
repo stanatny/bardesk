@@ -35,7 +35,7 @@ final class HotkeyService {
         let status = RegisterEventHotKey(hotkey.keyCode, hotkey.modifiers, id, GetApplicationEventTarget(), 0, &ref)
         if status != noErr {
             // 热键被其他应用占用，记录英文日志并提示用户
-            NSLog("[bardesk] hotkey registration failed, status=%d", status)
+            Log.error(String(format: "hotkey registration failed, status=%d", status))
             registrationFailed = true
             return false
         }

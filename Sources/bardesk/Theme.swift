@@ -41,3 +41,17 @@ extension View {
         modifier(Glow(color: color, radius: radius))
     }
 }
+
+/// 负载语义色：进度 / 液面 / 格子按负载变色，外框与数字仍用指标色
+enum LoadColor {
+    static let green = Color(red: 0.204, green: 0.827, blue: 0.600)   // #34d399
+    static let yellow = Color(red: 0.984, green: 0.749, blue: 0.141)  // #fbbf24
+    static let red = Color(red: 0.973, green: 0.443, blue: 0.443)     // #f87171
+
+    static func color(for ratio: Double) -> Color {
+        let r = max(0, min(ratio, 1))
+        if r < 0.60 { return green }
+        if r < 0.85 { return yellow }
+        return red
+    }
+}

@@ -33,5 +33,16 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 - 只用 Command Line Tools 也能构建：不要引入 xcodeproj、XcodeGen 或只在 Xcode 可用的能力；`@State` 宏在 CLT SDK 下不可编译，用 `@StateObject` / `ObservableObject`。
 - 不使用 SwiftUI `Canvas`（每个实例分配 ~270 MB GPU 堆）与逐格 `.shadow`；用形状绘制，阴影只加在整块一层。
+- 持续位移动画（如网络光点）用 Core Animation 图层动画（`CABasicAnimation` 无限循环），不要用 `TimelineView`（每帧重绘整棵子树）或 SwiftUI 隐式动画驱动位置（实测 CPU 17%）；CA 方案 CPU 与静态持平。
 - `NSHostingView` 直接做 contentView 并设置 `autoresizingMask = [.width, .height]`；窗口尺寸用 `lockFrame` 锁定为目标屏；禁止手动设置 `contentView.frame`（窗口内坐标，设错会全黑）和 `sizingOptions = []`（宿主不布局）。调试渲染用 `BARDESK_SELF_CAPTURE=/path.png` 自截窗口。
 - 性能预算以 `footprint -p <pid>` 与 `top -l 4 -s 2 -pid <pid>` 稳态为准：footprint ≤ 80 MB、空闲 CPU ≤ 1%。
+
+## 日志与诊断
+
+- 运行日志用 `Log.info/warn/error` 写入 `~/Library/Logs/bardesk/bardesk.log`（英文，结构化：事件 + 屏幕列表 + 原因）。关键事件必记：启动、绑定/重绑、窗口显示/隐藏及原因、热键、选屏、采样失败。
+- 排查显示问题先用日志，再用 `BARDESK_SELF_CAPTURE=/path.png <app二进制>` 自截窗口拿真实像素。
+- 屏幕列表可能瞬时不完整：判定"屏幕被移除"必须经过 1.5 秒宽限；同一块屏不得重复贴附 / 置顶（会造成闪烁）。
+
+## 网络计数注意事项
+
+- 本机 Wi-Fi（en0）入站接口计数恒为 0（出站正常），不要把 `ifi_ibytes` 为 0 当成"无下行"；`MetricsService` 已做健康检查并在不可用时让 UI 显示 "—"。nettop 常驻需 147% CPU，禁止作为数据源。

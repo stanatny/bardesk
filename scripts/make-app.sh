@@ -12,6 +12,9 @@ cp .build/release/bardesk "$APP/Contents/MacOS/bardesk"
 for bundle in .build/release/*.bundle; do
   [ -d "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
 done
+# 应用图标（icns 放在 Contents/Resources）
+ICNS=".build/release/bardesk_bardesk.bundle/Contents/Resources/Resources/AppIcon.icns"
+[ -f "$ICNS" ] && cp "$ICNS" "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -21,6 +24,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleDisplayName</key><string>bardesk</string>
   <key>CFBundleIdentifier</key><string>com.stanatny.bardesk</string>
   <key>CFBundleExecutable</key><string>bardesk</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>

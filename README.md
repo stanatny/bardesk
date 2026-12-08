@@ -24,6 +24,8 @@
 ## 开发
 
 - 分支：`main` 稳定线，`dev` 开发线。
-- 构建：`./scripts/make-app.sh`（Swift Package，release）→ `build/bardesk.app`，双击或 `open build/bardesk.app` 运行。无需 Xcode，Command Line Tools 即可。
+- 构建：`./scripts/make-app.sh`（Swift Package，release）→ `build/bardesk.app`。无需 Xcode，Command Line Tools 即可。
+- 安装：`./scripts/install.sh` → `/Applications/bardesk.app` 并启动。
+- 日志：`~/Library/Logs/bardesk/bardesk.log`（按 1 MB 轮转，保留 5 份）；菜单栏图标 → "打开日志文件"。
 - 离屏渲染设计稿：`BARDESK_RENDER_PNG=/tmp/x.png ./build/bardesk.app/Contents/MacOS/bardesk`（`BARDESK_LAYOUT=regular` 渲染主屏布局）。
 - 渲染约束见 `AGENTS.md` 与 `DECISIONS.md` D-020：不使用 SwiftUI `Canvas`。

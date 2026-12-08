@@ -1,0 +1,53 @@
+{
+  "model": "black-forest-labs/FLUX.1-dev",
+  "items": [
+    {
+      "name": "strip",
+      "file": "strip-icon-1024.png",
+      "prompt": "A long horizontal glowing display bar floating in the center like a miniature ultra-wide monitor, its screen showing tiny abstract teal and cyan gauges and a thin waveform, thin luminous edges, subtle reflection below. macOS app icon artwork, full-bleed square, centered composition, dark navy-to-black gradient background with a faint nebula glow in teal and violet, glossy glass and soft neon light, premium Apple design language, clean, minimal, high detail, no text, no letters, no logo, no watermark",
+      "generated_at": "2026-12-08T13:38:55+00:00"
+    },
+    {
+      "name": "bars",
+      "file": "bars-icon-1024.png",
+      "prompt": "Three rounded horizontal bars stacked like a dashboard: teal, violet and amber, each partially filled with a glowing segment of different length, floating on the dark gradient with soft glow and a faint glass reflection. macOS app icon artwork, full-bleed square, centered composition, dark navy-to-black gradient background with a faint nebula glow in teal and violet, glossy glass and soft neon light, premium Apple design language, clean, minimal, high detail, no text, no letters, no logo, no watermark",
+      "generated_at": "2026-12-08T13:39:08+00:00"
+    },
+    {
+      "name": "glyph",
+      "file": "glyph-icon-1024.png",
+      "prompt": "A single bold minimalist glyph: a rounded horizontal bar with a small glowing notch on the right, rendered as polished dark glass with a thin teal outline and a soft cyan glow, lots of negative space. macOS app icon artwork, full-bleed square, centered composition, dark navy-to-black gradient background with a faint nebula glow in teal and violet, glossy glass and soft neon light, premium Apple design language, clean, minimal, high detail, no text, no letters, no logo, no watermark",
+      "generated_at": "2026-12-08T13:39:20+00:00"
+    },
+    {
+      "name": "chip",
+      "file": "chip-icon-1024.png",
+      "prompt": "A square silicon chip seen from the front with a thin teal outline and tiny pins, and a long horizontal strip display below it showing a glowing cyan waveform, composed as a tidy emblem. macOS app icon artwork, full-bleed square, centered composition, dark navy-to-black gradient background with a faint nebula glow in teal and violet, glossy glass and soft neon light, premium Apple design language, clean, minimal, high detail, no text, no letters, no logo, no watermark",
+      "generated_at": "2026-12-08T13:39:33+00:00"
+    },
+    {
+      "name": "screen",
+      "file": "screen-icon-1024.png",
+      "prompt": "A slim ultra-wide monitor seen straight from the front with a thin luminous teal frame; its screen shows a very simplified dashboard: a small 2x2 grid of glowing teal squares on the left, two short rounded bars (violet and amber) in the middle, and one thin cyan waveform line on the right; floating with a soft reflection underneath. macOS app icon artwork, full-bleed square, centered, dark navy-to-black gradient background with a faint nebula glow in teal and violet, glossy glass, soft neon light, premium Apple design language, minimal and clean, lots of negative space, at most three simple glowing elements, no text, no letters, no logo, no watermark. Product context: the app turns a secondary ultra-wide monitor into a personalized system dashboard (CPU, memory, network and disk gauges over a themed wallpaper) that stays pinned on top of the desktop.",
+      "generated_at": "2026-12-08T13:43:17+00:00"
+    },
+    {
+      "name": "layer",
+      "file": "layer-icon-1024.png",
+      "prompt": "A minimalist screen shape with a glowing translucent dark-glass panel hovering slightly above it; the panel holds three tiny elements: a teal square grid, a violet bar and an amber dot; thin light rim, strong sense of layering. macOS app icon artwork, full-bleed square, centered, dark navy-to-black gradient background with a faint nebula glow in teal and violet, glossy glass, soft neon light, premium Apple design language, minimal and clean, lots of negative space, at most three simple glowing elements, no text, no letters, no logo, no watermark. Product context: the app turns a secondary ultra-wide monitor into a personalized system dashboard (CPU, memory, network and disk gauges over a themed wallpaper) that stays pinned on top of the desktop.",
+      "generated_at": "2026-12-08T13:43:29+00:00"
+    },
+    {
+      "name": "wall",
+      "file": "wall-icon-1024.png",
+      "prompt": "An ultra-wide screen silhouette filled with a tiny starfield and a single elegant teal arc gauge, with two small glowing bars (violet, amber) beside it; thin luminous frame, calm and minimal. macOS app icon artwork, full-bleed square, centered, dark navy-to-black gradient background with a faint nebula glow in teal and violet, glossy glass, soft neon light, premium Apple design language, minimal and clean, lots of negative space, at most three simple glowing elements, no text, no letters, no logo, no watermark. Product context: the app turns a secondary ultra-wide monitor into a personalized system dashboard (CPU, memory, network and disk gauges over a themed wallpaper) that stays pinned on top of the desktop.",
+      "generated_at": "2026-12-08T13:43:47+00:00"
+    },
+    {
+      "name": "tribar",
+      "file": "tribar-icon-1024.png",
+      "prompt": "A dark glass rounded square with a single horizontal glowing bar in the center, the bar split into three segments colored teal, violet and amber of different lengths, thin luminous rim; iconic, readable at small sizes. macOS app icon artwork, full-bleed square, centered, dark navy-to-black gradient background with a faint nebula glow in teal and violet, glossy glass, soft neon light, premium Apple design language, minimal and clean, lots of negative space, at most three simple glowing elements, no text, no letters, no logo, no watermark. Product context: the app turns a secondary ultra-wide monitor into a personalized system dashboard (CPU, memory, network and disk gauges over a themed wallpaper) that stays pinned on top of the desktop.",
+      "generated_at": "2026-12-08T13:44:00+00:00"
+    }
+  ]
+}

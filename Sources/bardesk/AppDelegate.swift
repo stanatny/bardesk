@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hostingRoot: NSHostingView<AnyView>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Log.info("launch version=\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") log=\(Log.logURL.path)")
         NSApp.setActivationPolicy(.accessory)   // 菜单栏应用，不显示 Dock 图标
         setupWindow()
         setupStatusItem()
@@ -33,7 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // 调试：BARDESK_SELF_CAPTURE=/path.png 时 3 秒后自截本窗口（自家窗口无需屏幕录制权限）
         if let out = ProcessInfo.processInfo.environment["BARDESK_SELF_CAPTURE"] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            let delay = ProcessInfo.processInfo.environment["BARDESK_CAPTURE_DELAY"].flatMap(Double.init) ?? 3
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self else { return }
                 if let img = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(self.window.windowNumber), [.boundsIgnoreFraming, .bestResolution]),
                    let tiff = NSImage(cgImage: img, size: .zero).tiffRepresentation,
@@ -76,7 +78,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "rectangle.bottomthird.inset.filled", accessibilityDescription: "bardesk")
+            // 菜单栏图标：主图标 Tri-bar 的小尺寸版；深色菜单栏用无描边深色版，浅色用带描边版，随系统外观自动切换
+            applyMenubarIcon(for: button.effectiveAppearance)
+            appearanceObserver = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] button, _ in
+                self?.applyMenubarIcon(for: button.effectiveAppearance)
+            }
         }
         rebuildMenu()
     }
@@ -123,15 +129,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let prefs = NSMenuItem(title: "偏好设置…", action: #selector(openPreferences), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
+        let logs = NSMenuItem(title: "打开日志文件", action: #selector(openLogs), keyEquivalent: "")
+        logs.target = self
+        menu.addItem(logs)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "退出 bardesk", action: #selector(quit), keyEquivalent: "q"))
         statusItem.menu = menu
     }
 
+    private var appearanceObserver: NSKeyValueObservation?
+    private var menubarIconAppearance: NSAppearance.Name?
+
+    private func applyMenubarIcon(for appearance: NSAppearance) {
+        let name = appearance.bestMatch(from: [.darkAqua, .aqua])
+        guard name != menubarIconAppearance, let button = statusItem.button else { return }
+        menubarIconAppearance = name
+        let resource = name == .darkAqua ? "menubar-dark" : "menubar-light"
+        if let url = Resources.url(forResource: resource, withExtension: "png"), let image = NSImage(contentsOf: url) {
+            image.size = NSSize(width: 18, height: 18)
+            button.image = image
+            Log.info("menubar icon applied: \(resource)")
+        } else {
+            button.image = NSImage(systemSymbolName: "rectangle.bottomthird.inset.filled", accessibilityDescription: "bardesk")
+            Log.warn("menubar icon resource missing, using symbol fallback")
+        }
+    }
+
     private func setupHotkey() {
         HotkeyService.shared.onToggle = { [weak self] in self?.toggleVisible() }
-        if !HotkeyService.shared.register(HotkeyService.presets[0]) {
-            NSLog("[bardesk] default hotkey unavailable")
+        if HotkeyService.shared.register(HotkeyService.presets[0]) {
+            Log.info("hotkey registered \(HotkeyService.presets[0].label)")
+        } else {
+            Log.error("hotkey registration failed (in use by another app)")
         }
     }
 
@@ -143,11 +172,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let screen {
                     self.hadTarget = true
                     self.window.attach(to: screen)
-                    if self.visible { self.window.show() }
+                    if self.visible { self.window.show(); Log.info("window shown on \(screen.localizedName)") }
                 } else {
                     self.window.hide()
+                    Log.warn("window hidden (no target)")
                     // 目标屏被移除：需要用户重新选择
-                    if self.hadTarget { self.showPicker() }
+                    if self.hadTarget { Log.warn("showing screen picker"); self.showPicker() }
                 }
                 self.rebuildMenu()
             }
@@ -169,6 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.window.attach(to: screen)
                 self.window.pinned = self.pinned
                 if self.visible { self.window.show() }
+                Log.info("reattached on \(screen.localizedName)")
             }.store(in: &cancellables)
         NotificationCenter.default.publisher(for: .bardeskRefreshChanged)
             .sink { [weak self] value in
@@ -182,12 +213,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggleVisible() {
         visible.toggle()
         if visible { window.show() } else { window.hide() }
+        Log.info("toggle visible=\(visible)")
         rebuildMenu()
     }
 
     @objc private func togglePinned() {
         pinned.toggle()
         window.pinned = pinned
+        Log.info("pinned=\(pinned)")
         rebuildMenu()
     }
 
@@ -207,6 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showPickerAction() { showPicker() }
 
     private func showPicker() {
+        Log.info("screen picker shown")
         picker?.show(screens: binder.screens, recommended: binder.autoCandidate())
     }
 
@@ -225,7 +259,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         prefsWindow?.makeKeyAndOrderFront(nil)
     }
 
+    @objc private func openLogs() { Log.reveal() }
+
     @objc private func quit() {
+        Log.info("quit")
         NSApp.terminate(nil)
     }
 }

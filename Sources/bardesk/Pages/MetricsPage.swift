@@ -24,21 +24,14 @@ struct BackdropView: View {
     /// 资源加载：不依赖 Bundle.module（打包成 .app 后它找不到会直接崩溃），按常见位置依次查找
     static func load(_ theme: String, regular: Bool = false) -> NSImage? {
         let suffix = regular ? "-1920x1088" : "-1920x480"
-        let fm = FileManager.default
-        var bundles: [Bundle] = [Bundle.main]
-        for dir in [Bundle.main.resourceURL, Bundle.main.executableURL?.deletingLastPathComponent()] {
-            guard let dir, let children = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { continue }
-            bundles.append(contentsOf: children.filter { $0.pathExtension == "bundle" }.compactMap(Bundle.init(url:)))
-        }
-        for name in [theme, "nebula", "aurora"] {
-            for bundle in bundles {
-                if let url = bundle.url(forResource: "\(name)\(suffix)", withExtension: "png", subdirectory: "Resources"),
-                   let image = NSImage(contentsOf: url) {
-                    return image
-                }
+        // 没有对应尺寸的主题图时回退到 Nebula，再回退到任意可用主题
+        let names = [theme, "nebula", "aurora"] + BackgroundTheme.allCases.map(\.rawValue)
+        for name in names {
+            if let url = Resources.url(forResource: "\(name)\(suffix)", withExtension: "png"), let image = NSImage(contentsOf: url) {
+                return image
             }
         }
-        NSLog("[bardesk] background resource not found, using dark fallback")
+        Log.warn("background resource not found, using dark fallback")
         return nil
     }
 }
@@ -105,7 +98,7 @@ struct MetricsPage: View {
             Group {
                 if !hidden.contains("net") {
                     NetworkView(down: s.netDownBytesPerSec, up: s.netUpBytesPerSec, history: s.netHistory,
-                                rateFontSize: u * 1.9, height: u * 9.5)
+                                rateFontSize: u * 1.9, height: u * 9.5, tick: s.date, inboundUnavailable: s.inboundCounterStalled)
                         .padding(.horizontal, u * 0.4)
                 }
             }
@@ -154,7 +147,7 @@ struct MetricsPage: View {
                     Text(String(format: "/ %.0f GB", s.memoryTotalGB)).font(Theme.mono(u * 0.6)).foregroundColor(Theme.textMuted)
                 }
                 cell("NETWORK · 30S") {
-                    NetworkLanes(down: s.netDownBytesPerSec, up: s.netUpBytesPerSec, history: s.netHistory)
+                    NetworkLanes(down: s.netDownBytesPerSec, up: s.netUpBytesPerSec, history: s.netHistory, tick: s.date)
                         .frame(width: u * 9.4, height: u * 8.2)
                 } value: {
                     let d = RateFormatter.string(s.netDownBytesPerSec), uu = RateFormatter.string(s.netUpBytesPerSec)
