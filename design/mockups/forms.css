@@ -131,3 +131,7 @@ body { font-family: var(--cjk); color: var(--text); -webkit-font-smoothing: anti
 .net-head .down { color: #e6fbff; text-shadow: 0 0 16px rgba(34,211,238,.6); }
 .net-head .up { color: var(--magenta); text-shadow: 0 0 16px rgba(244,114,182,.6); }
 .net-head .up small { color: rgba(244,114,182,.75); }
+
+/* 磁盘百分比：在填充区内居中，% 缩小 */
+.ssd .pct { left: 0; right: 0; bottom: 12px; text-align: center; }
+.ssd .pct small { font-size: 26px; font-weight: 600; margin-left: 2px; }
