@@ -4,6 +4,8 @@
 
 **当前阶段：需求与交互设计 v0.3（全部确认，待选择背景主题）。尚未开始开发。**
 
+飞书文档版（含设计图，供验收）：https://bytedance.larkoffice.com/docx/SohfdpgukoumoUxqImkcU16JnVh
+
 设计图与背景候选见 `design/`；背景资产与生成脚本见 `assets/backgrounds/`、`tools/`。
 
 许可：MIT（见 `LICENSE`）。
