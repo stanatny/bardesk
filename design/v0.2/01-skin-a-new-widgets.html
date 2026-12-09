@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bardesk v0.2.0 · 皮肤 A「刻度台」新增组件特写</title>
+<style>
+:root{
+  color-scheme:dark;
+  --fg:#eef3ff; --secondary:#b0bdd3; --dim:#8190ad; --rule:#67769660;
+  --gpu:#ffce72; --bat:#73e4b9; --mix:#8be4c7; --pwr:#ffb878; --thm:#7ec9e8;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --number:"DIN Alternate","Avenir Next Condensed","Helvetica Neue",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;width:1920px;height:560px;overflow:hidden;background:#101629;color:var(--fg);font-family:var(--sans);font-variant-numeric:tabular-nums}
+main{
+  position:relative;isolation:isolate;width:1920px;height:560px;
+  display:grid;grid-template-rows:64px 1fr;padding:18px 40px 26px;
+}
+main::before,main::after{content:"";position:absolute;z-index:-1;inset:0;pointer-events:none}
+main::before{background:url("../../assets/backgrounds/strip/nebula-1920x480.png") center/cover no-repeat;opacity:.38}
+main::after{background:linear-gradient(108deg,#141b32d0 0%,#141b325c 38%,#151a301a 70%,#11182aa6 100%)}
+
+.mast{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--rule);padding-bottom:12px}
+.mast-left{display:flex;align-items:center;gap:16px}
+.brand{display:flex;align-items:center;gap:10px;font-size:25px;font-weight:650;letter-spacing:-.05em}
+.brand-mark{display:grid;gap:3px;transform:skewX(-18deg)}
+.brand-mark i{display:block;width:17px;height:3px;background:#90e8cd}
+.brand-mark i:nth-child(2){width:13px;background:#c7abf3}
+.brand-mark i:nth-child(3){width:9px;background:#ffc486}
+.pill{
+  font:550 13px/1 var(--sans);letter-spacing:.04em;color:#d6e7ff;
+  background:rgba(122,162,247,0.16);border:1px solid rgba(154,190,255,0.34);
+  padding:7px 13px;border-radius:999px;
+}
+.mast-right{display:flex;align-items:center;gap:18px;color:var(--secondary);font:500 14px var(--mono);letter-spacing:.06em}
+.mast-right span+span{border-left:1px solid var(--rule);padding-left:18px}
+
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));min-height:0}
+.cell{
+  min-width:0;min-height:0;position:relative;
+  display:grid;grid-template-rows:46px minmax(0,1fr) 68px 28px;
+  padding:20px 24px 6px;
+}
+.cell+.cell::before{
+  position:absolute;content:"";left:0;top:7%;bottom:3%;width:1px;
+  background:linear-gradient(transparent,var(--rule) 20%,var(--rule) 82%,transparent);
+}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:8px;align-self:start}
+.heading-l{display:flex;align-items:baseline;gap:9px}
+h2{font:600 20px var(--sans);letter-spacing:.02em;margin:0;color:var(--fg)}
+.en{font:500 13px var(--mono);letter-spacing:.06em;color:var(--dim)}
+.tag{
+  font:500 11.5px/1 var(--sans);padding:4px 8px;border-radius:5px;white-space:nowrap;
+  color:var(--tag-c,#b8cce6);background:rgba(255,255,255,0.06);border:1px solid rgba(185,205,235,0.22);
+}
+.tag.compact{--tag-c:#8cead0;background:rgba(115,228,185,0.12);border-color:rgba(115,228,185,0.32)}
+.tag.wide{--tag-c:#ffd49c;background:rgba(255,184,120,0.12);border-color:rgba(255,184,120,0.32)}
+
+.stage{align-self:center;justify-self:center;width:100%;height:100%;min-height:0;display:flex;align-items:center;justify-content:center}
+.stage svg{display:block;width:100%;height:100%;max-width:320px;max-height:240px;overflow:visible}
+svg text{font-family:var(--mono);font-weight:500}
+
+.value{display:flex;align-items:baseline;justify-content:center;gap:6px;white-space:nowrap;align-self:center;line-height:1}
+.num{
+  font:700 58px/.95 var(--number);letter-spacing:-.03em;color:var(--accent);
+  text-shadow:0 0 18px color-mix(in srgb,var(--accent) 26%,transparent);
+}
+.unit{color:var(--secondary);font:550 18px var(--mono)}
+.dual-val{display:flex;align-items:baseline;justify-content:center;gap:10px}
+.dual-val .num{font-size:48px}
+.dual-val .unit{font-size:16px}
+.dual-sep{width:1px;height:28px;background:var(--rule);align-self:center;margin:0 4px}
+.minor{
+  display:flex;align-items:center;justify-content:center;
+  font:500 13.5px var(--mono);color:var(--secondary);letter-spacing:.02em;white-space:nowrap;
+}
+
+.c-gpu{--accent:var(--gpu)}
+.c-bat{--accent:var(--bat)}
+.c-mix{--accent:var(--mix)}
+.c-pwr{--accent:var(--pwr)}
+.c-thm{--accent:var(--thm)}
+</style>
+</head>
+<body>
+<main>
+  <header class="mast">
+    <div class="mast-left">
+      <div class="brand">
+        <span class="brand-mark"><i></i><i></i><i></i></span>
+        <span>bardesk</span>
+      </div>
+      <span class="pill">皮肤 A「刻度台」· v0.2.0 新增组件特写</span>
+    </div>
+    <div class="mast-right">
+      <span>IOKit + SMC 原生零特权采集</span>
+      <span>支持合并态（窄副屏）/ 独立态（宽屏）</span>
+      <span>1920 × 480 对齐规范</span>
+    </div>
+  </header>
+
+  <section class="grid">
+    <!-- 1. GPU -->
+    <article class="cell c-gpu">
+      <div class="heading">
+        <div class="heading-l"><h2>图形处理器</h2><span class="en">GPU</span></div>
+        <span class="tag">新增</span>
+      </div>
+      <div class="stage" id="s-gpu"></div>
+      <div class="value"><span class="num">64</span><span class="unit">%</span></div>
+      <div class="minor">渲染 64% · 瓦片 24% · 显存 4.8 GB</div>
+    </article>
+
+    <!-- 2. Battery -->
+    <article class="cell c-bat">
+      <div class="heading">
+        <div class="heading-l"><h2>电池</h2><span class="en">BATTERY</span></div>
+        <span class="tag">新增</span>
+      </div>
+      <div class="stage" id="s-bat"></div>
+      <div class="value"><span class="num">84</span><span class="unit">%</span></div>
+      <div class="minor">充电中 · +42 W · 剩余 38 分钟</div>
+    </article>
+
+    <!-- 3. Combined Thermal + Power -->
+    <article class="cell c-mix">
+      <div class="heading">
+        <div class="heading-l"><h2>功耗与温度</h2><span class="en">THERMALS</span></div>
+        <span class="tag compact">合并 · 副屏</span>
+      </div>
+      <div class="stage" id="s-mix"></div>
+      <div class="value dual-val">
+        <span><span class="num" style="color:#73e4b9">58</span><span class="unit">°C</span></span>
+        <span class="dual-sep"></span>
+        <span><span class="num" style="color:#c9a7ff">28.4</span><span class="unit">W</span></span>
+      </div>
+      <div class="minor">风扇 1650 RPM · 热压力正常</div>
+    </article>
+
+    <!-- 4. Standalone Power -->
+    <article class="cell c-pwr">
+      <div class="heading">
+        <div class="heading-l"><h2>整机功耗</h2><span class="en">POWER</span></div>
+        <span class="tag wide">独立 · 宽屏</span>
+      </div>
+      <div class="stage" id="s-pwr"></div>
+      <div class="value"><span class="num">28.4</span><span class="unit">W</span></div>
+      <div class="minor">PSTR 整机 · 30秒峰值 38.0 W</div>
+    </article>
+
+    <!-- 5. Standalone Thermal + Fan -->
+    <article class="cell c-thm">
+      <div class="heading">
+        <div class="heading-l"><h2>温度与风扇</h2><span class="en">THERMAL</span></div>
+        <span class="tag wide">独立 · 宽屏</span>
+      </div>
+      <div class="stage" id="s-thm"></div>
+      <div class="value"><span class="num" style="color:#73e4b9">58</span><span class="unit">°C</span></div>
+      <div class="minor">SoC 峰值 64°C · 风扇 1650 RPM</div>
+    </article>
+  </section>
+</main>
+<script src="dial-v2.js"></script>
+<script>
+document.getElementById("s-gpu").innerHTML = DialV2.gpu(64, 24, "4.8 GB");
+document.getElementById("s-bat").innerHTML = DialV2.battery(84, true, 96);
+document.getElementById("s-mix").innerHTML = DialV2.thermalPowerCombined(58, 28.4, 1650, 4900);
+document.getElementById("s-pwr").innerHTML = DialV2.powerStandalone(28.4, 90);
+document.getElementById("s-thm").innerHTML = DialV2.thermalStandalone(58, 64, 1650, 4900);
+</script>
+</body>
+</html>

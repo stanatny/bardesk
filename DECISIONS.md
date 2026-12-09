@@ -203,3 +203,17 @@
 - 结论：皮肤 A 表盘由 24 小时单针改为标准 12 小时三针（`12 / 3 / 6 / 9` + 60 刻度 + `AM / PM` + 时针/分针/秒针），外圈继续保留 24 小时当日进度弧。三针转动由 Core Animation（`CABasicAnimation`）在 GPU 连续驱动；数字时钟定时器对齐系统墙钟整秒/整分边界，并监听 `NSSystemClockDidChange`、`NSSystemTimeZoneDidChange` 与 `NSWorkspace.didWakeNotification` 自动重锚校准。
 - 依据：用户反馈 24 小时单针在中午 `11:51` 指向正下方反直觉且压挡文字，确认采用方案 A（标准三针转动 + 系统时间校准）。实测 1920×480 常驻开销 0.48% CPU / 30 MB footprint，满足预算。
 - 替代关系：替代 D-026 / V2 初版中皮肤 A 的 24 小时单针表盘设计。
+
+## D-028 v0.2.0 二期设计稿与执行基线定稿，交由 OpenCode 开发实现
+
+- 日期：2026-12-09
+- 状态：生效，交由 OpenCode 开发实现
+- 适用阶段：v0.2.0（`feat/v0.2.0` 分支，M1 → M2 → M3）
+- 结论：
+  1. **插件化组件与新增指标**：建立 `MetricProvider`（按需启停 + 1s/2s/10s/15s 分级采样）与 `DashboardWidget` / `WidgetRegistry`；首批新增 GPU（`IOAccelerator`）、电池（`IOKit.ps` + `AppleSmartBattery`，台式机默认自动隐藏）、功耗与温度合并态（窄副屏推荐）、整机功耗独立态（`AppleSMC PSTR`）及温度与风扇独立态（`IOHIDEventSystem` + `AppleSMC`）。双皮肤视觉规范以 `docs/assets/design/v0.2/01–05.png` 及 `design/v0.2/` 为准。
+  2. **自定义画布尺寸与自由网格**：`DisplayProfile` 向后兼容扩展，支持按屏独立保存「全屏贴附 / 自定义 W×H + 九宫格停靠 + X/Y 偏移」、自动/手动自由行列网格与组件拖拽显隐排序。
+  3. **动态背景三档架构**：以 **Core Animation 60fps 多层动效（实测 0.27% CPU / 9.7 MB）** 作为默认动态引擎，Metal 24fps 着色器与本地视频循环作为可选高特效档；支持定时轮播 Crossfade、隐藏/锁屏 0fps 彻底停帧与低电量自动降档；补齐 3 套宽屏图并新增 5 套默认主题（共 12 套）。
+  4. **纯 Swift 静默更新与中英多语言**：不引入三方框架，直接对接 GitHub Releases 正式版（`.zip` + `.sha256`，忽略 `draft`/`prerelease`），菜单栏微蓝点 + 首行高亮提示，绝不弹系统通知，经 `CryptoKit` SHA-256 + `ditto` + `codesign` 校验后原子替换重启；纯 Swift `L10n` 字典层支持跟随系统/中文/英文免重启即时切换。
+  5. **交付分工**：由 OpenCode 在 `feat/v0.2.0` 分支按 `docs/执行计划-v0.2.md` 分阶段开发并在原飞书话题汇报验收；不自行打 tag 发版或合并 `main`。
+- 依据：用户 2026-12-09 二期规划指令、同日本机免 root 硬件探针与渲染基准实测，以及用户明确要求设计稿与执行计划推送远端后交接 OpenCode 执行开发。
+- 替代关系：细化并落地 D-003、D-012、D-013 中原定第二阶段的扩展项。

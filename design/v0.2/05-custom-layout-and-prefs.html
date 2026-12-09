@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bardesk v0.2.0 · 自定义 6 列窄副屏 + 偏好设置 & 菜单栏更新提示</title>
+<style>
+:root{
+  color-scheme:dark;
+  --fg:#eef3ff; --secondary:#b0bdd3; --dim:#8190ad; --rule:#67769660;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --number:"DIN Alternate","Avenir Next Condensed","Helvetica Neue",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{
+  margin:0;width:1920px;height:1120px;overflow:hidden;
+  background:#0a0e1a;color:var(--fg);font-family:var(--sans);font-variant-numeric:tabular-nums;
+}
+.canvas{
+  width:1920px;height:1120px;padding:24px 32px 26px;
+  display:grid;grid-template-rows:40px 446px 1fr;gap:20px;
+  background:
+    radial-gradient(ellipse 65% 45% at 18% 0%,rgba(67,118,242,0.18),transparent 65%),
+    radial-gradient(ellipse 55% 45% at 86% 96%,rgba(147,82,240,0.15),transparent 65%),
+    #0a0e1a;
+}
+
+/* 顶部总览标题栏 */
+.top-banner{display:flex;align-items:center;justify-content:space-between;padding:0 6px}
+.top-title{display:flex;align-items:center;gap:14px}
+.top-title h1{margin:0;font:650 22px/1 var(--sans);letter-spacing:.01em;color:#f2f6ff}
+.top-chip{
+  font:500 12.5px/1 var(--sans);color:#9de8d4;
+  background:rgba(115,228,185,0.12);border:1px solid rgba(115,228,185,0.3);
+  padding:6px 11px;border-radius:999px;
+}
+.top-meta{font:500 13px var(--mono);color:#8d9cb8;letter-spacing:.04em}
+
+/* ====== 上半部分：1920×446 窄副屏 6 列自定义实景 ====== */
+.strip-frame{
+  position:relative;isolation:isolate;width:100%;height:446px;
+  border-radius:16px;overflow:hidden;
+  border:1px solid rgba(154,180,224,0.28);
+  box-shadow:0 20px 48px rgba(0,0,0,0.55),inset 0 1px 0 rgba(255,255,255,0.08);
+  display:grid;grid-template-rows:44px 1fr;padding:12px 26px 18px;
+  background:#0e1528;
+}
+.strip-frame::before{
+  content:"";position:absolute;inset:0;z-index:-2;
+  background:url("../../assets/backgrounds/strip/aurora-1920x480.png") center/cover no-repeat;
+  opacity:.42;
+}
+.strip-frame::after{
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:
+    radial-gradient(ellipse 40% 90% at 15% 20%,rgba(66,226,204,0.16),transparent 70%),
+    radial-gradient(ellipse 42% 85% at 78% 80%,rgba(164,116,255,0.18),transparent 70%),
+    linear-gradient(108deg,rgba(14,21,40,0.82) 0%,rgba(16,23,44,0.44) 45%,rgba(12,18,35,0.72) 100%);
+}
+.s-mast{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--rule);padding-bottom:6px}
+.brand{display:flex;align-items:center;gap:9px;font-size:21px;font-weight:650;letter-spacing:-.05em}
+.brand-mark{display:grid;gap:2.5px;transform:skewX(-18deg)}
+.brand-mark i{display:block;width:15px;height:2.6px;background:#90e8cd}
+.brand-mark i:nth-child(2){width:11px;background:#c7abf3}
+.brand-mark i:nth-child(3){width:7.5px;background:#ffc486}
+.s-hint{
+  font:500 12px/1 var(--sans);color:#c3e8f8;
+  background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.3);
+  padding:5px 10px;border-radius:999px;margin-left:10px;
+}
+.s-right{display:flex;gap:14px;font:500 13px var(--mono);color:var(--secondary);letter-spacing:.05em}
+.s-right span+span{border-left:1px solid var(--rule);padding-left:14px}
+
+.s-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));min-height:0}
+.scell{
+  min-width:0;min-height:0;position:relative;
+  display:grid;grid-template-rows:32px minmax(0,1fr) 54px 22px;
+  padding:14px 16px 4px;
+}
+.scell+.scell::before{
+  position:absolute;content:"";left:0;top:8%;bottom:4%;width:1px;
+  background:linear-gradient(transparent,var(--rule) 20%,var(--rule) 82%,transparent);
+}
+.sh{display:flex;align-items:baseline;gap:7px}
+.sh h3{margin:0;font:600 17.5px var(--sans);letter-spacing:.02em;color:var(--fg)}
+.sh span{font:500 12px var(--mono);color:var(--dim);letter-spacing:.05em}
+.s-stage{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:0}
+.s-stage svg{width:100%;height:100%;max-width:255px;max-height:208px;overflow:visible;display:block}
+svg text{font-family:var(--mono);font-weight:500}
+.s-val{display:flex;align-items:baseline;justify-content:center;gap:5px;white-space:nowrap;line-height:1;align-self:center}
+.s-num{
+  font:700 46px/.95 var(--number);letter-spacing:-.03em;color:var(--accent);
+  text-shadow:0 0 15px color-mix(in srgb,var(--accent) 25%,transparent);
+}
+.s-unit{font:550 15px var(--mono);color:var(--secondary)}
+.s-minor{text-align:center;font:500 12.5px var(--mono);color:var(--secondary);white-space:nowrap}
+
+/* ====== 下半部分：3 个原生 macOS 深色磨砂交互面板 ====== */
+.bottom-row{
+  display:grid;grid-template-columns:1.05fr 1.12fr 0.78fr;gap:22px;min-height:0;
+}
+.panel{
+  background:linear-gradient(168deg,rgba(26,33,52,0.92),rgba(17,22,36,0.95));
+  border:1px solid rgba(154,178,220,0.22);
+  border-radius:16px;padding:18px 22px;
+  box-shadow:0 16px 36px rgba(0,0,0,0.45),inset 0 1px 0 rgba(255,255,255,0.06);
+  display:flex;flex-direction:column;gap:14px;min-height:0;
+}
+.win-bar{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid rgba(140,162,200,0.16)}
+.dots{display:flex;gap:7px}
+.dots i{width:11px;height:11px;border-radius:50%;display:block}
+.dots i:nth-child(1){background:#ff5f57}
+.dots i:nth-child(2){background:#febc2e}
+.dots i:nth-child(3){background:#28c840}
+.win-title{font:600 15px var(--sans);color:#e8effd;letter-spacing:.01em}
+.win-sub{font:500 12px var(--mono);color:#8192b0}
+
+/* 左侧：组件与布局列表 */
+.preset-row{display:flex;gap:8px;flex-wrap:wrap}
+.preset{
+  font:500 12.5px/1 var(--sans);padding:7px 12px;border-radius:8px;
+  color:#aebdd6;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);
+}
+.preset.active{
+  color:#e8f8ff;background:rgba(59,130,246,0.26);border-color:rgba(96,165,250,0.65);
+  box-shadow:0 0 12px rgba(59,130,246,0.18);
+}
+.wlist{display:grid;gap:7px}
+.witem{
+  display:grid;grid-template-columns:18px 28px 1fr auto auto;align-items:center;gap:10px;
+  padding:8px 12px;border-radius:9px;
+  background:rgba(255,255,255,0.04);border:1px solid rgba(160,182,220,0.12);
+}
+.witem.off{opacity:.52;background:rgba(255,255,255,0.02)}
+.grip{color:#6d7d9a;font:700 14px/1 var(--mono);letter-spacing:-2px}
+.wdot{width:10px;height:10px;border-radius:50%;justify-self:center}
+.wname{font:550 13.5px var(--sans);color:#eaf0fc}
+.wname small{display:block;font:400 11.5px var(--sans);color:#8a9ab8;margin-top:1px}
+.wchip{
+  font:500 11px/1 var(--sans);padding:4px 8px;border-radius:5px;
+  color:#9de8d4;background:rgba(115,228,185,0.12);border:1px solid rgba(115,228,185,0.28);
+}
+.wchip.dim{color:#94a3bf;background:rgba(255,255,255,0.05);border-color:rgba(255,255,255,0.12)}
+.toggle{width:34px;height:19px;border-radius:999px;background:#37435c;position:relative}
+.toggle::after{content:"";position:absolute;top:2.5px;left:2.5px;width:14px;height:14px;border-radius:50%;background:#dbe6fa}
+.toggle.on{background:#34c759}
+.toggle.on::after{left:17.5px;background:#fff}
+
+/* 中间：自定义尺寸、9宫格停靠、动态背景与多语言 */
+.sec-label{font:600 12.5px var(--sans);color:#9ab0cf;letter-spacing:.04em;margin-bottom:6px;display:flex;justify-content:space-between}
+.seg-ctrl{
+  display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border-radius:9px;
+  background:rgba(10,14,26,0.65);border:1px solid rgba(154,178,220,0.16);
+}
+.seg{text-align:center;font:550 13px/1 var(--sans);padding:7px 8px;border-radius:6px;color:#98a9c6}
+.seg.on{background:rgba(82,136,245,0.34);color:#f3f8ff;border:1px solid rgba(124,174,255,0.45)}
+
+.size-dock{display:grid;grid-template-columns:1fr 122px;gap:14px;align-items:center}
+.inputs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.inp-box{
+  background:rgba(10,14,26,0.65);border:1px solid rgba(154,178,220,0.2);border-radius:8px;
+  padding:8px 11px;display:flex;justify-content:space-between;align-items:baseline;
+}
+.inp-box span{font:500 11.5px var(--sans);color:#8a9bb8}
+.inp-box b{font:600 14.5px var(--mono);color:#eef4ff}
+.dock9{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:5px;
+  padding:8px;border-radius:10px;background:rgba(10,14,26,0.7);border:1px solid rgba(154,178,220,0.2);
+}
+.dock9 i{height:22px;border-radius:4px;background:rgba(154,178,220,0.14);border:1px solid rgba(154,178,220,0.12);display:block}
+.dock9 i.on{background:linear-gradient(135deg,#38bdf8,#818cf8);border-color:#bae6fd;box-shadow:0 0 10px rgba(56,189,248,0.4)}
+
+.bg-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.bgc{
+  height:58px;border-radius:9px;position:relative;overflow:hidden;
+  border:1.5px solid rgba(255,255,255,0.14);display:flex;align-items:flex-end;padding:6px 8px;
+}
+.bgc.on{border-color:#5ee4f6;box-shadow:0 0 12px rgba(94,228,246,0.32)}
+.bgc span{font:600 11.5px var(--sans);color:#f2f6ff;text-shadow:0 1px 4px rgba(0,0,0,0.9);position:relative;z-index:1}
+.bg-aurora{background:linear-gradient(135deg,#0d2a3d,#1e6b6b 45%,#3c2a6e)}
+.bg-nebula{background:linear-gradient(135deg,#18193e,#4d2875 55%,#14284b)}
+.bg-prism{background:linear-gradient(135deg,#152544,#24537a 48%,#6d3b68)}
+.bg-custom{background:linear-gradient(135deg,#1d2436,#2a354d);justify-content:center;align-items:center}
+
+.slider-row{
+  display:grid;grid-template-columns:1fr 1fr;gap:10px;
+}
+.slider-card{
+  padding:9px 12px;border-radius:9px;
+  background:rgba(255,255,255,0.035);border:1px solid rgba(154,178,220,0.14);
+  display:grid;gap:7px;
+}
+.slider-track{
+  height:5px;border-radius:999px;background:#27324b;position:relative;margin:3px 0;
+}
+.slider-fill{
+  height:100%;border-radius:999px;background:linear-gradient(90deg,#38bdf8,#818cf8);position:relative;
+}
+.slider-knob{
+  width:13px;height:13px;border-radius:50%;background:#eef6ff;
+  border:2px solid #38bdf8;position:absolute;top:-4px;right:-6px;
+  box-shadow:0 0 8px rgba(56,189,248,0.55);
+}
+.meta-row{
+  display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto;
+}
+.mini-card{
+  padding:10px 12px;border-radius:9px;
+  background:rgba(255,255,255,0.035);border:1px solid rgba(154,178,220,0.14);
+  display:flex;flex-direction:column;gap:7px;
+}
+.lang-pills{display:flex;gap:5px}
+.lp{font:500 11.5px/1 var(--sans);padding:5px 8px;border-radius:6px;color:#99aac7;background:rgba(255,255,255,0.05)}
+.lp.on{color:#f0f8ff;background:rgba(96,165,250,0.3);border:1px solid rgba(125,185,255,0.45)}
+
+/* 右侧：macOS 菜单栏 + 静默升级提示菜单 */
+.menubar-mock{
+  background:rgba(14,18,30,0.92);border:1px solid rgba(160,185,225,0.22);
+  border-radius:10px;padding:7px 14px;display:flex;align-items:center;justify-content:flex-end;gap:16px;
+  font:500 12.5px var(--mono);color:#d7e2f5;
+}
+.mb-icon{
+  display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:6px;
+  background:rgba(96,165,250,0.22);border:1px solid rgba(125,185,255,0.38);position:relative;
+}
+.mb-dot{
+  width:7px;height:7px;border-radius:50%;background:#38bdf8;
+  box-shadow:0 0 8px #38bdf8;position:absolute;top:2px;right:3px;
+}
+.popover{
+  background:rgba(24,30,46,0.96);border:1px solid rgba(175,198,238,0.24);
+  border-radius:12px;padding:8px;display:grid;gap:3px;
+  box-shadow:0 16px 32px rgba(0,0,0,0.5);
+}
+.p-item{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:8px 11px;border-radius:7px;font:500 13.5px var(--sans);color:#dce6f9;
+}
+.p-item .k{font:500 12px var(--mono);color:#7e90ae}
+.p-item.update{
+  background:linear-gradient(90deg,rgba(56,189,248,0.22),rgba(129,140,248,0.18));
+  border:1px solid rgba(94,228,246,0.42);color:#eef9ff;
+}
+.p-item.update .u-badge{
+  font:600 11px/1 var(--mono);color:#0b1a29;background:#5ee4f6;
+  padding:4px 7px;border-radius:999px;
+}
+.p-sep{height:1px;background:rgba(154,178,220,0.16);margin:4px 6px}
+.silent-note{
+  margin-top:auto;padding:10px 12px;border-radius:9px;
+  background:rgba(115,228,185,0.08);border:1px solid rgba(115,228,185,0.24);
+  font:450 12px/1.55 var(--sans);color:#b8dfd1;
+}
+.silent-note b{color:#84f0cb;font-weight:600}
+</style>
+</head>
+<body>
+<div class="canvas">
+  <header class="top-banner">
+    <div class="top-title">
+      <h1>自定义布局 · 屏幕尺寸停靠 · 动态背景 · 静默更新 &amp; 多语言</h1>
+      <span class="top-chip">v0.2.0 交互与布局方案</span>
+    </div>
+    <span class="top-meta">上：1920 × 480 窄副屏 6 列自定义实景　|　下：偏好设置 &amp; 菜单栏静默升级提示</span>
+  </header>
+
+  <!-- 上半部：6 列窄副屏自定义实景 -->
+  <section class="strip-frame">
+    <div class="s-mast">
+      <div style="display:flex;align-items:center">
+        <div class="brand">
+          <span class="brand-mark"><i></i><i></i><i></i></span>
+          <span>bardesk</span>
+        </div>
+        <span class="s-hint">自定义 6 列 · 动态极光背景 (CA 60fps 轻量)</span>
+      </div>
+      <div class="s-right">
+        <span>APPLE M4 PRO</span>
+        <span>48 GB</span>
+        <span>布局：开发者 6 格</span>
+      </div>
+    </div>
+
+    <div class="s-grid">
+      <article class="scell" style="--accent:#deefff">
+        <div class="sh"><h3>时间</h3><span>LOCAL</span></div>
+        <div class="s-stage" id="x-clk"></div>
+        <div class="s-val"><span class="s-num" style="font-size:50px">14:48</span></div>
+        <div class="s-minor">12 月 09 日 · 星期三</div>
+      </article>
+
+      <article class="scell" style="--accent:#92f1cd">
+        <div class="sh"><h3>处理器</h3><span>CPU</span></div>
+        <div class="s-stage" id="x-cpu"></div>
+        <div class="s-val"><span class="s-num">38</span><span class="s-unit">%</span></div>
+        <div class="s-minor">16 核平均负载</div>
+      </article>
+
+      <article class="scell" style="--accent:#ffce72">
+        <div class="sh"><h3>图形</h3><span>GPU</span></div>
+        <div class="s-stage" id="x-gpu"></div>
+        <div class="s-val"><span class="s-num">64</span><span class="s-unit">%</span></div>
+        <div class="s-minor">显存 4.8 GB · 瓦片 24%</div>
+      </article>
+
+      <article class="scell" style="--accent:#d7c0ff">
+        <div class="sh"><h3>内存</h3><span>RAM</span></div>
+        <div class="s-stage" id="x-ram"></div>
+        <div class="s-val"><span class="s-num">28</span><span class="s-unit">/ 48 GB</span></div>
+        <div class="s-minor">统一内存 · 已用 58%</div>
+      </article>
+
+      <article class="scell" style="--accent:#73e4b9">
+        <div class="sh"><h3>温控功耗</h3><span>TDP</span></div>
+        <div class="s-stage" id="x-mix"></div>
+        <div class="s-val">
+          <span class="s-num" style="font-size:38px;color:#73e4b9">58</span><span class="s-unit">°C</span>
+          <span style="width:1px;height:20px;background:var(--rule);margin:0 4px"></span>
+          <span class="s-num" style="font-size:38px;color:#c9a7ff">28.4</span><span class="s-unit">W</span>
+        </div>
+        <div class="s-minor">风扇 1650 RPM · 正常</div>
+      </article>
+
+      <article class="scell" style="--accent:#6be5f8">
+        <div class="sh"><h3>网络</h3><span>NET</span></div>
+        <div class="s-stage" id="x-net"></div>
+        <div class="s-val">
+          <span style="color:#22d3ee;font-size:18px">↓</span><span class="s-num" style="font-size:38px">12.3</span><span class="s-unit">MB/s</span>
+        </div>
+        <div class="s-minor">有线 · ↑ 3.3 MB/s</div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 下半部：偏好设置 + 菜单栏静默升级 -->
+  <section class="bottom-row">
+    <!-- 左卡片：组件拖拽排序与显隐 -->
+    <div class="panel">
+      <div class="win-bar">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <span class="win-title">偏好设置 · 组件与排版</span>
+        <span class="win-sub">拖拽调整顺序</span>
+      </div>
+      <div class="preset-row">
+        <span class="preset">精简 4 格</span>
+        <span class="preset">经典 5 格</span>
+        <span class="preset active">开发者 6 格</span>
+        <span class="preset">宽屏 4×2 全量</span>
+      </div>
+      <div class="wlist">
+        <div class="witem">
+          <span class="grip">⋮⋮</span><span class="wdot" style="background:#deefff"></span>
+          <div class="wname">时间 Clock<small>12H 三针表盘 + 外圈 24H 日进度</small></div>
+          <span class="wchip dim">列 1</span><span class="toggle on"></span>
+        </div>
+        <div class="witem">
+          <span class="grip">⋮⋮</span><span class="wdot" style="background:#92f1cd"></span>
+          <div class="wname">处理器 CPU<small>16 核心实时负载</small></div>
+          <span class="wchip dim">列 2</span><span class="toggle on"></span>
+        </div>
+        <div class="witem">
+          <span class="grip">⋮⋮</span><span class="wdot" style="background:#ffce72"></span>
+          <div class="wname">图形处理器 GPU<small>渲染负载 + 瓦片管线 + 显存</small></div>
+          <span class="wchip">v0.2 新增</span><span class="toggle on"></span>
+        </div>
+        <div class="witem">
+          <span class="grip">⋮⋮</span><span class="wdot" style="background:#d7c0ff"></span>
+          <div class="wname">内存 Memory<small>统一内存占用</small></div>
+          <span class="wchip dim">列 4</span><span class="toggle on"></span>
+        </div>
+        <div class="witem">
+          <span class="grip">⋮⋮</span><span class="wdot" style="background:#73e4b9"></span>
+          <div class="wname">功耗与温度 Thermals<small>窄副屏合并为 1 格 · 宽屏可拆分为 2 格</small></div>
+          <span class="wchip">合并态</span><span class="toggle on"></span>
+        </div>
+        <div class="witem">
+          <span class="grip">⋮⋮</span><span class="wdot" style="background:#6be5f8"></span>
+          <div class="wname">网络 Network<small>双通道上下行实时速率</small></div>
+          <span class="wchip dim">列 6</span><span class="toggle on"></span>
+        </div>
+        <div class="witem off">
+          <span class="grip">⋮⋮</span><span class="wdot" style="background:#73e4b9"></span>
+          <div class="wname">电池 Battery<small>桌面 Mac（无电池）默认自动隐藏</small></div>
+          <span class="wchip dim">未启用</span><span class="toggle"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 中卡片：自定义画布尺寸、9宫格停靠、动态背景与中英切换 -->
+    <div class="panel">
+      <div class="win-bar">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <span class="win-title">屏幕尺寸 · 动态背景 · 语言</span>
+        <span class="win-sub">按显示器独立记忆</span>
+      </div>
+
+      <div>
+        <div class="sec-label"><span>画布尺寸与停靠锚点</span><span style="color:#6be5f8;font-family:var(--mono)">副屏 · 1920 × 480</span></div>
+        <div class="seg-ctrl" style="margin-bottom:10px">
+          <span class="seg">整屏铺满</span>
+          <span class="seg on">自定义尺寸 &amp; 停靠</span>
+        </div>
+        <div class="size-dock">
+          <div style="display:grid;gap:8px">
+            <div class="inputs">
+              <div class="inp-box"><span>宽度 W</span><b>1920 px</b></div>
+              <div class="inp-box"><span>高度 H</span><b>480 px</b></div>
+            </div>
+            <div class="inputs">
+              <div class="inp-box"><span>网格排布</span><b>1 × 6 自动</b></div>
+              <div class="inp-box"><span>圆角 / 留边</span><b>12 px · 贴边</b></div>
+            </div>
+          </div>
+          <div class="dock9" title="九宫格停靠锚点">
+            <i></i><i></i><i></i>
+            <i></i><i></i><i></i>
+            <i></i><i class="on"></i><i></i>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-label"><span>动态主题背景（CA 60fps 默认 · 可选 Metal / 视频）</span><span style="color:#73e4b9">● 轻量动态已开启</span></div>
+        <div class="bg-cards">
+          <div class="bgc bg-aurora on"><span>静谧极光</span></div>
+          <div class="bgc bg-nebula"><span>深空星云</span></div>
+          <div class="bgc bg-prism"><span>流光棱镜</span></div>
+          <div class="bgc bg-custom"><span>＋ 自定义图/视频</span></div>
+        </div>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-card">
+          <div class="sec-label" style="margin:0"><span>背景暗化遮罩</span><span style="font-family:var(--mono);color:#dce7fa">55%</span></div>
+          <div class="slider-track"><div class="slider-fill" style="width:55%"><span class="slider-knob"></span></div></div>
+        </div>
+        <div class="slider-card">
+          <div class="sec-label" style="margin:0"><span>动态流速与渲染档</span><span style="font-family:var(--mono);color:#73e4b9">CA 60fps</span></div>
+          <div class="slider-track"><div class="slider-fill" style="width:42%"><span class="slider-knob"></span></div></div>
+        </div>
+      </div>
+
+      <div class="meta-row">
+        <div class="mini-card">
+          <div class="sec-label" style="margin:0"><span>界面语言 / Language</span></div>
+          <div class="lang-pills">
+            <span class="lp">跟随系统</span>
+            <span class="lp on">简体中文</span>
+            <span class="lp">English</span>
+          </div>
+        </div>
+        <div class="mini-card">
+          <div class="sec-label" style="margin:0"><span>动态节能护栏</span><span style="color:#73e4b9;font-family:var(--mono)">CPU ≤ 1.0%</span></div>
+          <div style="font:450 11.5px/1.45 var(--sans);color:#9eb0cc">老板键隐藏 / 锁屏自动停帧；低电量自动切静态</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右卡片：菜单栏静默检测升级提示 -->
+    <div class="panel">
+      <div class="win-bar">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <span class="win-title">菜单栏 · 静默更新提示</span>
+        <span class="win-sub">无弹窗打扰</span>
+      </div>
+
+      <div class="menubar-mock">
+        <span>Wi-Fi</span>
+        <span>84%</span>
+        <div class="mb-icon">
+          <span class="brand-mark" style="transform:skewX(-18deg) scale(.75)"><i></i><i></i><i></i></span>
+          <span class="mb-dot"></span>
+        </div>
+        <span>14:48</span>
+      </div>
+
+      <div class="popover">
+        <div class="p-item update">
+          <span>↑ 发现新版本 v0.2.1 · 点击更新</span>
+          <span class="u-badge">NEW</span>
+        </div>
+        <div class="p-sep"></div>
+        <div class="p-item"><span>隐藏 / 恢复副屏（老板键）</span><span class="k">⌥⌘B</span></div>
+        <div class="p-item"><span>切换皮肤：刻度台 / 点阵刻度</span><span class="k">▸</span></div>
+        <div class="p-item"><span>快速切换主题背景</span><span class="k">▸</span></div>
+        <div class="p-item"><span>偏好设置与布局…</span><span class="k">⌘,</span></div>
+        <div class="p-sep"></div>
+        <div class="p-item"><span>检查更新…（当前 v0.2.0）</span><span class="k">自动</span></div>
+        <div class="p-item"><span>退出 bardesk</span><span class="k">⌘Q</span></div>
+      </div>
+
+      <div class="silent-note">
+        <b>静默更新机制（GitHub Releases）</b>：启动 10 秒及每 6 小时静默检测正式版，仅在菜单栏图标挂微小蓝点并在下拉首行高亮提示，<b>绝不发送系统推送或弹窗</b>；点击即可校验 SHA-256 并原子替换重启。
+      </div>
+    </div>
+  </section>
+</div>
+<script src="dial-v2.js"></script>
+<script>
+document.getElementById("x-clk").innerHTML = DialV2.clock12(14, 48, 22);
+document.getElementById("x-cpu").innerHTML = DialV2.cpu();
+document.getElementById("x-gpu").innerHTML = DialV2.gpu(64, 24, "4.8 GB");
+document.getElementById("x-ram").innerHTML = DialV2.memory(28, 48);
+document.getElementById("x-mix").innerHTML = DialV2.thermalPowerCombined(58, 28.4, 1650, 4900);
+document.getElementById("x-net").innerHTML = DialV2.network();
+</script>
+</body>
+</html>
