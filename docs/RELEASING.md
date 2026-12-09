@@ -81,7 +81,7 @@
 5. 回收校验：`gh release download vX.Y.Z` → `shasum -a 256 -c *.sha256` → `hdiutil attach` 检查 `bardesk.app/Contents/Resources/AppIcon.icns`、`Contents/Info.plist` 版本号、`codesign -dv` 为 ad-hoc。
 6. 以上任一失败：删除 Release 与 tag（`gh release delete` + `git push :refs/tags/...`），修复后重新打同一版本号；不要发一个"已知有缺陷"的版本号再去补。
 
-当前状态：`v0.2.0-alpha.1` 打在 `feat/v0.2.0`（测试用预发布，见第 1.1 节）；`v0.1.2` 打在 `dev`（预发布质量，但 Release 没有标记 Pre-release）。正式版从 `main` 打 tag。
+当前状态：`v0.2.0-alpha.1` 打在 `feat/v0.2.0`（测试用预发布，已发布并标记 Pre-release，见第 1.1 节）；`v0.1.2` 打在 `dev`（预发布质量，但 Release 没有标记 Pre-release）。正式版从 `main` 打 tag。
 
 ## 7. 变更本文的时机
 
