@@ -851,7 +851,7 @@ struct MatrixSkinPage: View {
         }
     }
 
-    /// 页首：左侧大点阵时钟，右侧「本地时间」+ 24H 标尺
+    /// 页首：左侧日期 + 大点阵时钟，右侧「本地时间」+ 时区 + 24H 标尺 + 芯片 / 内存 / 系统版本
     private var hero: some View {
         let e = entry()
         let h = heroUnit
@@ -865,12 +865,24 @@ struct MatrixSkinPage: View {
                     .frame(width: min(size.width * 0.36, h * 21.5), height: h * 5.8)
             }
             Spacer(minLength: h * 2)
-            VStack(alignment: .leading, spacing: h * 0.50) {
-                Text(l10n.t(.localTime))
-                    .font(SkinText.zh(max(17, h * 0.85), .bold))
-                    .foregroundColor(MatrixPalette.clockWhite)
+            VStack(alignment: .leading, spacing: h * 0.42) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(l10n.t(.localTime))
+                        .font(SkinText.zh(max(17, h * 0.85), .bold))
+                        .foregroundColor(MatrixPalette.clockWhite)
+                    Spacer(minLength: h * 1.0)
+                    Text(HostHardwareInfo.utcOffset)
+                        .font(SkinText.caption(max(13, h * 0.64), .medium))
+                        .foregroundColor(MatrixPalette.axis)
+                }
                 Ruler24(hour: e.hour, minute: e.minute, labelSize: axisSize)
                     .equatable()
+                Text("\(HostHardwareInfo.chipBrand) · \(HostHardwareInfo.memoryGB) GB · \(HostHardwareInfo.osLabel)")
+                    .font(SkinText.caption(max(13, h * 0.64), .medium))
+                    .foregroundColor(MatrixPalette.axis)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
             .frame(maxWidth: min(size.width * 0.32, h * 18.5))
             .padding(.bottom, h * 0.35)

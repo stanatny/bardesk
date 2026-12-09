@@ -14,6 +14,17 @@
 
 版本号 = git tag 去掉 `v` 前缀（如 `v0.1.1` → `0.1.1`）。`CFBundleShortVersionString`、`CFBundleVersion`、产物文件名三者必须一致。
 
+### 1.1 预发布版本（Alpha）
+
+- **版本号**：`v<下一个正式版本号>-alpha.<序号>`，序号从 1 起递增，例如 `v0.2.0-alpha.1`、`v0.2.0-alpha.2`。这是 SemVer 2.0.0 的预发布版本，大小关系是 `0.2.0-alpha.2 < 0.2.0-alpha.10 < 0.2.0`。
+- **三处一致照样适用**：tag、`CFBundleShortVersionString`、产物文件名都带 `-alpha.<序号>`，例如 `bardesk-0.2.0-alpha.1-macOS-arm64.dmg`。
+- **打在开发分支上**（现在是 `feat/v0.2.0`），不合入 `main`。正式版仍然只从 `main` 打 tag。
+- **Release 必须标记为 Pre-release。** 工作流的改动（tag 带连字符就自动加 `--prerelease`，并以 `.github/release-notes-prerelease.md` 作为说明）已经写好，但要等带 `workflow` 权限的令牌把它推上去才生效（2026-12-10：本机的令牌没有这个权限，GitHub 拒绝了那次推送）。**生效之前**，Actions 建好 Release 后要立刻执行 `gh release edit <tag> --prerelease --notes-file .github/release-notes-prerelease.md`，并在页面上确认带「Pre-release」标签。
+- **更新器不会提示任何预发布版**：它只看 `/releases/latest`（GitHub 只返回最新的非预发布版），并过滤 `prerelease == true`。所以装着正式版的用户不会被推到 Alpha；装着 Alpha 的机器在各个 Alpha 之间要手动下载安装，等正式版发布后会正常收到更新提示。
+- **发 Alpha 的步骤**：确认开发分支构建与测试通过 → 本地预演 `./scripts/package.sh && ./scripts/package-dmg.sh` → `git tag -a v0.2.0-alpha.N -m "bardesk v0.2.0-alpha.N — <一句话>" && git push origin v0.2.0-alpha.N` → 等 Actions → 按第 6 节第 5 步回收校验，并确认 Pre-release 标记。
+- **发出去过的 Alpha 不重用序号**：修好后发下一个序号；要撤回就按第 6 节删除 Release 与 tag。构建失败、没有产生 Release 的 tag 可以删除后重打同一个序号。
+- **打 tag 之前先在本地预演**（第 6 节第 2 步），并从预演包里启动一次。工作流的改动生效之后，还可以用手动触发（`workflow_dispatch`）在 runner 上做一次只构建不发布的预检；**生效之前不要手动触发**，旧的流程会直接拿分支名去建 Release（2026-12-10 误触发过一次，已及时取消，发布那一步没有执行）。
+
 ## 2. 脚本
 
 | 脚本 | 做什么 | 依赖 |
@@ -41,6 +52,8 @@
 
 步骤：checkout → `swift --version` → `astral-sh/setup-uv@v5` 安装 uv → `uvx --from dmgbuild dmgbuild --version` 预热 → `./scripts/package.sh` + `./scripts/package-dmg.sh` → `gh release create` 上传 `dist/*.zip *.dmg *.sha256`（tag 已存在 Release 时改为 upload --clobber）。
 
+**预发布的自动标记还没生效。** 工作流里「tag 带连字符就加 `--prerelease`」和「手动触发只构建」的改动已写好，但本机的令牌没有 `workflow` 权限，没有推上去（2026-12-10）。生效之前按第 1.1 节手动标记，并且不要手动触发。
+
 已踩过并已固化的 runner 约束（不要改回去）：
 - runner 用 `macos-latest`。`macos-14` 已不可用（报 "configuration 'macos-14-arm64-us-default' is not supported"）。
 - runner 上的 `pip3` 是受管环境（PEP 668），`pip3 install` 会失败；`uvx` 也不是预装的，必须先 `astral-sh/setup-uv@v5`。
@@ -49,6 +62,15 @@
 ## 5. 签名与用户安装
 
 不发 Developer ID、不公证（需要 Apple Developer Program，当前不做）。用户首次启动走 **系统设置 → 隐私与安全性 → 仍要打开**（macOS 15+ 唯一途径；macOS 14 及更早可右键 → 打开）。README 的安装步骤必须与此一致。调研全文见 [distribution.md](distribution.md)。
+
+### 5.1 应用内更新（v0.2.0 起）
+
+- 应用启动 10 秒后与之后每 6 小时请求 `https://api.github.com/repos/stanatny/bardesk/releases/latest`（`User-Agent: bardesk/<版本>`），只接受 `draft == false && prerelease == false` 且版本严格大于当前版本的发布。
+- 每个正式 Release **必须同时带 zip 与同名的 `.sha256`**（客户端优先取 `bardesk-<版本>-macOS-arm64.zip`），缺一则客户端不提示这次更新。DMG 不参与应用内更新。
+- 客户端的校验顺序：SHA-256 → `ditto -x -k` 解压 → `CFBundleIdentifier` → `CFBundleShortVersionString` 等于发布版本 → `codesign --verify --deep --strict` → 签名身份与运行中的应用一致（identifier、team identifier、签名类型）→ 运行位置可写。
+- 第 1 节「版本号三处一致」因此多了一层含义：`CFBundleShortVersionString` 必须等于 tag 去掉 `v`，否则更新包会被拒。
+- ad-hoc 签名的应用带着下载隔离标记启动时会被 Gatekeeper 拦下（M2 演练有实测截图）。替换脚本在全部校验通过之后去掉新版的隔离标记。**将来若改为 Developer ID 签名并公证，要去掉这一步，并把签名身份比对收紧到 team identifier**（见 `DECISIONS.md` D-034）。
+- 端到端演练：`./scripts/update-drill.sh`，核对 `python3 scripts/verify-update-drill.py build/update-drill`。发版前除了第 6 节的回收校验，还要在装着上一个正式版的机器上实际点一次「检查更新…」。
 
 ## 6. 发版步骤（维护者）
 
@@ -59,8 +81,8 @@
 5. 回收校验：`gh release download vX.Y.Z` → `shasum -a 256 -c *.sha256` → `hdiutil attach` 检查 `bardesk.app/Contents/Resources/AppIcon.icns`、`Contents/Info.plist` 版本号、`codesign -dv` 为 ad-hoc。
 6. 以上任一失败：删除 Release 与 tag（`gh release delete` + `git push :refs/tags/...`），修复后重新打同一版本号；不要发一个"已知有缺陷"的版本号再去补。
 
-当前状态：`v0.1.2` 打在 `dev`（预发布质量）。正式版从 `main` 打 tag。
+当前状态：`v0.2.0-alpha.1` 打在 `feat/v0.2.0`（测试用预发布，见第 1.1 节）；`v0.1.2` 打在 `dev`（预发布质量，但 Release 没有标记 Pre-release）。正式版从 `main` 打 tag。
 
 ## 7. 变更本文的时机
 
-runner 标签、工具安装方式、签名策略、DMG 布局、产物命名任一变化，必须同步修改本文与对应脚本，在同一次提交里完成。
+runner 标签、工具安装方式、签名策略、DMG 布局、产物命名、客户端更新校验链（第 5.1 节）任一变化，必须同步修改本文与对应脚本，在同一次提交里完成。

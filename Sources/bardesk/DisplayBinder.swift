@@ -120,10 +120,23 @@ struct DisplayProfile: Codable, Equatable {
     var gridColumns: Int = 0                   // 0 = 自动
     var gridRows: Int = 0                      // 0 = 自动
     var canvas: CanvasConfig = CanvasConfig()
+    // v0.2.0 背景引擎（按屏独立保存）
+    var backgroundMotion: BackgroundMotion = .subtle   // 默认启用轻量动态（Core Animation）
+    var motionSpeed: Double = 1.0            // 流速 0.25...3，1 = 设计基准
+    var backgroundDimming: Double = 1.0      // 暗化遮罩强度 0.5...1.6，1 = 默认
+    var slideshow: SlideshowConfig = SlideshowConfig()
+    var videoSource: VideoBackdropSource?
 
     private enum CodingKeys: String, CodingKey {
         case layout, scale, background, skin
         case enabledWidgets, forcedWidgets, widgetSpans, preset, gridColumns, gridRows, canvas
+        case backgroundMotion, motionSpeed, backgroundDimming, slideshow, videoSource
+    }
+
+    /// 把数值收进合法范围，并挡掉 NaN / 无穷
+    static func clamp(_ value: Double?, fallback: Double, to range: ClosedRange<Double>) -> Double {
+        guard let value, value.isFinite else { return fallback }
+        return min(max(value, range.lowerBound), range.upperBound)
     }
 
     init() {}
@@ -148,6 +161,12 @@ struct DisplayProfile: Codable, Equatable {
         gridColumns = (try? c.decodeIfPresent(Int.self, forKey: .gridColumns)) ?? 0
         gridRows = (try? c.decodeIfPresent(Int.self, forKey: .gridRows)) ?? 0
         canvas = ((try? c.decodeIfPresent(CanvasConfig.self, forKey: .canvas)) ?? CanvasConfig()).clamped()
+        // v0.1.x 及 v0.2.0-M1 的旧档没有背景引擎字段：动效默认轻量动态，其余取默认
+        backgroundMotion = (try? c.decodeIfPresent(String.self, forKey: .backgroundMotion)).flatMap(BackgroundMotion.init(rawValue:)) ?? .subtle
+        motionSpeed = Self.clamp(try? c.decodeIfPresent(Double.self, forKey: .motionSpeed), fallback: 1.0, to: 0.25...3.0)
+        backgroundDimming = Self.clamp(try? c.decodeIfPresent(Double.self, forKey: .backgroundDimming), fallback: 1.0, to: 0.5...1.6)
+        slideshow = (try? c.decodeIfPresent(SlideshowConfig.self, forKey: .slideshow)) ?? SlideshowConfig()
+        videoSource = try? c.decodeIfPresent(VideoBackdropSource.self, forKey: .videoSource)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -163,6 +182,11 @@ struct DisplayProfile: Codable, Equatable {
         try c.encode(gridColumns, forKey: .gridColumns)
         try c.encode(gridRows, forKey: .gridRows)
         try c.encode(canvas, forKey: .canvas)
+        try c.encode(backgroundMotion, forKey: .backgroundMotion)
+        try c.encode(motionSpeed, forKey: .motionSpeed)
+        try c.encode(backgroundDimming, forKey: .backgroundDimming)
+        try c.encode(slideshow, forKey: .slideshow)
+        try c.encodeIfPresent(videoSource, forKey: .videoSource)
     }
 
     private static func decodeWidgetList(_ raw: [String]?) -> [WidgetID] {

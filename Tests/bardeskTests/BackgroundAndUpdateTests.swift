@@ -1,0 +1,318 @@
+import AppKit
+import Testing
+@testable import bardesk
+
+/// 背景引擎规则（档位降级、轮播序列、cover 裁切）与静默更新器（版本比较、发布过滤、
+/// 附件选择、校验和解析）的单元测试。只覆盖纯规则，网络与替换脚本的端到端演练见 M2 实现记录。
+@Suite("语义化版本与发布过滤")
+struct SemVerTests {
+    @Test("解析 v 前缀、缺省段与前导数字")
+    func parse() {
+        #expect(SemVer("v1.2.3") == SemVer("1.2.3"))
+        #expect(SemVer("1.2") == SemVer("1.2.0"))
+        #expect(SemVer("2") == SemVer("2.0.0"))
+        #expect(SemVer("V0.10.0")?.description == "0.10.0")
+        #expect(SemVer("v1.2.3.4") == SemVer("1.2.3"))
+        #expect(SemVer("latest") == nil)
+        #expect(SemVer("") == nil)
+        #expect(SemVer("   ") == nil)
+    }
+
+    @Test("按三段数字逐位比较")
+    func compare() {
+        #expect(SemVer("0.2.0")! > SemVer("0.1.9")!)
+        #expect(SemVer("1.0.0")! < SemVer("1.0.1")!)
+        #expect(SemVer("0.10.0")! > SemVer("0.9.9")!)
+        #expect(SemVer("0.2.0") == SemVer("v0.2.0"))
+    }
+
+    @Test("预发布版本：解析、写法与大小（alpha.1 < alpha.2 < beta < 正式版）")
+    func preRelease() {
+        #expect(SemVer("v0.2.0-alpha.1")?.description == "0.2.0-alpha.1")
+        #expect(SemVer("0.2.0-alpha.1")?.isPreRelease == true)
+        #expect(SemVer("0.2.0")?.isPreRelease == false)
+        // 核心版本每一段只取前导数字，构建元数据不参与比较
+        #expect(SemVer("1.2.3-beta")?.description == "1.2.3-beta")
+        #expect(SemVer("0.2.0-alpha.1+build.5") == SemVer("0.2.0-alpha.1"))
+        #expect(SemVer("0.2.0+build.5") == SemVer("0.2.0"))
+        #expect(SemVer("0.2.0-") == nil)
+        #expect(SemVer("0.2.0-a..b") == nil)
+        #expect(SemVer("0.2.0-预发布") == nil)
+        #expect(SemVer("0.2.0-alpha.1")! < SemVer("0.2.0-alpha.2")!)
+        #expect(SemVer("0.2.0-alpha.10")! > SemVer("0.2.0-alpha.9")!)
+        #expect(SemVer("0.2.0-alpha.1")! < SemVer("0.2.0-alpha.beta")!)
+        #expect(SemVer("0.2.0-alpha")! < SemVer("0.2.0-alpha.1")!)
+        #expect(SemVer("0.2.0-alpha.9")! < SemVer("0.2.0-beta.1")!)
+        #expect(SemVer("0.2.0-beta.1")! < SemVer("0.2.0")!)
+        #expect(SemVer("0.1.9")! < SemVer("0.2.0-alpha.1")!)
+    }
+
+    @Test("装着预发布版：正式版发布后会提示，不会被旧的正式版降级")
+    func policyFromPreRelease() {
+        let alpha = SemVer("0.2.0-alpha.1")
+        #expect(VersionPolicy.shouldOffer(tag: "v0.2.0", draft: false, prerelease: false, current: alpha))
+        #expect(VersionPolicy.shouldOffer(tag: "v0.2.1", draft: false, prerelease: false, current: alpha))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.1.2", draft: false, prerelease: false, current: alpha))
+        // 预发布之间不通过更新器升级：标记为预发布的发布不会被提示，哪怕版本号更高
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0-alpha.2", draft: false, prerelease: true, current: alpha))
+        // 发布页若漏标了预发布，就只按版本号比较：同号不提示，更高一号会提示
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0-alpha.1", draft: false, prerelease: false, current: alpha))
+        #expect(VersionPolicy.shouldOffer(tag: "v0.2.0-alpha.2", draft: false, prerelease: false, current: alpha))
+    }
+
+    @Test("只提示严格大于当前版本的正式版")
+    func policy() {
+        let current = SemVer("0.1.2")
+        #expect(VersionPolicy.shouldOffer(tag: "v0.2.0", draft: false, prerelease: false, current: current))
+        #expect(VersionPolicy.shouldOffer(tag: "0.2.0", draft: false, prerelease: false, current: current))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.1.2", draft: false, prerelease: false, current: current))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.1.1", draft: false, prerelease: false, current: current))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0", draft: true, prerelease: false, current: current))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0", draft: false, prerelease: true, current: current))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0", draft: false, prerelease: false, current: nil))
+    }
+}
+
+@Suite("更新包选择与校验和")
+struct ReleasePickingTests {
+    private func asset(_ name: String, size: Int = 10) -> ReleaseInfo.Asset {
+        ReleaseInfo.Asset(name: name, size: size, browserDownloadURL: URL(string: "https://example.invalid/\(name)")!)
+    }
+
+    @Test("优先 arm64 包，并绑定同名校验和")
+    func picksArm64WithChecksum() throws {
+        let picked = ReleasePicking.pick(
+            assets: [asset("bardesk-0.2.0-macOS-arm64.dmg"), asset("bardesk-0.2.0-macOS-arm64.zip", size: 900),
+                     asset("bardesk-0.2.0-macOS-arm64.zip.sha256"), asset("source.zip")],
+            version: "0.2.0", notes: "notes"
+        )
+        let update = try #require(picked)
+        #expect(update.archive.name == "bardesk-0.2.0-macOS-arm64.zip")
+        #expect(update.checksum.name == "bardesk-0.2.0-macOS-arm64.zip.sha256")
+        #expect(update.version == "0.2.0")
+        #expect(update.notes == "notes")
+    }
+
+    @Test("没有 zip 或没有同名校验和都不能装")
+    func refusesWithoutPair() {
+        #expect(ReleasePicking.pick(assets: [asset("bardesk-0.2.0-macOS-arm64.dmg")], version: "0.2.0", notes: "") == nil)
+        #expect(ReleasePicking.pick(assets: [asset("a.zip")], version: "0.2.0", notes: "") == nil)
+        #expect(ReleasePicking.pick(
+            assets: [asset("a.zip"), asset("b.zip.sha256")], version: "0.2.0", notes: ""
+        ) == nil)
+    }
+
+    @Test("预发布版本号的更新包按全名匹配")
+    func picksPreReleasePackage() throws {
+        let picked = ReleasePicking.pick(
+            assets: [asset("bardesk-0.2.0-alpha.1-macOS-arm64.dmg"), asset("bardesk-0.2.0-alpha.1-macOS-arm64.zip"),
+                     asset("bardesk-0.2.0-alpha.1-macOS-arm64.zip.sha256")],
+            version: "0.2.0-alpha.1", notes: ""
+        )
+        #expect(try #require(picked).archive.name == "bardesk-0.2.0-alpha.1-macOS-arm64.zip")
+    }
+
+    @Test("sha256 文件取首个十六进制串，忽略文件名与大小写")
+    func parsesChecksum() {
+        let digest = String(repeating: "ab", count: 32)
+        #expect(ReleasePicking.parseChecksum("\(digest)  bardesk-0.2.0-macOS-arm64.zip\n") == digest)
+        #expect(ReleasePicking.parseChecksum("\(digest.uppercased()) *bardesk.zip") == digest)
+        #expect(ReleasePicking.parseChecksum("") == nil)
+        #expect(ReleasePicking.parseChecksum("not-a-digest file.zip") == nil)
+        #expect(ReleasePicking.parseChecksum(String(repeating: "ab", count: 31)) == nil)
+    }
+
+    @Test("GitHub latest 响应能解码出需要的字段")
+    func decodesRelease() throws {
+        let json = #"{"tag_name":"v0.2.0","draft":false,"prerelease":false,"body":"- 更新内容","assets":[{"name":"bardesk-0.2.0-macOS-arm64.zip","size":123,"browser_download_url":"https://example.invalid/a.zip"},{"name":"bardesk-0.2.0-macOS-arm64.zip.sha256","size":80,"browser_download_url":"https://example.invalid/a.sha256"}]}"#
+        let release = try JSONDecoder().decode(ReleaseInfo.self, from: Data(json.utf8))
+        #expect(release.tagName == "v0.2.0")
+        #expect(release.assets.count == 2)
+        #expect(release.assets[0].browserDownloadURL.host == "example.invalid")
+    }
+
+    @Test("不在 .app 里运行时没有可安装位置")
+    func installableLocation() {
+        #expect(UpdateInstaller.runningAppBundle() == nil)
+        #expect(!UpdateInstaller.isInstallableLocation(nil))
+    }
+}
+
+@Suite("背景动效规则")
+struct BackgroundMotionPolicyTests {
+    @Test("常规环境下所选档位原样生效")
+    func passesThrough() {
+        for motion in BackgroundMotion.allCases {
+            #expect(BackgroundPolicy.effectiveMotion(requested: motion, lowPower: false, reduceMotion: false) == motion)
+        }
+    }
+
+    @Test("低电量：着色器与视频降到轻量动态，轻量动态降到静态")
+    func lowPowerDemotion() {
+        #expect(BackgroundPolicy.effectiveMotion(requested: .shader, lowPower: true, reduceMotion: false) == .subtle)
+        #expect(BackgroundPolicy.effectiveMotion(requested: .video, lowPower: true, reduceMotion: false) == .subtle)
+        #expect(BackgroundPolicy.effectiveMotion(requested: .subtle, lowPower: true, reduceMotion: false) == .still)
+        #expect(BackgroundPolicy.effectiveMotion(requested: .still, lowPower: true, reduceMotion: false) == .still)
+    }
+
+    @Test("减弱动态效果：程序化动效降到静态，用户导入的视频保留")
+    func reduceMotionDemotion() {
+        #expect(BackgroundPolicy.effectiveMotion(requested: .subtle, lowPower: false, reduceMotion: true) == .still)
+        #expect(BackgroundPolicy.effectiveMotion(requested: .shader, lowPower: false, reduceMotion: true) == .still)
+        #expect(BackgroundPolicy.effectiveMotion(requested: .video, lowPower: false, reduceMotion: true) == .video)
+    }
+
+    @Test("低电量只看电池供电时的电量")
+    func lowBattery() {
+        #expect(BackgroundPolicy.isLowBattery(capacity: 15, maxCapacity: 100, onBattery: true))
+        #expect(BackgroundPolicy.isLowBattery(capacity: 20, maxCapacity: 100, onBattery: true))
+        #expect(!BackgroundPolicy.isLowBattery(capacity: 21, maxCapacity: 100, onBattery: true))
+        #expect(!BackgroundPolicy.isLowBattery(capacity: 5, maxCapacity: 100, onBattery: false))
+        #expect(!BackgroundPolicy.isLowBattery(capacity: 5, maxCapacity: 0, onBattery: true))
+    }
+
+    @Test("轮播序列：子集去素色、去重并按内置顺序；空子集取全部主题图")
+    func carouselSequence() {
+        let all = BackgroundPolicy.carouselThemes(selected: [])
+        #expect(all == BackgroundTheme.imageThemes)
+        #expect(!all.contains(.solid))
+        #expect(all.count == 12)
+        #expect(BackgroundTheme.addedInV02.allSatisfy { all.contains($0) })
+        let picked = BackgroundPolicy.carouselThemes(selected: ["nebula", "solid", "unknown", "aurora", "nebula"])
+        #expect(picked == [.aurora, .nebula])
+    }
+
+    @Test("下一张循环推进；当前主题不在序列里时从第一张开始")
+    func carouselAdvance() {
+        let sequence: [BackgroundTheme] = [.aurora, .nebula, .jadeMist]
+        #expect(BackgroundPolicy.nextTheme(after: .aurora, in: sequence) == .nebula)
+        #expect(BackgroundPolicy.nextTheme(after: .jadeMist, in: sequence) == .aurora)
+        #expect(BackgroundPolicy.nextTheme(after: .solid, in: sequence) == .aurora)
+        #expect(BackgroundPolicy.nextTheme(after: .aurora, in: []) == .aurora)
+    }
+
+    @Test("轮播间隔：定时间隔换算为秒，关闭与唤醒不计时")
+    func slideshowIntervals() {
+        #expect(SlideshowInterval.off.seconds == nil)
+        #expect(SlideshowInterval.onWake.seconds == nil)
+        #expect(SlideshowInterval.minutes15.seconds == 900)
+        #expect(SlideshowInterval.minutes30.seconds == 1800)
+        #expect(SlideshowInterval.hourly.seconds == 3600)
+        #expect(LaunchOverrides.parseSlideshow("15m") == .minutes15)
+        #expect(LaunchOverrides.parseSlideshow("WAKE") == .onWake)
+        #expect(LaunchOverrides.parseSlideshow("7m") == nil)
+    }
+
+    @Test("主题枚举：12 套主题图，资源按 webp / png 两种编码查找")
+    func themeCatalog() {
+        #expect(BackgroundTheme.allCases.count == 13)
+        #expect(BackgroundTheme.addedInV02.count == 5)
+        for theme in BackgroundTheme.addedInV02 {
+            #expect(BackdropImageStore.resourceURL(for: theme.rawValue, regular: false) != nil, "missing strip for \(theme.rawValue)")
+            #expect(BackdropImageStore.resourceURL(for: theme.rawValue, regular: true) != nil, "missing regular for \(theme.rawValue)")
+        }
+        #expect(BackdropImageStore.resourceURL(for: BackgroundTheme.solid.rawValue, regular: false) == nil)
+    }
+
+    @Test("cover 裁切：只取窗口显示到的居中区域，解码不放大原图")
+    func coverRegion() {
+        // 长条图铺满长条窗口：整张图，1:1 解码
+        let exact = BackdropImageStore.coverRegion(imageSize: CGSize(width: 1920, height: 480), viewport: CGSize(width: 1920, height: 480), scale: 2)
+        #expect(abs(exact.region.width - 1920) < 0.001 && abs(exact.region.height - 480) < 0.001)
+        #expect(exact.decodeScale == 1)
+        // 宽屏图用在长条窗口：按宽度适配，只取中间 480 高的一条
+        let wide = BackdropImageStore.coverRegion(imageSize: CGSize(width: 1920, height: 1088), viewport: CGSize(width: 1920, height: 480), scale: 1)
+        #expect(abs(wide.region.height - 480) < 0.001)
+        #expect(abs(wide.region.minY - 304) < 0.001)
+        #expect(wide.decodeScale == 1)
+        // 小窗口：降到刚好够窗口像素用
+        let small = BackdropImageStore.coverRegion(imageSize: CGSize(width: 1920, height: 480), viewport: CGSize(width: 960, height: 240), scale: 1)
+        #expect(abs(small.decodeScale - 0.5) < 0.0001)
+        // 2 倍屏上的小窗口：窗口像素正好等于原图，不降不升
+        let retina = BackdropImageStore.coverRegion(imageSize: CGSize(width: 1920, height: 480), viewport: CGSize(width: 960, height: 240), scale: 2)
+        #expect(retina.decodeScale == 1)
+    }
+
+    @Test("径向光晕位图：中心有光、四角透明")
+    func radialGlowBitmap() throws {
+        let image = try #require(MotionHostView.radialGlowImage(color: MotionPalette.RGB.teal))
+        let data = try #require(image.dataProvider?.data)
+        let bytes = CFDataGetBytePtr(data)!
+        let row = image.bytesPerRow
+        func alpha(_ x: Int, _ y: Int) -> Int { Int(bytes[y * row + x * 4 + 3]) }
+        let side = image.width
+        #expect(alpha(side / 2, side / 2) > 40)
+        #expect(alpha(1, 1) == 0)
+        #expect(alpha(side - 2, side - 2) == 0)
+    }
+}
+
+@Suite("背景引擎的适配档与调试覆盖")
+struct BackgroundProfileTests {
+    @Test("旧档缺少背景引擎字段：默认轻量动态、标准流速与默认暗化")
+    func legacyDefaults() throws {
+        let legacy = #"{"layout":"compact","scale":1,"background":"nebula","skin":"dial"}"#
+        let profile = try JSONDecoder().decode(DisplayProfile.self, from: Data(legacy.utf8))
+        #expect(profile.backgroundMotion == .subtle)
+        #expect(profile.motionSpeed == 1.0)
+        #expect(profile.backgroundDimming == 1.0)
+        #expect(profile.slideshow == SlideshowConfig())
+        #expect(profile.slideshow.interval == .off)
+        #expect(profile.videoSource == nil)
+    }
+
+    @Test("背景引擎字段编码后再解码保持等价")
+    func roundTrip() throws {
+        var profile = DisplayProfile()
+        profile.backgroundMotion = .shader
+        profile.motionSpeed = 2.5
+        profile.backgroundDimming = 0.7
+        profile.slideshow = SlideshowConfig(interval: .minutes30, themes: ["aurora", "jade-mist"])
+        profile.videoSource = VideoBackdropSource(bookmark: Data([1, 2, 3]), fileName: "clip.mp4")
+        let decoded = try JSONDecoder().decode(DisplayProfile.self, from: JSONEncoder().encode(profile))
+        #expect(decoded == profile)
+    }
+
+    @Test("未知档位、越界数值与损坏的视频记录逐字段回退")
+    func tolerantDecoding() throws {
+        let json = #"{"backgroundMotion":"hologram","motionSpeed":99,"backgroundDimming":-3,"slideshow":{"interval":"sometimes","themes":["x"]},"videoSource":{"bookmark":"!!!","fileName":5}}"#
+        let profile = try JSONDecoder().decode(DisplayProfile.self, from: Data(json.utf8))
+        #expect(profile.backgroundMotion == .subtle)
+        #expect(profile.motionSpeed == 3.0)
+        #expect(profile.backgroundDimming == 0.5)
+        #expect(profile.slideshow == SlideshowConfig())
+        #expect(profile.videoSource == nil)
+    }
+
+    @Test("调试覆盖：档位、流速、暗化、轮播间隔与视频源只作用于本次运行")
+    func launchOverrides() {
+        let overrides = LaunchOverrides(environment: [
+            "BARDESK_MOTION": "shader", "BARDESK_MOTION_SPEED": "99", "BARDESK_DIMMING": "0", "BARDESK_SLIDESHOW": "wake",
+        ])
+        let profile = DisplayProfile().applying(overrides)
+        #expect(profile.backgroundMotion == .shader)
+        #expect(profile.motionSpeed == 3.0)
+        #expect(profile.backgroundDimming == 0.5)
+        #expect(profile.slideshow.interval == .onWake)
+        #expect(LaunchOverrides(environment: ["BARDESK_THEME_SWITCH_AT": "4, 2, x, -1"]).themeSwitchAt == [2, 4])
+        #expect(DisplayProfile() != profile)
+    }
+}
+
+@Suite("皮肤 A 电池能量格")
+struct BatteryLevelCellsTests {
+    @Test("每格 10%，末格按余数部分填充；越界电量夹到 0...100")
+    func split() {
+        #expect(BatteryLevelCells.split(percent: 0) == (0, 0))
+        #expect(BatteryLevelCells.split(percent: 7) == (0, 0.7))
+        #expect(BatteryLevelCells.split(percent: 10) == (1, 0))
+        #expect(BatteryLevelCells.split(percent: 58) == (5, 0.8))
+        // M1 的回归值：84% 曾被算成 1 格 + 0.4
+        #expect(BatteryLevelCells.split(percent: 84).full == 8)
+        #expect(abs(BatteryLevelCells.split(percent: 84).partial - 0.4) < 1e-9)
+        #expect(BatteryLevelCells.split(percent: 99) == (9, 0.9))
+        #expect(BatteryLevelCells.split(percent: 100) == (10, 0))
+        #expect(BatteryLevelCells.split(percent: 120) == (10, 0))
+        #expect(BatteryLevelCells.split(percent: -5) == (0, 0))
+    }
+}

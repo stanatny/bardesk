@@ -2,15 +2,85 @@ import AppKit
 import Combine
 import ServiceManagement
 
-/// 内置背景主题（资源文件名 <theme>-1920x480.png / <theme>-1920x1088.png）
+/// 主题的动效配色（sRGB 分量 0...1）：主光带、反向副光带与右侧呼吸星云，取各主题底图的主色
+struct MotionPalette: Equatable {
+    struct RGB: Equatable {
+        var r: Double
+        var g: Double
+        var b: Double
+    }
+
+    var band: RGB
+    var counter: RGB
+    var glow: RGB
+}
+
+/// 内置主题色（sRGB）
+extension MotionPalette.RGB {
+    static let teal = MotionPalette.RGB(r: 0.176, g: 0.831, b: 0.749)
+    static let emerald = MotionPalette.RGB(r: 0.204, g: 0.827, b: 0.600)
+    static let violet = MotionPalette.RGB(r: 0.655, g: 0.545, b: 0.980)
+    static let cyan = MotionPalette.RGB(r: 0.133, g: 0.827, b: 0.933)
+    static let magenta = MotionPalette.RGB(r: 0.957, g: 0.447, b: 0.714)
+    static let indigo = MotionPalette.RGB(r: 0.416, g: 0.435, b: 0.851)
+    static let steel = MotionPalette.RGB(r: 0.647, g: 0.725, b: 0.843)
+    static let ember = MotionPalette.RGB(r: 0.973, g: 0.443, b: 0.278)
+    static let gold = MotionPalette.RGB(r: 0.984, g: 0.749, b: 0.141)
+    static let ice = MotionPalette.RGB(r: 0.494, g: 0.910, b: 1.000)
+    static let lavender = MotionPalette.RGB(r: 0.753, g: 0.518, b: 0.988)
+}
+
+/// 内置背景主题（资源文件名 <theme>-1920x480 / <theme>-1920x1088，webp 或 png）
 enum BackgroundTheme: String, CaseIterable, Identifiable {
     case solid = "solid"             // 素色
     case auroraSoft = "aurora-soft"  // 弱极光（B 的推荐搭配）
     case aurora, synthwave, chrome, nebula, abyss, datastream
+    // v0.2.0 新增五套（长条与宽屏成套）
+    case solarCorona = "solar-corona"
+    case cyberNight = "cyber-night"
+    case arcticGlacier = "arctic-glacier"
+    case amethystDust = "amethyst-dust"
+    case jadeMist = "jade-mist"
     var id: String { rawValue }
 
     /// 皮肤 B 的推荐搭配
     static let recommendedForMatrix: BackgroundTheme = .auroraSoft
+
+    /// v0.2.0 新增的五套
+    static let addedInV02: [BackgroundTheme] = [.solarCorona, .cyberNight, .arcticGlacier, .amethystDust, .jadeMist]
+
+    /// 全部主题图（不含素色）；枚举顺序即菜单、主题画廊与轮播的顺序
+    static let imageThemes: [BackgroundTheme] = allCases.filter { $0 != .solid }
+
+    var isImage: Bool { self != .solid }
+
+    /// 着色器种子：由主题名派生的稳定伪随机数（0...1），让不同主题的光效形态各不相同
+    var shaderSeed: Double {
+        var hash: UInt64 = 1_469_598_103_934_665_603
+        for byte in rawValue.utf8 {
+            hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
+        }
+        return Double(hash % 100_000) / 100_000
+    }
+
+    /// 动效配色：流动光带、呼吸星云与着色器所用的主题色，与底图主色一致
+    var motionPalette: MotionPalette {
+        switch self {
+        case .solid: return MotionPalette(band: .teal, counter: .steel, glow: .indigo)
+        case .auroraSoft: return MotionPalette(band: .emerald, counter: .violet, glow: .teal)
+        case .aurora: return MotionPalette(band: .emerald, counter: .violet, glow: .teal)
+        case .synthwave: return MotionPalette(band: .magenta, counter: .cyan, glow: .indigo)
+        case .chrome: return MotionPalette(band: .steel, counter: .violet, glow: .cyan)
+        case .nebula: return MotionPalette(band: .indigo, counter: .cyan, glow: .magenta)
+        case .abyss: return MotionPalette(band: .teal, counter: .cyan, glow: .ice)
+        case .datastream: return MotionPalette(band: .cyan, counter: .violet, glow: .teal)
+        case .solarCorona: return MotionPalette(band: .ember, counter: .gold, glow: .ember)
+        case .cyberNight: return MotionPalette(band: .magenta, counter: .cyan, glow: .violet)
+        case .arcticGlacier: return MotionPalette(band: .ice, counter: .teal, glow: .cyan)
+        case .amethystDust: return MotionPalette(band: .lavender, counter: .violet, glow: .magenta)
+        case .jadeMist: return MotionPalette(band: .emerald, counter: .teal, glow: .emerald)
+        }
+    }
 }
 
 /// 网络格显示策略：自动模式优先展示实时上下行流量看板，若检测到入站计数异常则自动降级为纯连接状态
@@ -72,6 +142,14 @@ final class AppSettings: ObservableObject {
     @Published private(set) var resolvedLanguage: ResolvedLanguage = .zhHans
     private let debugLanguageOverride: Bool
 
+    /// 启动后及每 6 小时静默检查 GitHub Releases；关闭后仍可手动检查
+    @Published var autoCheckUpdates: Bool {
+        didSet {
+            guard oldValue != autoCheckUpdates else { return }
+            defaults.set(autoCheckUpdates, forKey: "app.autoCheckUpdates")
+        }
+    }
+
     @Published var launchAtLogin: Bool
     @Published var launchAtLoginMessage: String?
 
@@ -87,6 +165,11 @@ final class AppSettings: ObservableObject {
         hotkeyIndex = (0..<HotkeyService.presets.count).contains(savedHotkey) ? savedHotkey : 0
         networkDisplay = defaults.string(forKey: "app.networkDisplay")
             .flatMap(NetworkDisplayPreference.init(rawValue:)) ?? .auto
+        if defaults.object(forKey: "app.autoCheckUpdates") != nil {
+            autoCheckUpdates = defaults.bool(forKey: "app.autoCheckUpdates")
+        } else {
+            autoCheckUpdates = true
+        }
         launchAtLogin = (SMAppService.mainApp.status == .enabled)
 
         // 调试截图可用 BARDESK_LANG=en 临时切换界面语言，且不写入用户设置

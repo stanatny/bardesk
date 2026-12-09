@@ -18,6 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var picker: ScreenPickerCoordinator?
     private var hadTarget = false
     private var prefsWindow: NSWindow?
+    private var updateWindow: NSWindow?
+    private let updater = ReleaseUpdater.shared
+    /// 菜单栏当前是否已显示更新提示，避免下载进度回调反复重建菜单
+    private var menubarShowsUpdate = false
     private var cancellables: Set<AnyCancellable> = []
     private var visible = true
     /// 最近一次应用到窗口的画布；未变化时不重复 setFrame，避免无关改动引起重绘
@@ -42,6 +46,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupWindow()
         setupStatusItem()
         setupHotkey()
+        // 背景引擎：动效环境（窗口可见性 / 睡眠 / 低电量）与定时轮播
+        _ = MotionEnvironment.shared
+        BackgroundCarousel.shared.start()
+        BackgroundCarousel.shared.onAdvance = { [weak self] reason in self?.advanceBackground(reason: reason) }
+        // 正式版静默更新：启动 10 秒后检查一次，之后每 6 小时；偏好里可以关闭自动检查
+        updater.startAutomaticChecks(enabled: settings.autoCheckUpdates)
+        observeUpdater()
 
         if overrides.previewData {
             // 调试回归：注入固定样例数据与硬件能力（含电池充电模拟态），不启动真实采样
@@ -190,6 +201,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func rebuildMenu() {
         let t = l10n
         let menu = NSMenu()
+        // 发现新版本：置顶高亮；图标由系统随选中态着色，标题加粗
+        if let update = updater.state.available {
+            let title = t.f(.menuUpdateAvailable, "v\(update.version)")
+            let item = NSMenuItem(title: title, action: #selector(showUpdateAction), keyEquivalent: "")
+            item.target = self
+            item.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)
+            item.attributedTitle = NSAttributedString(string: title, attributes: [
+                .font: NSFontManager.shared.convert(NSFont.menuBarFont(ofSize: 0), toHaveTrait: .boldFontMask),
+            ])
+            menu.addItem(item)
+            menu.addItem(.separator())
+        }
         let hotkeyLabel = HotkeyService.shared.current.label
         let toggle = NSMenuItem(
             title: visible ? "\(t.t(.menuHide))  (\(hotkeyLabel))" : "\(t.t(.menuShow))  (\(hotkeyLabel))",
@@ -229,6 +252,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item.state = theme.rawValue == currentProfile.background ? .on : .off
             bgMenu.addItem(item)
         }
+        bgMenu.addItem(.separator())
+        let nextBackground = NSMenuItem(title: t.t(.menuNextBackground), action: #selector(nextBackgroundAction), keyEquivalent: "")
+        nextBackground.target = self
+        nextBackground.isEnabled = binder.target != nil && !BackgroundPolicy.carouselThemes(selected: currentProfile.slideshow.themes).isEmpty
+        bgMenu.addItem(nextBackground)
         bgItem.submenu = bgMenu
         menu.addItem(bgItem)
 
@@ -278,6 +306,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         menu.addItem(.separator())
+        let checkTitle = updater.currentVersion.map { t.f(.menuCheckUpdatesFormat, "v\($0)") } ?? t.t(.menuCheckUpdates)
+        let check = NSMenuItem(title: checkTitle, action: #selector(checkUpdatesAction), keyEquivalent: "")
+        check.target = self
+        menu.addItem(check)
         let prefs = NSMenuItem(title: t.t(.menuPreferences), action: #selector(openPreferences), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
@@ -298,20 +330,117 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let name = appearance.bestMatch(from: [.darkAqua, .aqua])
         guard name != menubarIconAppearance, let button = statusItem.button else { return }
         menubarIconAppearance = name
+        // 发现新版本时，图标右下角带一枚微蓝提示点
+        let marked = updater.state.available != nil
         let resource = name == .darkAqua ? "menubar-dark" : "menubar-light"
-        if let cached = menubarIconCache[resource] {
+        let key = resource + (marked ? "+update" : "")
+        if let cached = menubarIconCache[key] {
             button.image = cached
             return
         }
-        if let url = Resources.url(forResource: resource, withExtension: "png"), let image = NSImage(contentsOf: url) {
-            image.size = NSSize(width: 18, height: 18)
-            menubarIconCache[resource] = image
+        if let url = Resources.url(forResource: resource, withExtension: "png"),
+           let image = Self.menubarImage(resourceURL: url, updateDot: marked) {
+            menubarIconCache[key] = image
             button.image = image
-            Log.info("menubar icon applied: \(resource)")
+            Log.info("menubar icon applied: \(key)")
         } else {
             button.image = NSImage(systemSymbolName: "rectangle.bottomthird.inset.filled", accessibilityDescription: "bardesk")
             Log.warn("menubar icon resource missing, using symbol fallback")
         }
+    }
+
+    /// 菜单栏图标（18×18 点）；`updateDot` 为真时在右下角画一枚微蓝提示点
+    static func menubarImage(resourceURL: URL, updateDot: Bool) -> NSImage? {
+        guard let base = NSImage(contentsOf: resourceURL) else { return nil }
+        base.size = NSSize(width: 18, height: 18)
+        guard updateDot else { return base }
+        let marked = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
+            base.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+            let dot = NSRect(x: rect.maxX - 6.5, y: rect.minY + 0.5, width: 6, height: 6)
+            NSColor.white.setStroke()
+            let outline = NSBezierPath(ovalIn: dot.insetBy(dx: -1, dy: -1))
+            outline.lineWidth = 1
+            outline.stroke()
+            NSColor.systemBlue.setFill()
+            NSBezierPath(ovalIn: dot).fill()
+            return true
+        }
+        return marked
+    }
+
+    /// 更新状态变化后强制重画菜单栏图标（带点 / 不带点是两张不同的缓存图）
+    private func refreshMenubarIcon() {
+        menubarIconAppearance = nil
+        if let button = statusItem.button {
+            applyMenubarIcon(for: button.effectiveAppearance)
+        }
+    }
+
+    private func observeUpdater() {
+        updater.$state
+            .receive(on: RunLoop.main)
+            .sink { [weak self] state in
+                guard let self else { return }
+                // 下载进度会连续发布，菜单栏只在「有没有更新」翻转时才需要重画
+                let hasUpdate = state.available != nil
+                if hasUpdate != self.menubarShowsUpdate {
+                    self.menubarShowsUpdate = hasUpdate
+                    self.refreshMenubarIcon()
+                    self.rebuildMenu()
+                }
+                // 演练：发现更新后打开更新窗口并自截
+                if let capture = ProcessInfo.processInfo.environment["BARDESK_UPDATE_WINDOW_CAPTURE"], state.available != nil {
+                    self.showUpdateWindow()
+                    // 第一张：发现更新的初始状态；第二张：约 3 秒后的下载或安装状态
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                        guard let window = self.updateWindow else { return }
+                        Self.capture(window: window, to: capture)
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.3) {
+                        guard let window = self.updateWindow, window.isVisible else { return }
+                        let second = (capture as NSString).deletingPathExtension + "-2." + (capture as NSString).pathExtension
+                        Self.capture(window: window, to: second)
+                    }
+                }
+            }
+            .store(in: &cancellables)
+        settings.$autoCheckUpdates
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] enabled in self?.updater.startAutomaticChecks(enabled: enabled) }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: .bardeskShowUpdateWindow)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.showUpdateWindow() }
+            .store(in: &cancellables)
+    }
+
+    @objc private func showUpdateAction() { showUpdateWindow() }
+
+    @objc private func checkUpdatesAction() { updater.checkNow() }
+
+    /// 更新窗口：版本号、更新内容、下载进度与安装状态（由菜单栏、偏好页与更新状态共同打开）
+    func showUpdateWindow() {
+        if updateWindow == nil {
+            let view = UpdateWindowView(
+                updater: updater,
+                onInstall: { ReleaseUpdater.shared.downloadAndInstall() },
+                onLater: { [weak self] in self?.updateWindow?.close() }
+            )
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 540, height: 500),
+                styleMask: [.titled, .closable],
+                backing: .buffered,
+                defer: false
+            )
+            window.contentView = NSHostingView(rootView: view)
+            window.center()
+            window.isReleasedWhenClosed = false
+            updateWindow = window
+        }
+        updateWindow?.title = l10n.t(.updateWindowTitle)
+        NSApp.activate(ignoringOtherApps: true)
+        updateWindow?.makeKeyAndOrderFront(nil)
     }
 
     private func setupHotkey() {
@@ -332,7 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let screen {
                     self.hadTarget = true
                     let profile = self.profiles.profile(for: screen.displayID)
-                    Log.info("display \(screen.displayID) profile: skin=\(profile.skin.rawValue) background=\(profile.background) layout=\(profile.layout.rawValue) scale=\(profile.scale) canvas=\(profile.canvas.mode.rawValue) widgets=\(profile.enabledWidgets.count)")
+                    Log.info("display \(screen.displayID) profile: skin=\(profile.skin.rawValue) background=\(profile.background) motion=\(profile.backgroundMotion.rawValue) layout=\(profile.layout.rawValue) scale=\(profile.scale) canvas=\(profile.canvas.mode.rawValue) widgets=\(profile.enabledWidgets.count)")
                     self.binder.unlockedDisplayID = nil
                     self.appliedCanvas = nil
                     self.applyWindowGeometry()
@@ -340,8 +469,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.window.show()
                         Log.info("window shown on \(screen.localizedName)")
                     }
+                    MotionEnvironment.shared.setWindowVisible(self.visible)
                 } else {
                     self.window.hide()
+                    MotionEnvironment.shared.setWindowVisible(false)
                     Log.warn("window hidden (no target)")
                     if self.hadTarget {
                         Log.warn("showing screen picker")
@@ -349,6 +480,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
                 self.rebuildMenu()
+                self.syncCarousel()
             }
             .store(in: &cancellables)
 
@@ -371,6 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.applyWindowGeometry()
                 self.updateRequiredMetrics()
                 self.rebuildMenu()
+                self.syncCarousel()
             }
             .store(in: &cancellables)
 
@@ -413,6 +546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.picker?.table = self.l10n
                 self.picker?.refreshTitle()
                 self.prefsWindow?.title = self.l10n.t(.prefsWindowTitle)
+                self.updateWindow?.title = self.l10n.t(.updateWindowTitle)
                 self.rebuildMenu()
             }
             .store(in: &cancellables)
@@ -448,7 +582,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 当前目标屏实际生效的适配档（叠加调试覆盖）
     private func activeProfile() -> DisplayProfile? {
         guard let screen = binder.target else { return nil }
-        return profiles.profile(for: screen.displayID).applying(overrides)
+        var profile = profiles.profile(for: screen.displayID).applying(overrides)
+        if BackgroundCarousel.shared.hasAdvanced {
+            profile.background = profiles.profile(for: screen.displayID).background
+        }
+        return profile
+    }
+
+    /// 按目标屏的轮播配置重排计时器
+    private func syncCarousel() {
+        guard let screen = binder.target else { return }
+        let profile = activeProfile()
+        BackgroundCarousel.shared.schedule(displayID: screen.displayID, config: profile?.slideshow ?? SlideshowConfig(), current: profile?.background ?? "")
+    }
+
+    /// 切到轮播序列的下一张（定时 / 唤醒 / 菜单手动触发）：写回适配档，设置页与菜单随之同步
+    func advanceBackground(reason: String) {
+        guard let screen = binder.target else { return }
+        let stored = profiles.profile(for: screen.displayID)
+        let profile = stored.applying(overrides)
+        let sequence = BackgroundPolicy.carouselThemes(selected: profile.slideshow.themes)
+        let current = BackgroundTheme(rawValue: profile.background) ?? .nebula
+        let next = BackgroundPolicy.nextTheme(after: current, in: sequence)
+        BackgroundCarousel.shared.markAdvanced()
+        if next.rawValue == profile.background {
+            Log.info("background carousel: sequence has a single theme, keeping \(current.rawValue) reason=\(reason)")
+            return
+        }
+        profiles.setBackground(next, for: screen.displayID)
+        Log.info("background carousel -> \(next.rawValue) reason=\(reason)")
+    }
+
+    @objc private func nextBackgroundAction() {
+        advanceBackground(reason: "menu")
     }
 
     /// 让窗口跟随目标屏的画布配置；解锁态或画布未变化时不重复 setFrame
@@ -514,32 +680,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Self.capture(window: self.window, to: out)
             }
         }
+        // BARDESK_MENU_CAPTURE=/path.png（BARDESK_MENU_TARGET=子菜单标题）：弹出状态栏菜单并自截。
+        // popUp 是同步的：先排好截图定时器，它在菜单跟踪的嵌套事件循环里触发，截完收起菜单
         if let out = env["BARDESK_MENU_CAPTURE"] {
             let target = env["BARDESK_MENU_TARGET"] ?? "root"
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                guard let self, let button = self.statusItem.button else { return }
-                let timer = Timer(timeInterval: 0.9, repeats: false) { [weak self] _ in
-                    Task { @MainActor [weak self] in
-                        guard let self else { return }
+                guard let self, let button = self.statusItem.button, let window = button.window else { return }
+                let menu: NSMenu
+                if target == "root" {
+                    menu = self.statusItem.menu ?? NSMenu()
+                } else if let submenu = self.statusItem.menu?.items.first(where: { $0.title == target })?.submenu {
+                    menu = submenu
+                } else {
+                    Log.warn("menu capture: no submenu titled \(target)")
+                    return
+                }
+                let timer = Timer(timeInterval: 1.0, repeats: false) { _ in
+                    // 定时器在主线程触发：同步截图并收起菜单，不经过并发调度
+                    MainActor.assumeIsolated {
+                        Log.info("menu capture: timer fired")
                         self.captureMenuRegion(to: out)
-                        self.statusItem.menu?.cancelTracking()
-                        self.statusItem.menu?.items.forEach { $0.submenu?.cancelTracking() }
+                        menu.cancelTracking()
                     }
                 }
                 RunLoop.main.add(timer, forMode: .common)
-                if target == "root" {
-                    button.performClick(nil)
-                } else if let item = self.statusItem.menu?.items.first(where: { $0.title == target }),
-                          let window = button.window {
-                    let rect = button.convert(button.bounds, to: nil)
-                    let anchor = window.convertToScreen(rect)
-                    item.submenu?.popUp(positioning: nil, at: NSPoint(x: anchor.minX, y: anchor.minY), in: nil)
+                let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+                Log.info("menu capture: popping up \(target) with \(menu.items.count) items")
+                menu.popUp(positioning: nil, at: NSPoint(x: anchor.minX, y: anchor.minY), in: nil)
+                Log.info("menu capture: tracking ended")
+            }
+        }
+        // BARDESK_STATUS_ICON_CAPTURE=/path.png：自截状态栏图标（核对更新提示点）。
+        // 菜单栏图标的窗口归系统的菜单栏进程所有，按本进程列不出来；只截图标自身那一小块屏幕。
+        if let out = env["BARDESK_STATUS_ICON_CAPTURE"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self, let button = self.statusItem.button, let window = button.window else { return }
+                let anchor = window.convertToScreen(button.convert(button.bounds, to: nil)).insetBy(dx: -2, dy: -2)
+                let mainHeight = NSScreen.screens[0].frame.height
+                let cgRect = CGRect(x: anchor.minX, y: mainHeight - anchor.maxY, width: anchor.width, height: anchor.height)
+                guard let image = bd_create_screen_image(cgRect)?.takeRetainedValue() else {
+                    Log.warn("status icon capture failed")
+                    return
                 }
+                Self.writePNG(image, to: out, label: "status icon")
             }
         }
         if let out = env["BARDESK_PREFS_CAPTURE"] {
             let tab: PrefsState.Tab = switch env["BARDESK_PREFS_TAB"] {
             case "canvas": .canvas
+            case "background": .background
             case "general": .general
             default: .widgets
             }
@@ -570,6 +759,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 self.logMenuTitles(phase: "after-switch-to-zh")
                 Self.capture(window: self.window, to: directory + "/l10n-zh.png")
+            }
+        }
+        // BARDESK_THEME_SWITCH_AT=2,4：到点切到轮播序列的下一张，用于自截交叉淡化的中间态
+        for seconds in overrides.themeSwitchAt {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+                self?.advanceBackground(reason: "debug-timer")
             }
         }
         // 调试运行：到达指定秒数后自动退出（配合自截使用，避免调试实例常驻菜单栏）
@@ -621,21 +816,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Self.writePNG(image, to: path, label: "window")
     }
 
-    /// 截取状态栏菜单区域（菜单是本进程的弹出窗口，按屏幕矩形截取在屏内容）
+    /// 截取状态栏菜单本身：菜单是本进程的弹出窗口，按窗口编号截取，不带上菜单栏上的其它内容
     private func captureMenuRegion(to path: String) {
-        guard let button = statusItem.button, let screen = button.window?.screen ?? NSScreen.main else { return }
-        let rectInWindow = button.convert(button.bounds, to: nil)
-        guard let anchor = button.window?.convertToScreen(rectInWindow) else { return }
-        let origin = NSPoint(x: anchor.midX - 450, y: anchor.minY - 900)
-        let rect = NSRect(origin: origin, size: NSSize(width: 900, height: 900 + anchor.height))
-        let flipped = NSRect(x: rect.minX, y: screen.frame.maxY - rect.maxY + screen.frame.minY, width: rect.width, height: rect.height)
-        let mainHeight = NSScreen.screens[0].frame.height
-        let cgRect = NSRect(x: flipped.minX, y: mainHeight - flipped.maxY, width: flipped.width, height: flipped.height)
-        guard let image = bd_create_screen_image(cgRect)?.takeRetainedValue() else {
-            Log.warn("menu capture failed")
+        guard let image = Self.captureOwnWindow(matching: { $0 == Self.menuWindowLevel }) else {
+            Log.warn("menu capture failed: popup menu window not found")
             return
         }
         Self.writePNG(image, to: path, label: "menu")
+    }
+
+    /// 弹出菜单的窗口层级（NSPopUpMenuWindowLevel）
+    private static let menuWindowLevel: Int = 101
+
+    /// 按层级截取本进程的某个在屏窗口
+    private static func captureOwnWindow(matching level: (Int) -> Bool) -> CGImage? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let candidates = list.filter {
+            ($0[kCGWindowOwnerPID as String] as? Int) == Int(pid) && level($0[kCGWindowLayer as String] as? Int ?? 0)
+        }
+        guard let window = candidates.max(by: {
+            ($0[kCGWindowBounds as String] as? [String: Any])?["Height"] as? Double ?? 0
+                < ($1[kCGWindowBounds as String] as? [String: Any])?["Height"] as? Double ?? 0
+        }), let number = window[kCGWindowNumber as String] as? UInt32 else { return nil }
+        return bd_create_window_image(number)?.takeRetainedValue()
     }
 
     private static func writePNG(_ image: CGImage, to path: String, label: String) {
@@ -658,8 +864,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         visible.toggle()
         if visible {
             window.show()
+            MotionEnvironment.shared.setWindowVisible(binder.target != nil)
         } else {
             window.hide()
+            MotionEnvironment.shared.setWindowVisible(false)
         }
         Log.info("toggle visible=\(visible)")
         rebuildMenu()
@@ -713,7 +921,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 metrics: metrics,
                 initialTab: initialTab ?? .widgets,
                 editing: editing,
-                onUnlock: { [weak self] in self?.unlockWindow() }
+                onUnlock: { [weak self] in self?.unlockWindow() },
+                onNextBackground: { [weak self] in self?.advanceBackground(reason: "preferences") },
+                onShowUpdate: { [weak self] in self?.showUpdateWindow() }
             )
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 720, height: 910),
@@ -752,12 +962,22 @@ struct DashboardRoot: View {
 
     private static let overrides = LaunchOverrides.current
 
+    /// 目标屏适配档叠加调试覆盖；轮播切换过之后，背景以写回适配档的值为准（调试覆盖只决定起始主题）
+    @MainActor
+    private static func resolvedProfile(id: CGDirectDisplayID) -> DisplayProfile {
+        var profile = ProfileStoreModel.shared.profile(for: id).applying(overrides)
+        if BackgroundCarousel.shared.hasAdvanced {
+            profile.background = ProfileStoreModel.shared.profile(for: id).background
+        }
+        return profile
+    }
+
     var body: some View {
         let table = L10nTable(lang: settings.resolvedLanguage)
         GeometryReader { geo in
             let _ = profiles.revision
             let id = binder.target?.displayID ?? 0
-            let profile = profiles.profile(for: id).applying(Self.overrides)
+            let profile = Self.resolvedProfile(id: id)
             // 以实际窗口内容尺寸解析布局：自定义画布按画布自身的宽高比判断紧凑 / 常规
             let layout = profile.resolveLayout(for: geo.size)
             let hasBattery = binder.hasBattery ?? Self.overrides.hasBattery
@@ -783,7 +1003,11 @@ struct DashboardRoot: View {
                 background: profile.background,
                 skin: profile.skin,
                 networkPreference: netPref,
-                grid: grid
+                grid: grid,
+                backdropMotion: profile.backgroundMotion,
+                backdropSpeed: profile.motionSpeed,
+                backdropDimming: profile.backgroundDimming,
+                videoSource: profile.videoSource
             )
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {

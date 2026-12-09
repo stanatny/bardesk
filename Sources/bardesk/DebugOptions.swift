@@ -28,6 +28,19 @@ enum BardeskDefaults {
 /// | `BARDESK_PREVIEW_DATA=1` | 注入固定样例数据（含电池充电模拟态） |
 /// | `BARDESK_LANG=en\|zhHans` | 界面语言 |
 /// | `BARDESK_SCREEN=0\|main` | 直接绑定目标屏，不弹选屏面板、不写入绑定 |
+/// | `BARDESK_MOTION=still\|subtle\|shader\|video` | 背景动效档位（不写入设置） |
+/// | `BARDESK_MOTION_SPEED=2` / `BARDESK_DIMMING=0.8` | 动效流速 / 暗化遮罩强度 |
+/// | `BARDESK_SLIDESHOW=off\|15m\|30m\|1h\|wake` | 轮播间隔 |
+/// | `BARDESK_VIDEO=/path/clip.mp4` | 视频背景的源文件（不写入设置） |
+/// | `BARDESK_THEME_SWITCH_AT=2,4` | 启动后第 N 秒切到轮播序列的下一张（自截交叉淡化用） |
+/// | `BARDESK_MOTION_PARTS=bands,glow,motes` | 轻量动态只建指定的图层（逐层核对用） |
+/// | 以下 `BARDESK_UPDATE_*` 只用于演练更新流程（须运行打包后的 .app） | |
+/// | `BARDESK_UPDATE_API_URL=http://…/latest.json` | 替换 GitHub Releases 的 latest 接口地址 |
+/// | `BARDESK_UPDATE_NOW=1` | 启动 1 秒后就检查（正式流程是 10 秒） |
+/// | `BARDESK_UPDATE_AUTO_INSTALL=1` | 发现更新后自动下载安装 |
+/// | `BARDESK_UPDATE_SHOW_WINDOW=1`（`BARDESK_UPDATE_WINDOW_CAPTURE=/path.png`） | 发现更新后打开更新窗口并自截 |
+/// | `BARDESK_UPDATE_FAULT=swap\|post-swap` | 让替换脚本在换包步骤注入失败，演练回滚 |
+/// | `BARDESK_UPDATE_REOPEN=exec` | 替换脚本直接运行新版的可执行文件（继承调试环境），而不是 `open` |
 /// | `BARDESK_DEFAULTS_SUITE=name` | 使用独立的 UserDefaults 套件，调试运行不读写用户真实设置 |
 /// | `BARDESK_PINNED=0\|1` | 本次运行的置顶状态（不写入设置） |
 /// | `BARDESK_UNLOCKED=1` | 以「临时解锁」态启动（露出拖动 / 锁定操作条），仅配合 `BARDESK_SCREEN` |
@@ -55,6 +68,13 @@ struct LaunchOverrides {
     /// `BARDESK_PINNED=0|1`：本次运行的置顶状态（不写入设置）
     let pinned: Bool?
     let networkPreference: NetworkDisplayPreference?
+    /// 背景引擎覆盖：动效档位 / 流速 / 暗化 / 轮播间隔 / 视频源 / 到点切换主题的秒数
+    let motion: BackgroundMotion?
+    let motionSpeed: Double?
+    let dimming: Double?
+    let slideshowInterval: SlideshowInterval?
+    let video: VideoBackdropSource?
+    let themeSwitchAt: [Double]
 
     static let current = LaunchOverrides(environment: ProcessInfo.processInfo.environment)
 
@@ -85,6 +105,29 @@ struct LaunchOverrides {
             networkPreference = .auto
         } else {
             networkPreference = nil
+        }
+        motion = env["BARDESK_MOTION"].flatMap(BackgroundMotion.init(rawValue:))
+        motionSpeed = env["BARDESK_MOTION_SPEED"].flatMap(Double.init)
+        dimming = env["BARDESK_DIMMING"].flatMap(Double.init)
+        slideshowInterval = Self.parseSlideshow(env["BARDESK_SLIDESHOW"])
+        if let raw = env["BARDESK_VIDEO"], !raw.isEmpty {
+            video = VideoBackdropSource.make(url: URL(fileURLWithPath: raw))
+        } else {
+            video = nil
+        }
+        themeSwitchAt = (env["BARDESK_THEME_SWITCH_AT"] ?? "")
+            .split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }.filter { $0.isFinite && $0 > 0 }.sorted()
+    }
+
+    /// `off | 15m | 30m | 1h | wake`
+    static func parseSlideshow(_ raw: String?) -> SlideshowInterval? {
+        switch raw?.lowercased() {
+        case "off": return .off
+        case "15m": return .minutes15
+        case "30m": return .minutes30
+        case "1h": return .hourly
+        case "wake": return .onWake
+        default: return nil
         }
     }
 
@@ -162,6 +205,11 @@ extension DisplayProfile {
         if let scale = overrides.scale { next.scale = scale }
         if let background = overrides.background { next.background = background }
         if let skin = overrides.skin { next.skin = skin }
+        if let motion = overrides.motion { next.backgroundMotion = motion }
+        if let speed = overrides.motionSpeed { next.motionSpeed = DisplayProfile.clamp(speed, fallback: 1.0, to: 0.25...3.0) }
+        if let dimming = overrides.dimming { next.backgroundDimming = DisplayProfile.clamp(dimming, fallback: 1.0, to: 0.5...1.6) }
+        if let interval = overrides.slideshowInterval { next.slideshow.interval = interval }
+        if let video = overrides.video { next.videoSource = video }
         return next
     }
 }

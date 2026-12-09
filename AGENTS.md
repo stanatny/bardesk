@@ -39,6 +39,11 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 - `NSHostingView` 直接做 contentView 并设置 `autoresizingMask = [.width, .height]`；窗口尺寸用 `lockFrame` 锁定为目标屏；禁止手动设置 `contentView.frame`（窗口内坐标，设错会全黑）和 `sizingOptions = []`（宿主不布局）。调试渲染用 `BARDESK_SELF_CAPTURE=/path.png` 自截窗口。
 - 性能预算以 `footprint -p <pid>` 与 `top -l 4 -s 2 -pid <pid>` 稳态为准：footprint ≤ 80 MB、空闲 CPU ≤ 1%。测稳态时窗口必须真实可见（日志里核对 `window.occlusionState`），被遮挡时的占用不算数。
 - macOS 上 SwiftUI 的 `editMode` 环境不可用；`List` 的 `onMove` 在 macOS 上不需要编辑态即可拖拽排序。
+- `CAGradientLayer` 的 `.radial` 在本机（macOS 27.2）没有径向衰减：整层只显示第一个颜色，图层边界处有硬边（五组参数对照过）。径向光晕用 CoreGraphics 画成小位图再放大；`.axial` 正常。
+- 用 `MTKView` 做叠加层时 `clearColor` 的 alpha 必须是 0，alpha 混合设 source `.one` / destination `.zero`，否则会盖住下面的内容。MTKView 与视频视图被移出视图树后不会自己停，在 `viewWillMove(toWindow: nil)` 里暂停。
+- Command Line Tools 没有 `metal` 编译器，`.metal` 文件编译不了；着色器源码内嵌为字符串，运行时 `makeLibrary(source:)`，失败时降级。
+- 弹出菜单后截图：`NSMenu.popUp` 是同步的，截图定时器在它的事件跟踪循环里触发，回调里用 `MainActor.assumeIsolated` 同步执行；`Task { @MainActor }` 在那个嵌套循环里不会被调度，进程会停在菜单跟踪上。
+- 单元测试进程的 `Bundle.main` 是工具链里的 `swiftpm-testing-helper`，资源查找会回退到 SwiftPM 生成的 `Bundle.module`（见 `Resources.swift`）。
 
 ## 硬件采集（v0.2.0 实测得出）
 
@@ -52,6 +57,7 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 - 自截、探针一律带 `BARDESK_DEFAULTS_SUITE=<独立套件名>` 和 `BARDESK_SCREEN=<屏>`，并设 `BARDESK_EXIT_AFTER` 自动退出；不要用真实设置域做调试运行，也不要让调试实例常驻。环境变量清单见 `Sources/bardesk/DebugOptions.swift` 顶部注释。
 - 截图只经 `CBridge` 的 `bd_create_window_image` / `bd_create_screen_image`；不要在 Swift 里直接调用 `CGWindowListCreateImage`（已弃用，会引入告警）。
+- 动效画面只能靠真实窗口自截核对：离屏渲染（`BARDESK_RENDER_PNG`）不画 AppKit 视图，轻量动态、着色器与视频三档在离屏图里都是静态的。
 
 ## 日志与诊断
 
@@ -59,6 +65,15 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 - 排查显示问题先用日志，再用 `BARDESK_SELF_CAPTURE=/path.png <app二进制>` 自截窗口拿真实像素。
 - 屏幕列表可能瞬时不完整：判定"屏幕被移除"必须经过 1.5 秒宽限；同一块屏不得重复贴附 / 置顶（会造成闪烁）。
 - 启动顺序是「先确定目标屏，再订阅 `binder.$target`」。反过来会让订阅时的首个空值被延后投递，此时已被标记为「有过目标屏」，会误判成目标屏丢失而闪出选屏面板。
+
+## 背景引擎与静默更新（v0.2.0）
+
+- 背景动效只走两条路：Core Animation 图层动画（`CABasicAnimation` 无限循环）或 Metal。不要用 `TimelineView` 或 SwiftUI 隐式动画驱动持续动效；主题切换的 1.2 秒交叉淡化是偶发动画，可以走 SwiftUI。
+- 实际生效的档位由 `BackgroundPolicy.effectiveMotion` 决定（低电量、减弱动态效果），规则是纯函数，改动要同步 `BackgroundAndUpdateTests`。
+- 动效层一律 `hitTest` 返回 `nil`，不抢仪表盘的点击。
+- 更新器不引入任何三方框架，不发系统通知。校验顺序不能省：正式版过滤 → SHA-256 → 包标识 → 版本号 → `codesign --verify` → 签名身份与运行中的 app 一致 → 位置可写。替换脚本里的路径全部走参数，不拼进脚本文本。
+- 当前签名策略是 ad-hoc（见 `docs/RELEASING.md`），所以更新的真实性依赖 HTTPS 与 GitHub 账号安全；签名身份比对只到 identifier、team identifier 与签名类型。改成 Developer ID 后要收紧到 team identifier。
+- 演练更新流程必须运行打包后的 `.app`，带独立的 `BARDESK_DEFAULTS_SUITE`、`BARDESK_SCREEN` 与 `BARDESK_UPDATE_REOPEN=exec`（让重启后的版本继承调试环境，不碰用户真实设置，也不常驻）。入口 `./scripts/update-drill.sh`，核对 `python3 scripts/verify-update-drill.py build/update-drill`。
 
 ## 网络计数注意事项
 
@@ -70,3 +85,4 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 - 规则唯一事实源是 `docs/RELEASING.md`：版本号从 git tag 读取；`make-app.sh` 缺 AppIcon.icns 必须失败；zip 用 `ditto`；签名固定 ad-hoc；DMG 布局在 `packaging/dmg/`，不依赖 Finder 自动化。
 - CI 固定用 `macos-latest` + `astral-sh/setup-uv` + `uvx --from dmgbuild`；不要改回 `macos-14` 或 `pip3 install`。
 - 发版前必须按 RELEASING.md 第 6 节预演并回收校验；发版只由维护者打 tag 触发，Agent 不得自行打 tag 发版，除非用户明确要求。
+- 测试用的 Alpha 是预发布版本（`v<正式版本号>-alpha.<序号>`，规则见 `docs/RELEASING.md` 第 1.1 节）：打在开发分支上，Release 必须带 Pre-release 标记。工作流的自动标记与「手动触发只构建」都要等带 `workflow` 权限的令牌推送后才生效；生效之前，手动触发的运行会直接发布，不能当预检用，Release 建好后要用 `gh release edit --prerelease` 手动标记。

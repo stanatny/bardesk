@@ -33,6 +33,17 @@ enum HostHardwareInfo {
         }
         return String(cString: buf).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     }()
+    /// 「macOS 27」：顶栏只显示主版本号（设计稿写的是 macOS 15 这种形式）
+    static let osLabel: String = "macOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)"
+    /// 「UTC +08」「UTC -05」「UTC +05:30」：点阵页首 24 小时标尺的时区标注
+    static let utcOffset: String = {
+        let minutes = TimeZone.current.secondsFromGMT() / 60
+        let sign = minutes < 0 ? "-" : "+"
+        let absolute = abs(minutes)
+        let hours = String(format: "%02d", absolute / 60)
+        let rest = String(format: "%02d", absolute % 60)
+        return absolute % 60 == 0 ? "UTC \(sign)\(hours)" : "UTC \(sign)\(hours):\(rest)"
+    }()
 }
 
 /// 指标数值的紧凑格式化

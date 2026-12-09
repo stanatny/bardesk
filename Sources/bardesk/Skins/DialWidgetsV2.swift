@@ -327,6 +327,15 @@ struct DialGPUView: View, Equatable {
 
 // MARK: - 电池（顶部标尺 + 圆角精密电池舱 + 10 格能量单元 + 充电徽章 + 健康度细条）
 
+/// 电池十格能量格的换算：每格 10%，末格按余数部分填充。
+/// v0.2.0-M1 里这里误写成 `min(10, percent) / 10`，10% 以上的电量都只亮一格；对照设计稿时发现，已改正。
+enum BatteryLevelCells {
+    static func split(percent: Int) -> (full: Int, partial: Double) {
+        let level = max(0, min(100, percent))
+        return (level / 10, Double(level % 10) / 10)
+    }
+}
+
 struct DialBatteryView: View, Equatable {
     let percent: Int                 // 0...100
     let isCharging: Bool
@@ -350,8 +359,7 @@ struct DialBatteryView: View, Equatable {
         let bw = 186.0, bh = 86.0
         let bx = cx - bw / 2 - 4, by = cy - bh / 2
         let color = hasBattery ? DialV2Palette.battery(percent) : Color(red: 0.737, green: 0.957, blue: 0.522).opacity(0.55)
-        let fullCells = max(0, min(10, percent)) / 10
-        let partial = Double(max(0, min(100, percent)) % 10) / 10
+        let (fullCells, partial) = BatteryLevelCells.split(percent: percent)
         let cells = 10
         let padX = 11.0, padY = 12.0, gap = 4.5
         let cw = (bw - padX * 2 - gap * Double(cells - 1)) / Double(cells)

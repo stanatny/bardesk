@@ -43,11 +43,13 @@ enum L10nKey: String, CaseIterable {
     // 菜单栏与窗口
     case menuHide, menuShow, menuHotkeyConflict
     case menuSkin, menuBackground, menuScreens, menuLayout, menuReselectScreen, menuKeepOnTop
+    case menuNextBackground, menuUpdateAvailable, menuCheckUpdates, menuCheckUpdatesFormat
     case menuUnlockWindow, menuLockWindow
     case menuPreferences, menuOpenLog, menuQuit
     case prefsWindowTitle, pickerWindowTitle, pickerTitle, pickerBody, pickerMain, pickerRecommended, pickerPoints, pickerRetina, pickerChoose
     case skinDial, skinMatrix
     case themeSolid, themeAuroraSoft, themeAurora, themeSynthwave, themeChrome, themeNebula, themeAbyss, themeDatastream
+    case themeSolarCorona, themeCyberNight, themeArcticGlacier, themeAmethystDust, themeJadeMist
     case layoutAuto, layoutCompact, layoutRegular
     case presetLite4, presetClassic5, presetDev6, presetWide4x2
     // 组件标题与说明
@@ -66,7 +68,19 @@ enum L10nKey: String, CaseIterable {
     // 皮肤内固定文字
     case todayProgress, weekProgress, localTime, axisCores, chartPast, chartNow, unavailable
     // 偏好设置
-    case tabWidgets, tabCanvas, tabGeneral
+    case tabWidgets, tabCanvas, tabBackground, tabGeneral
+    // 背景引擎
+    case backgroundThemeSection, motionSection, motionStill, motionSubtle, motionShader, motionVideo
+    case motionSpeed, motionSpeedSlow, motionSpeedNormal, motionSpeedFast, dimmingLabel, dimmingLighter, dimmingDarker
+    case videoChoose, videoClear, videoNone, videoHint, videoUnplayable
+    case slideshowSection, slideshowOff, slideshow15m, slideshow30m, slideshow1h, slideshowOnWake, slideshowThemes, slideshowAllHint
+    case demotedLowPower, demotedReduceMotion, demotedNoShader
+    // 软件更新
+    case updateSection, autoCheckUpdates, checkNow, checkingUpdate, upToDate, updateCheckFailed, lastCheckedNever, lastCheckedAt
+    case updateWindowTitle, updateVersionFormat, releaseNotes, updateSizeFormat, updateDownloadAndInstall, updateLater
+    case updateStageDownloading, updateStageVerifying, updateStageInstalling, updateReadOnlyHint, updateFailed, updateCurrentVersion
+    case updateFoundFormat, updateOpenButton
+    case updateFailChecksum, updateFailArchive, updateFailBundle, updateFailVersion, updateFailSignature, updateFailNoAsset, updateFailNetwork, updateFailGeneric
     case targetScreen, layoutPresets, gridColumns, gridRows, autoValue, widgetWidth, widthOneCell, widthTwoCells
     case widgetOrderHint, batteryAutoHidden, showBatteryAnyway, resetScreen
     case canvasSize, canvasFullScreen, canvasCustom, canvasWidth, canvasHeight, canvasAnchor, canvasOffsetX, canvasOffsetY, canvasCornerRadius
@@ -107,6 +121,10 @@ struct L10nTable: Equatable {
         case .menuLayout: return "布局"
         case .menuReselectScreen: return "重新选屏…"
         case .menuKeepOnTop: return "保持置顶（盖住菜单栏）"
+        case .menuNextBackground: return "切换下一张背景"
+        case .menuUpdateAvailable: return "发现新版本 %@ · 点击更新"
+        case .menuCheckUpdates: return "检查更新…"
+        case .menuCheckUpdatesFormat: return "检查更新…（当前 %@）"
         case .menuUnlockWindow: return "解锁窗口（拖动 / 缩放）"
         case .menuLockWindow: return "重新锁定窗口位置"
         case .menuPreferences: return "偏好设置…"
@@ -131,6 +149,11 @@ struct L10nTable: Equatable {
         case .themeNebula: return "Nebula · 星云"
         case .themeAbyss: return "Abyss · 深海荧光"
         case .themeDatastream: return "Datastream · 数据流"
+        case .themeSolarCorona: return "Solar Corona · 熔岩日冕"
+        case .themeCyberNight: return "Cyber Night · 赛博霓虹夜"
+        case .themeArcticGlacier: return "Arctic Glacier · 极地冰川"
+        case .themeAmethystDust: return "Amethyst Dust · 紫晶星尘"
+        case .themeJadeMist: return "Jade Mist · 翡翠光雾"
         case .layoutAuto: return "自动"
         case .layoutCompact: return "紧凑（长条屏）"
         case .layoutRegular: return "常规（标准屏）"
@@ -202,7 +225,8 @@ struct L10nTable: Equatable {
         case .chartNow: return "现在"
         case .unavailable: return "—"
         case .tabWidgets: return "组件与排版"
-        case .tabCanvas: return "画布与背景"
+        case .tabCanvas: return "画布"
+        case .tabBackground: return "背景"
         case .tabGeneral: return "通用"
         case .targetScreen: return "目标屏幕"
         case .layoutPresets: return "布局预设"
@@ -251,6 +275,65 @@ struct L10nTable: Equatable {
         case .reorderStart: return "调整顺序"
         case .reorderDone: return "完成"
         case .gridOverflow: return "超出网格，未显示：%@"
+        case .backgroundThemeSection: return "主题"
+        case .motionSection: return "动效"
+        case .motionStill: return "静态"
+        case .motionSubtle: return "轻量动态"
+        case .motionShader: return "着色器"
+        case .motionVideo: return "视频"
+        case .motionSpeed: return "流速"
+        case .motionSpeedSlow: return "慢"
+        case .motionSpeedNormal: return "标准"
+        case .motionSpeedFast: return "快"
+        case .dimmingLabel: return "暗化遮罩"
+        case .dimmingLighter: return "亮"
+        case .dimmingDarker: return "暗"
+        case .videoChoose: return "选择视频…"
+        case .videoClear: return "清除视频"
+        case .videoNone: return "尚未选择视频，当前显示主题图。"
+        case .videoHint: return "静音循环播放，建议用较短的四边形视频。"
+        case .videoUnplayable: return "视频无法播放（%@），已回到主题图。请重新选择。"
+        case .slideshowSection: return "定时轮播"
+        case .slideshowOff: return "关闭"
+        case .slideshow15m: return "每 15 分钟"
+        case .slideshow30m: return "每 30 分钟"
+        case .slideshow1h: return "每小时"
+        case .slideshowOnWake: return "每次唤醒"
+        case .slideshowThemes: return "参与轮播的主题"
+        case .slideshowAllHint: return "都不勾选时轮播全部主题图。"
+        case .demotedLowPower: return "低电量：已临时切到「%@」，接上电源后恢复。"
+        case .demotedReduceMotion: return "系统开启了「减弱动态效果」：已临时切到「%@」。"
+        case .demotedNoShader: return "本机无法编译着色器：已切到「%@」。"
+        case .updateSection: return "软件更新"
+        case .autoCheckUpdates: return "自动检查更新"
+        case .checkNow: return "立即检查…"
+        case .checkingUpdate: return "正在检查…"
+        case .upToDate: return "已是最新版本（%@）"
+        case .updateCheckFailed: return "检查失败：%@"
+        case .lastCheckedNever: return "尚未检查"
+        case .lastCheckedAt: return "上次检查：%@"
+        case .updateWindowTitle: return "更新 bardesk"
+        case .updateVersionFormat: return "版本 %@"
+        case .releaseNotes: return "更新内容"
+        case .updateSizeFormat: return "%.1f MB"
+        case .updateDownloadAndInstall: return "下载并安装"
+        case .updateLater: return "稍后"
+        case .updateStageDownloading: return "正在下载 %@"
+        case .updateStageVerifying: return "正在校验…"
+        case .updateStageInstalling: return "正在安装，应用即将重新启动…"
+        case .updateReadOnlyHint: return "bardesk 所在位置不可写。请先把它拖入「应用程序」文件夹，再检查更新。"
+        case .updateFailed: return "更新失败：%@"
+        case .updateCurrentVersion: return "当前版本 %@"
+        case .updateFoundFormat: return "发现新版本 %@"
+        case .updateOpenButton: return "更新…"
+        case .updateFailChecksum: return "校验和对不上，下载可能不完整。请稍后重试。"
+        case .updateFailArchive: return "更新包无法解压。"
+        case .updateFailBundle: return "更新包不是有效的 bardesk 应用。"
+        case .updateFailVersion: return "更新包里的版本号与发布版本不一致。"
+        case .updateFailSignature: return "更新包没有通过代码签名校验，已放弃安装。"
+        case .updateFailNoAsset: return "这次发布没有附带可用的更新包（zip 与校验和）。"
+        case .updateFailNetwork: return "网络错误：%@"
+        case .updateFailGeneric: return "更新没有完成：%@"
         }
     }
 
@@ -267,6 +350,10 @@ struct L10nTable: Equatable {
         case .menuLayout: return "Layout"
         case .menuReselectScreen: return "Reselect Screen…"
         case .menuKeepOnTop: return "Keep on Top (cover the menu bar)"
+        case .menuNextBackground: return "Next Background"
+        case .menuUpdateAvailable: return "Update available %@ · Click to install"
+        case .menuCheckUpdates: return "Check for Updates…"
+        case .menuCheckUpdatesFormat: return "Check for Updates… (now %@)"
         case .menuUnlockWindow: return "Unlock Window (drag / resize)"
         case .menuLockWindow: return "Lock Window Again"
         case .menuPreferences: return "Preferences…"
@@ -291,6 +378,11 @@ struct L10nTable: Equatable {
         case .themeNebula: return "Nebula"
         case .themeAbyss: return "Abyss"
         case .themeDatastream: return "Datastream"
+        case .themeSolarCorona: return "Solar Corona"
+        case .themeCyberNight: return "Cyber Night"
+        case .themeArcticGlacier: return "Arctic Glacier"
+        case .themeAmethystDust: return "Amethyst Dust"
+        case .themeJadeMist: return "Jade Mist"
         case .layoutAuto: return "Auto"
         case .layoutCompact: return "Compact (strip)"
         case .layoutRegular: return "Regular (standard)"
@@ -362,7 +454,8 @@ struct L10nTable: Equatable {
         case .chartNow: return "Now"
         case .unavailable: return "—"
         case .tabWidgets: return "Widgets & Layout"
-        case .tabCanvas: return "Canvas & Background"
+        case .tabCanvas: return "Canvas"
+        case .tabBackground: return "Background"
         case .tabGeneral: return "General"
         case .targetScreen: return "Target screen"
         case .layoutPresets: return "Layout presets"
@@ -411,6 +504,65 @@ struct L10nTable: Equatable {
         case .reorderStart: return "Reorder"
         case .reorderDone: return "Done"
         case .gridOverflow: return "Outside the grid, not shown: %@"
+        case .backgroundThemeSection: return "Theme"
+        case .motionSection: return "Motion"
+        case .motionStill: return "Still"
+        case .motionSubtle: return "Subtle"
+        case .motionShader: return "Shader"
+        case .motionVideo: return "Video"
+        case .motionSpeed: return "Speed"
+        case .motionSpeedSlow: return "Slow"
+        case .motionSpeedNormal: return "Normal"
+        case .motionSpeedFast: return "Fast"
+        case .dimmingLabel: return "Dimming"
+        case .dimmingLighter: return "Lighter"
+        case .dimmingDarker: return "Darker"
+        case .videoChoose: return "Choose Video…"
+        case .videoClear: return "Clear Video"
+        case .videoNone: return "No video selected; the theme image is shown."
+        case .videoHint: return "Loops silently. A short video works best."
+        case .videoUnplayable: return "This video can't be played (%@); the theme image is shown. Choose another one."
+        case .slideshowSection: return "Slideshow"
+        case .slideshowOff: return "Off"
+        case .slideshow15m: return "Every 15 minutes"
+        case .slideshow30m: return "Every 30 minutes"
+        case .slideshow1h: return "Every hour"
+        case .slideshowOnWake: return "On wake"
+        case .slideshowThemes: return "Themes in rotation"
+        case .slideshowAllHint: return "With nothing checked, all theme images rotate."
+        case .demotedLowPower: return "On low power: switched to \"%@\" until power is connected."
+        case .demotedReduceMotion: return "Reduce Motion is on: switched to \"%@\"."
+        case .demotedNoShader: return "The shader can't be compiled on this Mac: switched to \"%@\"."
+        case .updateSection: return "Software Update"
+        case .autoCheckUpdates: return "Check for updates automatically"
+        case .checkNow: return "Check Now…"
+        case .checkingUpdate: return "Checking…"
+        case .upToDate: return "Up to date (%@)"
+        case .updateCheckFailed: return "Check failed: %@"
+        case .lastCheckedNever: return "Not checked yet"
+        case .lastCheckedAt: return "Last checked: %@"
+        case .updateWindowTitle: return "Update bardesk"
+        case .updateVersionFormat: return "Version %@"
+        case .releaseNotes: return "Release Notes"
+        case .updateSizeFormat: return "%.1f MB"
+        case .updateDownloadAndInstall: return "Download and Install"
+        case .updateLater: return "Later"
+        case .updateStageDownloading: return "Downloading %@"
+        case .updateStageVerifying: return "Verifying…"
+        case .updateStageInstalling: return "Installing; the app will restart…"
+        case .updateReadOnlyHint: return "bardesk is in a read-only location. Move it to the Applications folder before updating."
+        case .updateFailed: return "Update failed: %@"
+        case .updateCurrentVersion: return "Current version %@"
+        case .updateFoundFormat: return "Version %@ is available"
+        case .updateOpenButton: return "Update…"
+        case .updateFailChecksum: return "The checksum doesn't match; the download may be incomplete. Try again later."
+        case .updateFailArchive: return "The update archive can't be extracted."
+        case .updateFailBundle: return "The update isn't a valid bardesk app."
+        case .updateFailVersion: return "The version inside the update doesn't match the release."
+        case .updateFailSignature: return "The update failed code signature verification, so it was not installed."
+        case .updateFailNoAsset: return "This release has no usable update package (zip and checksum)."
+        case .updateFailNetwork: return "Network error: %@"
+        case .updateFailGeneric: return "The update didn't finish: %@"
         }
     }
 }
@@ -500,6 +652,11 @@ extension BackgroundTheme {
         case .nebula: return t.t(.themeNebula)
         case .abyss: return t.t(.themeAbyss)
         case .datastream: return t.t(.themeDatastream)
+        case .solarCorona: return t.t(.themeSolarCorona)
+        case .cyberNight: return t.t(.themeCyberNight)
+        case .arcticGlacier: return t.t(.themeArcticGlacier)
+        case .amethystDust: return t.t(.themeAmethystDust)
+        case .jadeMist: return t.t(.themeJadeMist)
         }
     }
 }
@@ -509,6 +666,29 @@ extension NetworkDisplayPreference {
         switch self {
         case .auto: return t.t(.networkAuto)
         case .statusOnly: return t.t(.networkStatusOnly)
+        }
+    }
+}
+
+extension SlideshowInterval {
+    func title(_ t: L10nTable) -> String {
+        switch self {
+        case .off: return t.t(.slideshowOff)
+        case .minutes15: return t.t(.slideshow15m)
+        case .minutes30: return t.t(.slideshow30m)
+        case .hourly: return t.t(.slideshow1h)
+        case .onWake: return t.t(.slideshowOnWake)
+        }
+    }
+}
+
+extension BackgroundMotion {
+    func title(_ t: L10nTable) -> String {
+        switch self {
+        case .still: return t.t(.motionStill)
+        case .subtle: return t.t(.motionSubtle)
+        case .shader: return t.t(.motionShader)
+        case .video: return t.t(.motionVideo)
         }
     }
 }

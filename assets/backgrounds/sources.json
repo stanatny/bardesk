@@ -126,6 +126,279 @@
         "width": 1920,
         "height": 1088
       }
+    },
+    {
+      "theme": "amethyst-dust",
+      "file": "amethyst-dust-1920x480.png",
+      "width": 1920,
+      "height": 512,
+      "prompt": "Amethyst crystal dust drifting through a dark violet nebula, lavender and deep purple starfield with fine glittering particles, soft glow concentrated on the right, mostly black cosmic background, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:14:36+00:00",
+      "processed": {
+        "file": "strip/amethyst-dust-1920x480.webp",
+        "width": 1920,
+        "height": 480,
+        "crop": "center",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 42.7,
+        "max_channel_delta": 16,
+        "bytes": 111974
+      }
+    },
+    {
+      "theme": "arctic-glacier",
+      "file": "arctic-glacier-1920x480.png",
+      "width": 1920,
+      "height": 512,
+      "prompt": "View from deep inside a pitch-dark glacier ice cave toward a small distant opening of pale blue ice on the far right edge, the left two-thirds of the frame is almost pure black ancient ice with only faint dim teal veins, bright ice and cold light confined to the rightmost third, faint frost particles, serene and minimal, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:30:29+00:00",
+      "processed": {
+        "file": "strip/arctic-glacier-1920x480.webp",
+        "width": 1920,
+        "height": 480,
+        "crop": "center",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 43.3,
+        "max_channel_delta": 14,
+        "bytes": 110644
+      }
+    },
+    {
+      "theme": "cyber-night",
+      "file": "cyber-night-1920x480.png",
+      "width": 1920,
+      "height": 512,
+      "prompt": "Distant rain-soaked cyberpunk city skyline at night, neon magenta, cyan and violet glows concentrated on the right side, heavy black atmospheric haze, soft bokeh reflections, empty dark sky, minimal, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:13:04+00:00",
+      "processed": {
+        "file": "strip/cyber-night-1920x480.webp",
+        "width": 1920,
+        "height": 480,
+        "crop": "center",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 43.5,
+        "max_channel_delta": 28,
+        "bytes": 76940
+      }
+    },
+    {
+      "theme": "jade-mist",
+      "file": "jade-mist-1920x480.png",
+      "width": 1920,
+      "height": 512,
+      "prompt": "Jade green mist and dark mountain ridges confined to the right third of the frame, the left two-thirds is nearly black empty night with only a very faint dark-green haze, emerald and teal fog glowing softly on the far right, deep black-green shadows, ink-wash atmosphere, minimal and serene, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:30:39+00:00",
+      "processed": {
+        "file": "strip/jade-mist-1920x480.webp",
+        "width": 1920,
+        "height": 480,
+        "crop": "center",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 45.9,
+        "max_channel_delta": 14,
+        "bytes": 31550
+      }
+    },
+    {
+      "theme": "solar-corona",
+      "file": "solar-corona-1920x480.png",
+      "width": 1920,
+      "height": 512,
+      "prompt": "Total solar eclipse corona, molten orange and ember-red plasma filaments radiating around a dark disc on the right side, deep charcoal-black space, glowing magnetic arcs, fine ash particles, cinematic, dark and moody, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:12:50+00:00",
+      "processed": {
+        "file": "strip/solar-corona-1920x480.webp",
+        "width": 1920,
+        "height": 480,
+        "crop": "center",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 44.2,
+        "max_channel_delta": 19,
+        "bytes": 58278
+      }
+    },
+    {
+      "theme": "abyss",
+      "file": "abyss-1920x1088.png",
+      "width": 1920,
+      "height": 1088,
+      "prompt": "Abyssal deep sea at night, glowing bioluminescent teal particles drifting like stars, navy-black water, ethereal light rays from above, serene, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:12:02+00:00",
+      "processed": {
+        "file": "regular/abyss-1920x1088.webp",
+        "width": 1920,
+        "height": 1088,
+        "crop": "none",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 43.8,
+        "max_channel_delta": 25,
+        "bytes": 139454
+      }
+    },
+    {
+      "theme": "amethyst-dust",
+      "file": "amethyst-dust-1920x1088.png",
+      "width": 1920,
+      "height": 1088,
+      "prompt": "Amethyst crystal dust drifting through a dark violet nebula, lavender and deep purple starfield with fine glittering particles, soft glow concentrated on the right, mostly black cosmic background, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:22:22+00:00",
+      "processed": {
+        "file": "regular/amethyst-dust-1920x1088.webp",
+        "width": 1920,
+        "height": 1088,
+        "crop": "none",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 42.8,
+        "max_channel_delta": 15,
+        "bytes": 266754
+      }
+    },
+    {
+      "theme": "arctic-glacier",
+      "file": "arctic-glacier-1920x1088.png",
+      "width": 1920,
+      "height": 1088,
+      "prompt": "View from deep inside a pitch-dark glacier ice cave toward a small distant opening of pale blue ice on the far right edge, the left two-thirds of the frame is almost pure black ancient ice with only faint dim teal veins, bright ice and cold light confined to the rightmost third, faint frost particles, serene and minimal, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:31:00+00:00",
+      "processed": {
+        "file": "regular/arctic-glacier-1920x1088.webp",
+        "width": 1920,
+        "height": 1088,
+        "crop": "none",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 43.2,
+        "max_channel_delta": 15,
+        "bytes": 286770
+      }
+    },
+    {
+      "theme": "cyber-night",
+      "file": "cyber-night-1920x1088.png",
+      "width": 1920,
+      "height": 1088,
+      "prompt": "Distant rain-soaked cyberpunk city skyline at night, neon magenta, cyan and violet glows concentrated on the right side, heavy black atmospheric haze, soft bokeh reflections, empty dark sky, minimal, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:20:17+00:00",
+      "processed": {
+        "file": "regular/cyber-night-1920x1088.webp",
+        "width": 1920,
+        "height": 1088,
+        "crop": "none",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 43.3,
+        "max_channel_delta": 24,
+        "bytes": 163792
+      }
+    },
+    {
+      "theme": "datastream",
+      "file": "datastream-1920x1088.png",
+      "width": 1920,
+      "height": 1088,
+      "prompt": "Faint holographic cyan and violet data streams and light streaks flowing horizontally across a black background, futuristic HUD ambiance, subtle depth of field, minimal, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:12:37+00:00",
+      "processed": {
+        "file": "regular/datastream-1920x1088.webp",
+        "width": 1920,
+        "height": 1088,
+        "crop": "none",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 43.5,
+        "max_channel_delta": 17,
+        "bytes": 184520
+      }
+    },
+    {
+      "theme": "jade-mist",
+      "file": "jade-mist-1920x1088.png",
+      "width": 1920,
+      "height": 1088,
+      "prompt": "Jade green mist and dark mountain ridges confined to the right third of the frame, the left two-thirds is nearly black empty night with only a very faint dark-green haze, emerald and teal fog glowing softly on the far right, deep black-green shadows, ink-wash atmosphere, minimal and serene, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:31:21+00:00",
+      "processed": {
+        "file": "regular/jade-mist-1920x1088.webp",
+        "width": 1920,
+        "height": 1088,
+        "crop": "none",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 45.6,
+        "max_channel_delta": 14,
+        "bytes": 53774
+      }
+    },
+    {
+      "theme": "solar-corona",
+      "file": "solar-corona-1920x1088.png",
+      "width": 1920,
+      "height": 1088,
+      "prompt": "Total solar eclipse corona, molten orange and ember-red plasma filaments radiating around a dark disc on the right side, deep charcoal-black space, glowing magnetic arcs, fine ash particles, cinematic, dark and moody, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:18:40+00:00",
+      "processed": {
+        "file": "regular/solar-corona-1920x1088.webp",
+        "width": 1920,
+        "height": 1088,
+        "crop": "none",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 44.4,
+        "max_channel_delta": 13,
+        "bytes": 117912
+      }
+    },
+    {
+      "theme": "synthwave",
+      "file": "synthwave-1920x1088.png",
+      "width": 1920,
+      "height": 1088,
+      "prompt": "Retro-futuristic synthwave horizon, glowing magenta and cyan wireframe grid receding into the distance, subtle scanlines, dark purple-black sky, a thin bright horizon line, ultra-wide panoramic wallpaper, very dark overall, the left two-thirds kept calm, low-contrast and uncluttered so UI text can sit on it, fine film grain, no text, no logo, no watermark",
+      "negative_prompt": "text, letters, numbers, watermark, logo, people, faces, bright white areas, cluttered, oversaturated",
+      "steps": 30,
+      "generated_at": "2026-12-09T15:11:12+00:00",
+      "processed": {
+        "file": "regular/synthwave-1920x1088.webp",
+        "width": 1920,
+        "height": 1088,
+        "crop": "none",
+        "format": "webp",
+        "quality": 92,
+        "psnr_db": 41.5,
+        "max_channel_delta": 23,
+        "bytes": 175544
+      }
     }
   ]
 }

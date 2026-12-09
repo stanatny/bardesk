@@ -1,0 +1,129 @@
+import AppKit
+import ImageIO
+
+/// 背景位图缓存：按「主题 + 视口尺寸 + 缩放」解码主题图，只取 cover 后真正显示的居中区域，
+/// 且不超过原图分辨率——宽屏图用在长条窗口时不再整张常驻，大图也不会在窗口里白白占内存。
+enum BackdropImageStore {
+    /// 单个条目：位图 + 解码时的视口（点）与缩放
+    private final class Entry: NSObject {
+        let image: CGImage
+        let viewport: CGSize
+        let scale: CGFloat
+
+        init(image: CGImage, viewport: CGSize, scale: CGFloat) {
+            self.image = image
+            self.viewport = viewport
+            self.scale = scale
+        }
+    }
+
+    private static let cache: NSCache<NSString, Entry> = {
+        let cache = NSCache<NSString, Entry>()
+        cache.totalCostLimit = 48 * 1024 * 1024
+        cache.countLimit = 8
+        cache.name = "bardesk.backdrop"
+        return cache
+    }()
+
+    /// 尺寸量化步长（点）：拖动缩放窗口时每变化一步才重新解码一次
+    private static let sizeStep: CGFloat = 64
+
+    static func clear() {
+        cache.removeAllObjects()
+    }
+
+    /// 主题资源地址：长条 / 宽屏图各有 png 与 webp 两种编码，按主题名依次查找。
+    /// 宽屏图缺失时回退同主题长条图；素色与未知主题返回 nil。
+    static func resourceURL(for theme: String, regular: Bool) -> URL? {
+        if theme == BackgroundTheme.solid.rawValue { return nil }
+        let wanted = regular ? ["-1920x1088", "-1920x480"] : ["-1920x480"]
+        for suffix in wanted {
+            if let url = lookup(theme + suffix) { return url }
+        }
+        return nil
+    }
+
+    private static func lookup(_ name: String) -> URL? {
+        for ext in ["webp", "png"] {
+            if let url = Resources.url(forResource: name, withExtension: ext) { return url }
+        }
+        return nil
+    }
+
+    /// 取出适合视口 `viewport`（点，缩放 `scale`）的背景位图；视口尚未确定时按名义尺寸解码。
+    static func image(theme: String, viewport: CGSize, scale: CGFloat, regular: Bool) -> CGImage? {
+        let nominal = CGSize(width: 1920, height: regular ? 1088 : 480)
+        let width = viewport.width > 1 ? viewport.width : nominal.width
+        let height = viewport.height > 1 ? viewport.height : nominal.height
+        let effectiveScale = scale > 0 ? scale : 1
+        let key = "\(theme)|\(regular ? "r" : "c")|\(quantized(width))x\(quantized(height))|\(effectiveScale)" as NSString
+        if let cached = cache.object(forKey: key) { return cached.image }
+        guard let image = decode(theme: theme, viewport: CGSize(width: width, height: height), scale: effectiveScale, regular: regular) else {
+            return nil
+        }
+        let entry = Entry(image: image, viewport: CGSize(width: width, height: height), scale: effectiveScale)
+        cache.setObject(entry, forKey: key, cost: image.bytesPerRow * image.height)
+        return image
+    }
+
+    private static func quantized(_ value: CGFloat) -> Int {
+        Int((value / sizeStep).rounded(.up) * sizeStep)
+    }
+
+    /// cover 变换下窗口实际显示的图像区域（图像坐标），以及解码缩放比：
+    /// s 为显示缩放比，区域 = 视口 / s；解码比 k = min(1, s × 缩放)，即刚好够窗口像素用、不放大原图。
+    static func coverRegion(imageSize: CGSize, viewport: CGSize, scale: CGFloat) -> (region: CGRect, decodeScale: CGFloat) {
+        guard imageSize.width > 0, imageSize.height > 0, viewport.width > 0, viewport.height > 0 else {
+            return (CGRect(origin: .zero, size: imageSize), 1)
+        }
+        let shown = max(viewport.width / imageSize.width, viewport.height / imageSize.height)
+        let region = CGRect(
+            x: (imageSize.width - viewport.width / shown) / 2,
+            y: (imageSize.height - viewport.height / shown) / 2,
+            width: viewport.width / shown,
+            height: viewport.height / shown
+        )
+        return (region, min(1, shown * max(scale, 1)))
+    }
+
+    private static func decode(theme: String, viewport: CGSize, scale: CGFloat, regular: Bool) -> CGImage? {
+        guard let url = resourceURL(for: theme, regular: regular),
+              let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let pixelWidth = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+              let pixelHeight = properties[kCGImagePropertyPixelHeight] as? CGFloat else {
+            return nil
+        }
+        let imageSize = CGSize(width: pixelWidth, height: pixelHeight)
+        let plan = coverRegion(imageSize: imageSize, viewport: viewport, scale: scale)
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(1, Int(ceil(max(imageSize.width, imageSize.height) * plan.decodeScale))),
+        ]
+        guard let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+
+        // 缩略图按最大边等比生成，另一边可能有 ±1 像素取整差：按实际尺寸换算裁切区域
+        let ratio = CGFloat(decoded.width) / max(imageSize.width, 1)
+        let region = CGRect(
+            x: (plan.region.minX * ratio).rounded(.down),
+            y: (plan.region.minY * ratio).rounded(.down),
+            width: min((plan.region.width * ratio).rounded(.down), CGFloat(decoded.width)),
+            height: min((plan.region.height * ratio).rounded(.down), CGFloat(decoded.height))
+        ).intersection(CGRect(x: 0, y: 0, width: decoded.width, height: decoded.height))
+        guard region.width >= 1, region.height >= 1 else { return decoded }
+
+        // cropping 会继续引用整张解码位图，这里重绘到独立位图，让用不到的部分可以立即释放
+        guard let cropped = decoded.cropping(to: region),
+              let context = CGContext(
+                data: nil, width: Int(region.width), height: Int(region.height), bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+              ) else {
+            return decoded
+        }
+        context.draw(cropped, in: CGRect(x: 0, y: 0, width: region.width, height: region.height))
+        return context.makeImage() ?? decoded
+    }
+}

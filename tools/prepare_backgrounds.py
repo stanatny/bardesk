@@ -2,6 +2,10 @@
 """Post-process generated backgrounds: crop strips to 1920x480, organise folders, build a labelled contact sheet.
 
 Usage: uv run --with pillow python tools/prepare_backgrounds.py
+
+This is the v0.1.x PNG path for the first six candidates. Since v0.2.0 new themes go through
+tools/encode_backgrounds.py instead (WebP, provenance merged into assets/backgrounds/sources.json),
+so the bundled PNGs are not rewritten.
 """
 from __future__ import annotations
 

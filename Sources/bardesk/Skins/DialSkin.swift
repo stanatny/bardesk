@@ -1561,7 +1561,7 @@ private struct DialColumnHeader: View, Equatable {
     }
 }
 
-/// 皮肤 A 顶部品牌条：Tri-bar 标志 + bardesk | 芯片型号 | 内存总量 | macOS + 底部细分隔线
+/// 皮肤 A 顶部品牌条：Tri-bar 标志 + bardesk | 芯片型号 | 内存总量 | macOS 主版本 + 底部细分隔线
 struct SkinTopBar: View, Equatable {
     let baseUnit: CGFloat
 
@@ -1581,7 +1581,7 @@ struct SkinTopBar: View, Equatable {
                     Rectangle().fill(Theme.text.opacity(0.28)).frame(width: 1, height: max(12, baseUnit * 0.72))
                     Text("\(HostHardwareInfo.memoryGB) GB")
                     Rectangle().fill(Theme.text.opacity(0.28)).frame(width: 1, height: max(12, baseUnit * 0.72))
-                    Text("macOS")
+                    Text(HostHardwareInfo.osLabel)
                 }
                 .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
                 .foregroundColor(Theme.textMuted)

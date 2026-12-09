@@ -30,6 +30,13 @@ enum Resources {
             if let url = bundle.url(forResource: name, withExtension: ext, subdirectory: subdirectory) { return url }
             if let url = bundle.url(forResource: name, withExtension: ext) { return url }
         }
+        // 单元测试进程的 Bundle.main 是工具链里的测试运行器，上面两条路径都找不到；
+        // 这时改用 SwiftPM 为本模块生成的资源包访问器（它在找不到时会直接中止，所以只在测试运行器里用）
+        if Bundle.main.executableURL?.lastPathComponent == "swiftpm-testing-helper" {
+            let module = Bundle.module
+            if let url = module.url(forResource: name, withExtension: ext, subdirectory: subdirectory) { return url }
+            return module.url(forResource: name, withExtension: ext)
+        }
         return nil
     }
 }

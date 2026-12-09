@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 偏好设置窗口的界面状态（CLT SDK 缺少 @State 宏插件，统一由 ObservableObject 持有）
 @MainActor
@@ -7,6 +8,7 @@ final class PrefsState: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
         case widgets
         case canvas
+        case background
         case general
         var id: String { rawValue }
     }
@@ -66,21 +68,26 @@ final class WindowEditingController: ObservableObject {
     }
 }
 
-/// 偏好设置：组件与排版 / 画布与背景 / 通用，三个页面直接绑定 AppSettings 与 ProfileStoreModel，改动即时生效
+/// 偏好设置：组件与排版 / 画布 / 背景 / 通用，四个页面直接绑定 AppSettings 与 ProfileStoreModel，改动即时生效
 struct PreferencesView: View {
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var binder: DisplayBinder
     @StateObject private var state: PrefsState
 
-    init(binder: DisplayBinder, metrics: MetricsService, initialTab: PrefsState.Tab, editing: WindowEditingController, onUnlock: @escaping () -> Void) {
+    init(binder: DisplayBinder, metrics: MetricsService, initialTab: PrefsState.Tab, editing: WindowEditingController,
+         onUnlock: @escaping () -> Void, onNextBackground: @escaping () -> Void = {}, onShowUpdate: @escaping () -> Void = {}) {
         self.binder = binder
         _state = StateObject(wrappedValue: PrefsState(initialTab: initialTab))
         self.editing = editing
         self.onUnlock = onUnlock
+        self.onNextBackground = onNextBackground
+        self.onShowUpdate = onShowUpdate
     }
 
     private let editing: WindowEditingController
     private let onUnlock: () -> Void
+    private let onNextBackground: () -> Void
+    private let onShowUpdate: () -> Void
 
     var body: some View {
         let table = L10nTable(lang: settings.resolvedLanguage)
@@ -91,7 +98,10 @@ struct PreferencesView: View {
             CanvasTab(binder: binder, settings: settings, onUnlock: onUnlock, onLock: { editing.onLock?() })
                 .tabItem { Label(table.t(.tabCanvas), systemImage: "rectangle.inset.filled") }
                 .tag(PrefsState.Tab.canvas)
-            GeneralTab(binder: binder, settings: settings, state: state)
+            BackgroundTab(binder: binder, onNextBackground: onNextBackground)
+                .tabItem { Label(table.t(.tabBackground), systemImage: "photo.on.rectangle.angled") }
+                .tag(PrefsState.Tab.background)
+            GeneralTab(binder: binder, settings: settings, state: state, onShowUpdate: onShowUpdate)
                 .tabItem { Label(table.t(.tabGeneral), systemImage: "gearshape") }
                 .tag(PrefsState.Tab.general)
         }
@@ -432,20 +442,6 @@ private struct CanvasTab: View {
                 .pickerStyle(.segmented)
             }
 
-            Section(l10n.t(.menuBackground)) {
-                Picker(l10n.t(.menuBackground), selection: Binding(
-                    get: { profile.background },
-                    set: { raw in
-                        if let theme = BackgroundTheme(rawValue: raw) {
-                            profiles.setBackground(theme, for: targetID)
-                        }
-                    }
-                )) {
-                    ForEach(BackgroundTheme.allCases) { Text($0.title(l10n)).tag($0.rawValue) }
-                }
-                .labelsHidden()
-            }
-
             Section(l10n.t(.layoutLabel)) {
                 Picker(l10n.t(.layoutLabel), selection: Binding(
                     get: { profile.layout },
@@ -522,6 +518,8 @@ private struct GeneralTab: View {
     @ObservedObject var binder: DisplayBinder
     @ObservedObject var settings: AppSettings
     @ObservedObject var state: PrefsState
+    @ObservedObject private var updater = ReleaseUpdater.shared
+    let onShowUpdate: () -> Void
 
     @Environment(\.l10n) private var l10n
 
@@ -573,7 +571,315 @@ private struct GeneralTab: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
+
+            // 软件更新：自动检查可关；手动检查在这里和菜单栏都有入口，全程不发系统通知
+            Section(l10n.t(.updateSection)) {
+                Toggle(l10n.t(.autoCheckUpdates), isOn: $settings.autoCheckUpdates)
+                HStack(alignment: .top) {
+                    Text(updateStatusText)
+                        .font(.callout)
+                        .foregroundColor(updateStatusColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 12)
+                    Button(l10n.t(.checkNow)) { updater.checkNow() }
+                        .disabled(updater.state.isBusy)
+                }
+                if case .needsInstallableLocation = updater.state {
+                    Text(l10n.t(.updateReadOnlyHint))
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if updater.state.available != nil {
+                    HStack {
+                        Button(l10n.t(.updateOpenButton)) { onShowUpdate() }
+                        Spacer()
+                    }
+                }
+                Text(l10n.f(.lastCheckedAt, updater.lastChecked?.formatted(date: .abbreviated, time: .shortened) ?? l10n.t(.lastCheckedNever)))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
         .formStyle(.grouped)
+    }
+
+    private var updateStatusText: String {
+        switch updater.state {
+        case .idle: return ""
+        case .checking: return l10n.t(.checkingUpdate)
+        case .upToDate(let version): return l10n.f(.upToDate, version.hasPrefix("v") ? version : "v\(version)")
+        case .available(let update), .needsInstallableLocation(let update): return l10n.f(.updateFoundFormat, "v\(update.version)")
+        case .downloading(let received, let total):
+            return l10n.f(.updateStageDownloading, "\(Int(Double(received) / Double(max(total, 1)) * 100))%")
+        case .verifying: return l10n.t(.updateStageVerifying)
+        case .installing: return l10n.t(.updateStageInstalling)
+        case .failed(let failure, let detail): return l10n.f(.updateCheckFailed, UpdateFailure.text(failure, detail: detail, table: l10n))
+        }
+    }
+
+    private var updateStatusColor: Color {
+        if case .failed = updater.state { return .orange }
+        if updater.state.available != nil { return .primary }
+        return .secondary
+    }
+}
+
+// MARK: - 背景
+
+/// 背景页的纯界面状态
+@MainActor
+final class BackgroundTabState: ObservableObject {
+    @Published var videoPickerShown = false
+}
+
+/// 背景页：主题画廊、动效档位（静态 / 轻量动态 / 着色器 / 视频）、流速、暗化、视频源与定时轮播
+private struct BackgroundTab: View {
+    @ObservedObject var binder: DisplayBinder
+    let onNextBackground: () -> Void
+    @ObservedObject private var profiles = ProfileStoreModel.shared
+    @ObservedObject private var environment = MotionEnvironment.shared
+    @ObservedObject private var engineStatus = BackgroundEngineStatus.shared
+    @StateObject private var ui = BackgroundTabState()
+
+    @Environment(\.l10n) private var l10n
+
+    private var targetID: CGDirectDisplayID { binder.target?.displayID ?? 0 }
+    private var profile: DisplayProfile { profiles.profile(for: targetID) }
+
+    var body: some View {
+        let screen = binder.target
+        let screenLabel = screen.map { "\($0.displayName(l10n)) · \(Int($0.frame.width)) × \(Int($0.frame.height))" } ?? "—"
+        Form {
+            Section {
+                themeGallery
+            } header: {
+                HStack {
+                    Text(l10n.t(.backgroundThemeSection))
+                    Spacer()
+                    Text(screenLabel).font(.caption).foregroundColor(.secondary)
+                }
+            }
+
+            Section {
+                Picker(l10n.t(.motionSection), selection: profileBinding(\.backgroundMotion)) {
+                    ForEach(BackgroundMotion.allCases) { Text($0.title(l10n)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                if let hint = demotionHint {
+                    Label(hint, systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                }
+                if profile.backgroundMotion != .still {
+                    HStack {
+                        Text(l10n.t(.motionSpeed))
+                        Slider(value: profileBinding(\.motionSpeed), in: 0.25...3.0, step: 0.05)
+                        Text(speedLabel)
+                            .monospacedDigit()
+                            .foregroundColor(.secondary)
+                            .frame(width: 96, alignment: .trailing)
+                    }
+                }
+                HStack {
+                    Text(l10n.t(.dimmingLabel))
+                    Slider(value: profileBinding(\.backgroundDimming), in: 0.5...1.6, step: 0.02)
+                    Text(String(format: "%.2f×", profile.backgroundDimming))
+                        .monospacedDigit()
+                        .foregroundColor(.secondary)
+                        .frame(width: 48, alignment: .trailing)
+                }
+                if profile.backgroundMotion == .video {
+                    videoRows
+                }
+            } header: {
+                Text(l10n.t(.motionSection))
+            }
+
+            Section {
+                slideshow
+            } header: {
+                Text(l10n.t(.slideshowSection))
+            }
+        }
+        .formStyle(.grouped)
+        .fileImporter(isPresented: $ui.videoPickerShown, allowedContentTypes: [.movie], allowsMultipleSelection: false) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            // 选中文件后立刻做一份安全范围书签；书签创建失败时视频在下次启动后将无法访问
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+            guard let source = VideoBackdropSource.make(url: url) else {
+                Log.warn("video bookmark creation failed: \(url.lastPathComponent)")
+                return
+            }
+            BackgroundEngineStatus.shared.clearVideoFailure()
+            profiles.update(for: targetID) { profile in
+                profile.videoSource = source
+            }
+            Log.info("video backdrop source set file=\(source.fileName)")
+        }
+    }
+
+    private func profileBinding<T>(_ keyPath: WritableKeyPath<DisplayProfile, T>) -> Binding<T> {
+        Binding(
+            get: { profile[keyPath: keyPath] },
+            set: { value in profiles.update(for: targetID) { $0[keyPath: keyPath] = value } }
+        )
+    }
+
+    // MARK: 主题画廊
+
+    private var themeGallery: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+            ForEach(BackgroundTheme.allCases) { theme in
+                ThemeTile(theme: theme, selected: profile.background == theme.rawValue, table: l10n) {
+                    profiles.setBackground(theme, for: targetID)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    // MARK: 动效
+
+    /// 实际生效的档位：先按着色器可用性修正，再套环境降级
+    private var effectiveMotion: BackgroundMotion {
+        var requested = profile.backgroundMotion
+        if requested == .shader && engineStatus.shaderUnavailable { requested = .subtle }
+        return BackgroundPolicy.effectiveMotion(
+            requested: requested, lowPower: environment.lowPower, reduceMotion: environment.reduceMotion
+        )
+    }
+
+    /// 所选档位被临时改变时，说明原因
+    private var demotionHint: String? {
+        let requested = profile.backgroundMotion
+        if requested == .shader && engineStatus.shaderUnavailable {
+            return l10n.f(.demotedNoShader, BackgroundMotion.subtle.title(l10n))
+        }
+        let effective = effectiveMotion
+        guard effective != requested else { return nil }
+        if environment.reduceMotion && requested != .video {
+            return l10n.f(.demotedReduceMotion, effective.title(l10n))
+        }
+        return l10n.f(.demotedLowPower, effective.title(l10n))
+    }
+
+    /// 流速档位与倍率，如「标准 · 1.00×」
+    private var speedLabel: String {
+        let speed = profile.motionSpeed
+        let tier: L10nKey = speed < 0.75 ? .motionSpeedSlow : (speed < 1.5 ? .motionSpeedNormal : .motionSpeedFast)
+        return "\(l10n.t(tier)) · \(String(format: "%.2f×", speed))"
+    }
+
+    @ViewBuilder
+    private var videoRows: some View {
+        if let source = profile.videoSource {
+            HStack {
+                Image(systemName: "film")
+                    .foregroundColor(.secondary)
+                Text(source.fileName)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 8)
+                Button(l10n.t(.videoClear)) {
+                    profiles.update(for: targetID) { $0.videoSource = nil }
+                }
+            }
+        } else {
+            Text(l10n.t(.videoNone))
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        Button(l10n.t(.videoChoose)) { ui.videoPickerShown = true }
+        Text(l10n.t(.videoHint))
+            .font(.caption)
+            .foregroundColor(.secondary)
+        if let failure = engineStatus.videoFailure {
+            Label(l10n.f(.videoUnplayable, failure.reason), systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundColor(.orange)
+        }
+    }
+
+    // MARK: 轮播
+
+    private var slideshow: some View {
+        let picked = profile.slideshow.themes
+        return Group {
+            Picker(l10n.t(.slideshowSection), selection: profileBinding(\.slideshow.interval)) {
+                ForEach(SlideshowInterval.allCases) { Text($0.title(l10n)).tag($0) }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), alignment: .leading, spacing: 6) {
+                ForEach(BackgroundTheme.imageThemes) { theme in
+                    Toggle(
+                        theme.title(l10n),
+                        isOn: Binding(
+                            get: { picked.contains(theme.rawValue) },
+                            set: { on in
+                                profiles.update(for: targetID) { profile in
+                                    if on {
+                                        if !profile.slideshow.themes.contains(theme.rawValue) {
+                                            profile.slideshow.themes.append(theme.rawValue)
+                                        }
+                                    } else {
+                                        profile.slideshow.themes.removeAll { $0 == theme.rawValue }
+                                    }
+                                }
+                            }
+                        )
+                    )
+                    .toggleStyle(.checkbox)
+                }
+            }
+            Text(l10n.t(.slideshowAllHint))
+                .font(.caption)
+                .foregroundColor(.secondary)
+            Button(l10n.t(.menuNextBackground)) { onNextBackground() }
+                .disabled(binder.target == nil)
+        }
+    }
+}
+
+/// 主题画廊里的一格：缩略图 + 名称，当前主题描边高亮
+private struct ThemeTile: View {
+    let theme: BackgroundTheme
+    let selected: Bool
+    let table: L10nTable
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 5) {
+                Color.clear
+                    .frame(height: 46)
+                    .overlay {
+                        if theme == .solid {
+                            BackdropView.solidBackground
+                        } else if let image = BackdropImageStore.image(
+                            theme: theme.rawValue, viewport: CGSize(width: 220, height: 46), scale: 2, regular: false
+                        ) {
+                            Image(decorative: image, scale: 1)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            BackdropView.solidBackground
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(selected ? Color.accentColor : Color.primary.opacity(0.10), lineWidth: selected ? 2 : 1)
+                    )
+                Text(theme.title(table))
+                    .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(theme.title(table))
     }
 }

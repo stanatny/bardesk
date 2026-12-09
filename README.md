@@ -12,10 +12,12 @@ Turn any display — an ultra-wide strip monitor under your main screen, or the 
 - **Two skins, one data set.**
   - **Skin A · Dial** — 12-hour 3-hand analog clock (smooth Core Animation sweep + 24-hour outer day-progress ring), radial per-core CPU gauge, isometric memory stack, concentric disk arcs, dual-curve network chart.
   - **Skin B · Matrix** — dot-matrix clock with 24-hour ruler, 14-row LED CPU bars, DIMM-tray memory cells, 100-cell disk grid, 30-bar network chart.
-- **Skins and backgrounds are independent.** Solid color or any bundled theme (Nebula, Aurora, Soft Aurora, Synthwave, Chrome Flow, Abyss, Datastream), saved per display.
+- **Skins and backgrounds are independent.** Solid color or any of 12 bundled themes — Nebula, Aurora, Soft Aurora, Synthwave, Chrome Flow, Abyss, Datastream, Solar Corona, Cyber Night, Arctic Glacier, Amethyst Dust, Jade Mist — picked from a thumbnail gallery and saved per display.
+- **Living backgrounds, your call.** Each display can stay still, add a subtle Core Animation layer of drifting light (the default), run a 24 fps Metal shader, or loop a local video. Motion steps down automatically on low power or with Reduce Motion, and pauses while the window is hidden or the Mac is asleep. Themes can rotate every 15 / 30 / 60 minutes or on wake, with a 1.2 s crossfade.
 - **Pinned on top.** The dashboard covers the whole display, including the menu bar and Dock, and stays above other apps. Toggle "Stay on top" off to use it as a normal window.
 - **Global hotkey.** `⌥ Esc` (configurable) shows or hides the dashboard from any app.
-- **Live metrics, low footprint.** CPU per core, unified memory, disk usage, and network connection status (Wi-Fi / wired / cellular / offline) update every second. Load-colored elements turn green → yellow → red at 60 % / 85 %. Idle CPU is around 0.5 % with ~35 MB memory.
+- **Live metrics, low footprint.** Clock, per-core CPU, unified memory, network status and throughput, disk, GPU, battery, system power, power + temperature, temperature + fan — ten widgets in all. Enable only what you need and only those are sampled. Load-colored elements turn green → yellow → red at 60 % / 85 %. Idle CPU is around 0.5 % with ~26 MB memory, with or without the default subtle motion.
+- **Silent updates.** bardesk checks GitHub Releases in the background and never posts system notifications: a small dot on the menu bar icon and a highlighted menu item appear when a new version is ready. The download is verified against its checksum and code signature, swapped in atomically, and rolled back automatically if the swap fails.
 - **Native, lightweight build.** Pure Swift (SwiftUI + AppKit), Swift Package, no Xcode project, no third-party runtime dependencies. Runs on Apple Silicon Macs with macOS 14 or later.
 
 ![Skin B · Matrix on a strip display](docs/assets/readme/skin-b-strip.png)
@@ -33,6 +35,8 @@ bardesk is **not signed with an Apple Developer certificate** and is not notariz
 
 You only do this once. On macOS 14 or older you can instead right-click the app and choose **Open**.
 
+Once installed, bardesk keeps itself up to date: it checks for new releases 10 seconds after launch and then every 6 hours (turn it off in Preferences → General), and installs on request after a checksum and signature check. In-app updates need bardesk to live in a writable location such as Applications.
+
 Alternative from Terminal (removes the download quarantine flag):
 
 ```bash
@@ -49,10 +53,11 @@ Everything lives in the menu bar icon:
 
 - **Show / hide** — `⌥ Esc`
 - **Skin** — Dial or Matrix
-- **Background** — solid or a theme
+- **Background** — solid or one of 12 themes, plus *Next background*
 - **Screen** — move the dashboard to another display, or *Choose display again…*
 - **Stay on top** — cover the menu bar and other apps, or behave like a normal window
-- **Preferences…** — `⌘ ,` (stay on top, launch at login, refresh interval, network cell mode, display, skin, background, layout, scale, hotkey)
+- **Check for Updates…**
+- **Preferences…** — `⌘ ,` (widgets and layout, canvas, background and motion, slideshow, stay on top, launch at login, refresh interval, network cell mode, language, hotkey, software update)
 - **Open log file** — `~/Library/Logs/bardesk/bardesk.log`
 - **Quit**
 
@@ -60,9 +65,11 @@ Everything lives in the menu bar icon:
 
 ## Layouts
 
-**Strip layout (1920×480 and other ultra-wide panels)** — five equal columns: time, CPU, memory, network, disk.
+**Strip layout (1920×480 and other ultra-wide panels)** — one row (or several) of equal cells. Four presets — Lite (4), Classic (5), Developer (6) and Wide 4×2 — plus a free grid: choose the widgets, drag them into order, let one span two columns, or set the column and row counts by hand.
 
-**Regular layout (standard displays)** — large clock header with day/week progress, then an equal 4×2 grid; GPU, battery, power/thermal and an expansion slot are reserved for a later phase.
+**Regular layout (standard displays)** — large clock header with day/week progress, then a grid that can hold all ten widgets.
+
+**Custom canvas** — instead of covering the whole display, dock a window of a given size to any of nine anchor points, with an offset and a corner radius. Unlock it to drag or resize, lock it again, and the position is remembered per display.
 
 The layout is chosen automatically from the display's aspect ratio and can be forced in Preferences. Content scales with the display height, so the same dashboard reads well on 1× low-DPI panels and on Retina screens; a 75 %–200 % scale override is available per display.
 
@@ -109,8 +116,7 @@ Performance targets on the reference machine (M4 Max, 1920×480 1× panel): idle
 
 ## Roadmap
 
-- GPU, battery, power/thermal cells (reserved in the layout today)
-- Animated themes and custom theme packs
+- Custom theme packs and user-imported background images
 - Multi-display dashboards (one window per display)
 - Intel builds
 
