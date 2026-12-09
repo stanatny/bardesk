@@ -88,6 +88,8 @@ cd bardesk
 
 构建脚本把 Swift Package 的 release 产物组装成 `.app`，并做 ad-hoc 签名——Apple Silicon 上必须有签名，但不需要任何证书。
 
+单元测试用 Swift Testing，同样只需要 Command Line Tools：`./scripts/test.sh`。
+
 ## 实现概要
 
 - **应用外壳**——AppKit 生命周期 + 菜单栏图标；仪表桌面是一个无边框 `NSWindow`，锁定在目标屏的 frame 上，置顶时层级高于菜单栏。

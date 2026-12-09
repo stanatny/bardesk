@@ -103,9 +103,10 @@ final class IOHIDThermalClient {
         }
         runLoop.add(timer, forMode: .default)
 
+        // 常驻 runloop：只在定时器到期时醒来处理采样，不做周期性空转；
+        // stop() 通过 CFRunLoopStop 唤醒，即使唤醒信号早于进入 runloop，下一次定时器触发后也会退出
         while !stopRequested.isSet {
-            // 分段运行 runloop，既能处理定时器，也便于及时响应停止请求
-            _ = runLoop.run(mode: .default, before: Date(timeIntervalSinceNow: 0.5))
+            _ = runLoop.run(mode: .default, before: .distantFuture)
         }
 
         timer.invalidate()

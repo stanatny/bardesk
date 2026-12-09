@@ -144,7 +144,8 @@ struct DesignText: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .frame(width: size.width, height: fontSize * 1.25, alignment: alignment)
-            .offset(x: dx, y: centerY - fontSize * 0.625)
+            // ZStack 会把这个全宽子视图居中，需要按容器中心而不是子视图自身高度换算纵向偏移
+            .offset(x: dx, y: centerY - size.height / 2)
     }
 }
 

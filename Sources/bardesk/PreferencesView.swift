@@ -19,10 +19,11 @@ final class PrefsState: ObservableObject {
     }
 }
 
-/// 解锁态下窗口拖动的状态持有者：记录手势起点的窗口原点，按位移平移窗口
+/// 解锁态下窗口拖动 / 缩放的状态持有者：记录手势起点的窗口矩形，按位移平移或缩放
 @MainActor
 final class WindowEditingController: ObservableObject {
     private var dragBase: NSPoint?
+    private var resizeBase: NSRect?
     weak var window: NSWindow?
     /// 用户点击「重新锁定」后的回调
     var onLock: (() -> Void)?
@@ -42,6 +43,26 @@ final class WindowEditingController: ObservableObject {
 
     func endDrag() {
         dragBase = nil
+    }
+
+    func beginResize() {
+        guard resizeBase == nil else { return }
+        resizeBase = window?.frame
+    }
+
+    /// 拉右下角缩放：窗口左上角保持不动，宽高跟随手势，并限制在所在屏幕内
+    func resize(translation: CGSize) {
+        guard let base = resizeBase, let window else { return }
+        let limit = window.screen?.visibleFrame ?? base
+        let width = min(max(base.width + translation.width, 320), limit.width)
+        let height = min(max(base.height - translation.height, 120), limit.height)
+        var origin = base.origin
+        origin.y = base.maxY - height
+        window.setFrame(NSRect(origin: origin, size: CGSize(width: width, height: height)), display: true)
+    }
+
+    func endResize() {
+        resizeBase = nil
     }
 }
 
@@ -75,7 +96,7 @@ struct PreferencesView: View {
                 .tag(PrefsState.Tab.general)
         }
         .environment(\.l10n, table)
-        .frame(minWidth: 640, idealWidth: 720, minHeight: 640, idealHeight: 800)
+        .frame(minWidth: 640, idealWidth: 720, minHeight: 640, idealHeight: 860)
     }
 }
 
@@ -112,7 +133,7 @@ private struct WidgetsTab: View {
                     }
                 )) {
                     ForEach(binder.screens, id: \.displayID) { screen in
-                        Text("\(screen.localizedName)  ·  \(Int(screen.frame.width))×\(Int(screen.frame.height))").tag(screen.displayID)
+                        Text("\(screen.displayName(l10n))  ·  \(Int(screen.frame.width))×\(Int(screen.frame.height))").tag(screen.displayID)
                     }
                 }
                 .labelsHidden()
@@ -152,18 +173,18 @@ private struct WidgetsTab: View {
                             canMoveDown: index < ordered.count - 1,
                             onToggle: { setEnabled(id, $0) },
                             onSpan: { span in profiles.update(for: targetID) { $0.widgetSpans[id] = span == 2 ? 2 : nil; $0.preset = nil } },
-                            onMoveUp: { move(from: index, to: index - 1, list: ordered) },
-                            onMoveDown: { move(from: index, to: index + 1, list: ordered) }
+                            onMoveUp: { profiles.update(for: targetID) { $0.swapWidgets(index, index - 1, layout: layout) } },
+                            onMoveDown: { profiles.update(for: targetID) { $0.swapWidgets(index, index + 1, layout: layout) } }
                         )
                     }
                     // macOS 上 List 直接支持拖拽排序（onMove），无需编辑态；方向箭头是等价的无障碍入口
                     .onMove { source, destination in
-                        move(source: source, destination: destination, list: ordered)
+                        profiles.update(for: targetID) { $0.moveWidgets(from: source, to: destination, layout: layout) }
                     }
                     .deleteDisabled(true)
                 }
                 .listStyle(.inset)
-                .frame(height: max(64, CGFloat(ordered.count) * 54 + 14))
+                .frame(height: max(60, CGFloat(ordered.count) * 46 + 12))
 
                 if hasBattery == false && !profile.forcedWidgets.contains(.battery) {
                     HStack(spacing: 8) {
@@ -201,8 +222,10 @@ private struct WidgetsTab: View {
 
     private var presetChips: some View {
         HStack(spacing: 8) {
+            // 未手动改动过（preset 为 nil）时，高亮与当前默认组件一致的那套预设
+            let effectivePreset = profile.preset ?? (layout == .regular ? LayoutPreset.wide4x2 : .classic5)
             ForEach(LayoutPreset.allCases) { preset in
-                let selected = profile.preset == preset
+                let selected = effectivePreset == preset
                 Button {
                     profiles.applyPreset(preset, for: targetID)
                 } label: {
@@ -225,52 +248,14 @@ private struct WidgetsTab: View {
         }
     }
 
-    /// 开关组件：开启时按默认顺序插回原位，并视为用户明确要求显示；关闭时停止对应数据源采样
+    /// 开关组件（逻辑在 DisplayProfile，便于单元测试）
     private func setEnabled(_ id: WidgetID, _ on: Bool) {
         profiles.update(for: targetID) { profile in
-            var list = profile.enabledWidgets.isEmpty ? DisplayProfile.defaultWidgets(for: layout) : profile.enabledWidgets
             if on {
-                if !list.contains(id) {
-                    let canonical = DisplayProfile.defaultWidgets(for: .regular)
-                    let rank = canonical.firstIndex(of: id) ?? canonical.count
-                    if let insertAt = list.firstIndex(where: { (canonical.firstIndex(of: $0) ?? Int.max) > rank }) {
-                        list.insert(id, at: insertAt)
-                    } else {
-                        list.append(id)
-                    }
-                }
-                if id == .battery {
-                    profile.forcedWidgets.insert(.battery)
-                }
-            } else if list.count > 1 {
-                // 至少保留一个组件：空列表表示「使用默认组件」
-                list.removeAll { $0 == id }
-                profile.forcedWidgets.remove(id)
-                profile.widgetSpans[id] = nil
+                profile.enableWidget(id, layout: layout)
+            } else {
+                profile.disableWidget(id, layout: layout)
             }
-            profile.enabledWidgets = list
-            profile.preset = nil
-        }
-    }
-
-    /// 拖拽排序回调（List.onMove 的目标下标遵循「插入到该下标之前」的约定）
-    private func move(source: IndexSet, destination: Int, list current: [WidgetID]) {
-        var list = current
-        list.move(fromOffsets: source, toOffset: destination)
-        profiles.update(for: targetID) { profile in
-            profile.enabledWidgets = list
-            profile.preset = nil
-        }
-    }
-
-    /// 方向箭头：与直接相邻的一项交换位置
-    private func move(from index: Int, to other: Int, list current: [WidgetID]) {
-        guard current.indices.contains(index), current.indices.contains(other) else { return }
-        var list = current
-        list.swapAt(index, other)
-        profiles.update(for: targetID) { profile in
-            profile.enabledWidgets = list
-            profile.preset = nil
         }
     }
 
@@ -364,29 +349,32 @@ private struct CanvasTab: View {
 
     var body: some View {
         let screen = binder.target
-        let screenLabel = screen.map { "\($0.localizedName) · \(Int($0.frame.width)) × \(Int($0.frame.height))" } ?? "—"
+        let screenLabel = screen.map { "\($0.displayName(l10n)) · \(Int($0.frame.width)) × \(Int($0.frame.height))" } ?? "—"
         Form {
             Section {
-                Group {
-                    Picker(l10n.t(.canvasSize), selection: Binding(
-                        get: { profile.canvas.mode },
-                        set: { mode in
-                            profiles.update(for: targetID) { profile in
-                                profile.canvas.mode = mode
-                                if mode == .custom, let screen = binder.target,
-                                   profile.canvas.width > screen.frame.width || profile.canvas.height > screen.frame.height {
-                                    profile.canvas.width = min(profile.canvas.width, screen.frame.width)
-                                    profile.canvas.height = min(profile.canvas.height, screen.frame.height)
-                                }
+                Picker(l10n.t(.canvasSize), selection: Binding(
+                    get: { profile.canvas.mode },
+                    set: { mode in
+                        profiles.update(for: targetID) { profile in
+                            profile.canvas.mode = mode
+                            // 切到自定义尺寸时，把超出当前屏幕的宽高收进屏幕范围
+                            if mode == .custom, let screen = binder.target,
+                               profile.canvas.width > screen.frame.width || profile.canvas.height > screen.frame.height {
+                                profile.canvas.width = min(profile.canvas.width, screen.frame.width)
+                                profile.canvas.height = min(profile.canvas.height, screen.frame.height)
                             }
                         }
-                    )) {
-                        Text(l10n.t(.canvasFullScreen)).tag(CanvasMode.fullScreen)
-                        Text(l10n.t(.canvasCustom)).tag(CanvasMode.custom)
                     }
-                    .pickerStyle(.segmented)
+                )) {
+                    Text(l10n.t(.canvasFullScreen)).tag(CanvasMode.fullScreen)
+                    Text(l10n.t(.canvasCustom)).tag(CanvasMode.custom)
+                }
+                .pickerStyle(.segmented)
+                .disabled(unlocked)
 
-                    if profile.canvas.mode == .custom {
+                if profile.canvas.mode == .custom {
+                    // 解锁拖动期间以窗口实际位置为准，重新锁定后才可编辑数值
+                    Group {
                         HStack(spacing: 12) {
                             numberField(l10n.t(.canvasWidth), value: canvasBinding(\.width), range: CanvasConfig.widthRange, step: 20)
                             numberField(l10n.t(.canvasHeight), value: canvasBinding(\.height), range: CanvasConfig.heightRange, step: 20)
@@ -414,11 +402,11 @@ private struct CanvasTab: View {
                                 .frame(width: 64, alignment: .trailing)
                         }
                     }
+                    .disabled(unlocked)
                 }
-                .disabled(unlocked)   // 解锁拖动期间以窗口实际位置为准，重新锁定后才可编辑数值
+            }
 
-                Divider()
-
+            Section {
                 HStack {
                     if unlocked {
                         Button(l10n.t(.lockWindow)) { onLock() }

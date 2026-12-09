@@ -111,7 +111,8 @@ struct MatrixDesignText: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .frame(width: size.width, height: fontSize * 1.25, alignment: alignment)
-            .offset(x: dx, y: centerY - fontSize * 0.625)
+            // ZStack 会把这个全宽子视图居中，需要按容器中心而不是子视图自身高度换算纵向偏移
+            .offset(x: dx, y: centerY - size.height / 2)
     }
 }
 
@@ -187,7 +188,10 @@ struct MatrixGPUView: View, Equatable {
             miniBar(y: 106, label: "RND", percent: Int(device), color: color, axisColor: MatrixPalette.axis)
             miniBar(y: 123, label: "TLR", percent: max(0, min(100, tilerPercent)), color: MatrixPalette.cyan, axisColor: MatrixPalette.axis)
 
-            MatrixDesignText(text: "SHADERS", color: MatrixPalette.axis, size: size, space: s, x: 2, baseline: 157, anchor: .start, designSize: 13.5, floor: 14)
+            // 舞台很小时（如 8 列窄格）省略装饰性脚注，避免与 RND / TLR 标签挤在一起
+            if s.k >= 0.75 {
+                MatrixDesignText(text: "SHADERS", color: MatrixPalette.axis, size: size, space: s, x: 2, baseline: 157, anchor: .start, designSize: 13.5, floor: 14)
+            }
             MatrixDesignText(text: "VRAM \(vramText)", color: MatrixPalette.axis, size: size, space: s, x: 318, baseline: 157, anchor: .end, designSize: 13.5, floor: 14)
         }
         .frame(width: size.width, height: size.height)

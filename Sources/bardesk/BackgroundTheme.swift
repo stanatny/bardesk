@@ -26,7 +26,7 @@ enum NetworkDisplayPreference: String, CaseIterable, Identifiable {
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
 
-    private let defaults = UserDefaults.standard
+    private let defaults = BardeskDefaults.standard
     private var localeCancellable: AnyCancellable?
 
     @Published var pinned: Bool {

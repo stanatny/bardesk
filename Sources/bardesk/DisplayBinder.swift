@@ -189,6 +189,65 @@ struct DisplayProfile: Codable, Equatable {
         return orderedWidgets(layout: layout).filter { !($0 == .battery && hideBattery) }
     }
 
+    // MARK: 组件列表编辑（偏好设置「组件与排版」页调用）
+
+    /// 把「空列表 = 使用默认组件」落实成显式列表
+    private func explicitWidgets(layout: LayoutMode) -> [WidgetID] {
+        enabledWidgets.isEmpty ? Self.defaultWidgets(for: layout) : enabledWidgets
+    }
+
+    /// 开启组件：按默认顺序插回原位；电池视为用户明确要求显示（台式机上不再自动隐藏）；
+    /// 手动改动后布局预设记为自定义
+    mutating func enableWidget(_ id: WidgetID, layout: LayoutMode) {
+        var list = explicitWidgets(layout: layout)
+        if !list.contains(id) {
+            let canonical = Self.defaultWidgets(for: .regular)
+            let rank = canonical.firstIndex(of: id) ?? canonical.count
+            if let insertAt = list.firstIndex(where: { (canonical.firstIndex(of: $0) ?? Int.max) > rank }) {
+                list.insert(id, at: insertAt)
+            } else {
+                list.append(id)
+            }
+        }
+        enabledWidgets = list
+        if id == .battery {
+            forcedWidgets.insert(.battery)
+        }
+        preset = nil
+    }
+
+    /// 关闭组件（对应数据源随即停止采样）。空列表表示「使用默认组件」，
+    /// 所以至少保留一个；返回是否真的关闭了
+    @discardableResult
+    mutating func disableWidget(_ id: WidgetID, layout: LayoutMode) -> Bool {
+        var list = explicitWidgets(layout: layout)
+        guard list.contains(id), list.count > 1 else { return false }
+        list.removeAll { $0 == id }
+        enabledWidgets = list
+        forcedWidgets.remove(id)
+        widgetSpans[id] = nil
+        preset = nil
+        return true
+    }
+
+    /// 拖拽排序（目标下标遵循「插入到该下标之前」的约定）
+    mutating func moveWidgets(from source: IndexSet, to destination: Int, layout: LayoutMode) {
+        var list = explicitWidgets(layout: layout)
+        guard let first = source.first, list.indices.contains(first), destination >= 0, destination <= list.count else { return }
+        list.move(fromOffsets: source, toOffset: destination)
+        enabledWidgets = list
+        preset = nil
+    }
+
+    /// 与相邻的一项交换位置（方向箭头）
+    mutating func swapWidgets(_ index: Int, _ other: Int, layout: LayoutMode) {
+        var list = explicitWidgets(layout: layout)
+        guard list.indices.contains(index), list.indices.contains(other) else { return }
+        list.swapAt(index, other)
+        enabledWidgets = list
+        preset = nil
+    }
+
     /// 该屏实际需要的指标数据源
     func requiredMetrics(layout: LayoutMode, hasBattery: Bool?) -> Set<MetricKind> {
         WidgetRegistry.requiredMetrics(for: effectiveWidgets(layout: layout, hasBattery: hasBattery))
@@ -226,7 +285,7 @@ struct DisplayProfile: Codable, Equatable {
 /// 按显示器持久化适配档
 final class DisplayProfileStore {
     static let shared = DisplayProfileStore()
-    private let defaults = UserDefaults.standard
+    private let defaults = BardeskDefaults.standard
 
     func profile(for id: CGDirectDisplayID) -> DisplayProfile {
         guard let data = defaults.data(forKey: "display.\(id)"),
@@ -332,12 +391,15 @@ final class DisplayBinder: ObservableObject {
         return false
     }
 
-    func bind(to screen: NSScreen) {
+    /// persist=false 用于调试运行：只绑定本次进程，不改动用户记住的目标屏
+    func bind(to screen: NSScreen, persist: Bool = true) {
         target = screen
         lastTargetFrame = screen.frame
         lastTargetScale = screen.backingScaleFactor
-        DisplayProfileStore.shared.remember(screen)
-        Log.info("user selected \(name(screen))")
+        if persist {
+            DisplayProfileStore.shared.remember(screen)
+        }
+        Log.info("user selected \(name(screen))\(persist ? "" : " (not persisted)")")
     }
 
     /// 自动候选：宽高比 ≥ 2.2 或高度 < 600 的屏（长条屏）
@@ -395,4 +457,13 @@ final class DisplayBinder: ObservableObject {
 extension Notification.Name {
     /// 目标屏重新解析成功（或分辨率/排列发生变化），窗口需要重新贴附并置顶
     static let bardeskDisplayReattached = Notification.Name("bardesk.displayReattached")
+}
+
+extension NSScreen {
+    /// 界面用的屏幕名称：部分 macOS 版本 localizedName 为空，此时回退为「显示器 N」
+    func displayName(_ t: L10nTable) -> String {
+        let name = localizedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let index = NSScreen.screens.firstIndex { $0.displayID == displayID }.map { $0 + 1 } ?? 1
+        return name.isEmpty ? "\(t.t(.displayFallback)) \(index)" : name
+    }
 }

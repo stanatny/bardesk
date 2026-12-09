@@ -29,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var appearanceDebounce: DispatchWorkItem?
 
     private var l10n: L10nTable { L10nTable(lang: settings.resolvedLanguage) }
+    /// 调试运行可用 BARDESK_PINNED 覆盖置顶状态（不写入设置）
+    private var isPinned: Bool { overrides.pinned ?? settings.pinned }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.info("launch version=\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") log=\(Log.logURL.path)")
@@ -76,16 +78,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 未选屏前不显示贴屏窗口
         window.hide()
-        observe()
-        if binder.bindInitial() {
-            if binder.target != nil {
-                hadTarget = true
-                appliedCanvas = nil
-                applyWindowGeometry()
-                window.show()
+        // 先确定目标屏、再订阅：订阅时的首个值就是目标屏。
+        // 若先订阅后绑定，首个空值会延后投递，此时已被标记为「有过目标屏」，会被误判成目标屏丢失而闪出选屏面板。
+        if let wanted = overrides.screen, let screen = Self.resolveScreen(wanted, in: binder.screens) {
+            // 调试运行：直接绑定指定屏，不弹选屏面板，也不写入用户的绑定
+            hadTarget = true
+            binder.bind(to: screen, persist: false)
+            observe()
+            if ProcessInfo.processInfo.environment["BARDESK_UNLOCKED"] == "1" {
+                // 调试截图：以「临时解锁」态启动，露出窗口顶部的拖动 / 锁定操作条
+                DispatchQueue.main.async { [weak self] in self?.unlockWindow() }
             }
         } else {
-            showPicker()
+            if let wanted = overrides.screen {
+                Log.warn("BARDESK_SCREEN=\(wanted) matches no screen; falling back to the saved binding")
+            }
+            let bound = binder.bindInitial()
+            hadTarget = bound
+            observe()
+            if !bound {
+                showPicker()
+            }
         }
     }
 
@@ -94,6 +107,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         metrics.stop()
         network.stop()
         AppleSMCClient.shared.close()
+    }
+
+    /// 按 BARDESK_SCREEN 解析目标屏：main = 主屏，其余按 NSScreen.screens 下标
+    static func resolveScreen(_ wanted: String, in screens: [NSScreen]) -> NSScreen? {
+        let raw = wanted.trimmingCharacters(in: .whitespaces)
+        if raw.lowercased() == "main" {
+            return NSScreen.main ?? screens.first
+        }
+        guard let index = Int(raw), screens.indices.contains(index) else { return nil }
+        return screens[index]
     }
 
     // MARK: - 无界面采集验收
@@ -107,6 +130,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         metrics.start(interval: settings.refreshInterval)
         let delay = ProcessInfo.processInfo.environment["BARDESK_DUMP_DELAY"].flatMap(Double.init) ?? 8
         Log.info("metrics probe started providers=all wide4x2 + thermalPower, dump in \(Int(delay))s")
+        // BARDESK_METRICS_PROBE=2：中途切到经典 5 格，验证「停用 GPU / 功耗 / 温度组件后对应采样器停止轮询」
+        if ProcessInfo.processInfo.environment["BARDESK_METRICS_PROBE"] == "2" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(2, delay / 2)) {
+                let classic = WidgetRegistry.requiredMetrics(for: LayoutPreset.classic5.widgets)
+                Log.info("metrics probe switching to classic5 metrics=\(classic.map(\.rawValue).sorted().joined(separator: ","))")
+                self.metrics.updateRequiredMetrics(classic)
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             self.logMetricsDump()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -124,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hosting = NSHostingView(rootView: AnyView(root))
         hostingRoot = hosting
         window = DashboardWindow(content: hosting)
-        window.pinned = settings.pinned
+        window.pinned = isPinned
         window.onCommandComma = { [weak self] in self?.openPreferences() }
         editing.window = window
         editing.onLock = { [weak self] in self?.lockWindow() }
@@ -218,7 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let screensMenu = NSMenu()
         for screen in binder.screens {
             let item = NSMenuItem(
-                title: "\(screen.localizedName) · \(Int(screen.frame.width))×\(Int(screen.frame.height))",
+                title: "\(screen.displayName(t)) · \(Int(screen.frame.width))×\(Int(screen.frame.height))",
                 action: #selector(switchScreen(_:)),
                 keyEquivalent: ""
             )
@@ -236,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let pin = NSMenuItem(title: t.t(.menuKeepOnTop), action: #selector(togglePinned), keyEquivalent: "")
         pin.target = self
-        pin.state = settings.pinned ? .on : .off
+        pin.state = isPinned ? .on : .off
         menu.addItem(pin)
 
         if binder.target != nil {
@@ -349,7 +380,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] pinned in
                 guard let self else { return }
-                self.window.pinned = pinned
+                self.window.pinned = self.isPinned
                 Log.info("pinned=\(pinned)")
                 self.rebuildMenu()
             }
@@ -520,12 +551,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        // BARDESK_L10N_PROBE=1：同一进程内「中文 → English → 中文」切换两次，
+        // 每次打印状态栏菜单标题并自截窗口，验证运行态即时切换、无需重启。须配合独立调试套件使用。
+        if env["BARDESK_L10N_PROBE"] == "1" {
+            let directory = env["BARDESK_L10N_PROBE_DIR"] ?? NSTemporaryDirectory()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                guard let self else { return }
+                self.logMenuTitles(phase: "initial")
+                self.settings.language = .en
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+                guard let self else { return }
+                self.logMenuTitles(phase: "after-switch-to-en")
+                Self.capture(window: self.window, to: directory + "/l10n-en.png")
+                self.settings.language = .zhHans
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                guard let self else { return }
+                self.logMenuTitles(phase: "after-switch-to-zh")
+                Self.capture(window: self.window, to: directory + "/l10n-zh.png")
+            }
+        }
+        // 调试运行：到达指定秒数后自动退出（配合自截使用，避免调试实例常驻菜单栏）
+        if let seconds = env["BARDESK_EXIT_AFTER"].flatMap(Double.init), seconds > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+                Log.info("debug run exiting after \(Int(seconds))s")
+                NSApp.terminate(nil)
+            }
+        }
         if env["BARDESK_METRICS_DUMP"] == "1" {
             let delay = env["BARDESK_DUMP_DELAY"].flatMap(Double.init) ?? 8
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                // 记录测量时窗口是否真实可见，避免把被遮挡时的低占用当成稳态数据
+                if let window = self?.window {
+                    Log.info("metrics dump context window visible=\(window.occlusionState.contains(.visible)) onScreen=\(window.isVisible) frame=\(Int(window.frame.width))x\(Int(window.frame.height)) canvas=\(self.map { $0.appliedCanvas.map { "\(Int($0.canvas.width))x\(Int($0.canvas.height)) \($0.canvas.mode.rawValue)" } ?? "-" } ?? "-")")
+                }
                 self?.logMetricsDump()
             }
         }
+    }
+
+    /// 打印状态栏菜单的顶层标题（验证菜单随语言设置即时重建）
+    private func logMenuTitles(phase: String) {
+        let titles = statusItem.menu?.items.map { $0.title.isEmpty ? "-" : $0.title } ?? []
+        Log.info("menu titles [\(phase)] lang=\(settings.resolvedLanguage == .zhHans ? "zh-Hans" : "en"): \(titles.joined(separator: " | "))")
     }
 
     /// 把当前快照的采集结果写一行日志，用于验收「GPU / SoC 温度 / 整机瓦数 / 风扇 RPM 返回真实数值」
@@ -647,7 +716,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onUnlock: { [weak self] in self?.unlockWindow() }
             )
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 720, height: 800),
+                contentRect: NSRect(x: 0, y: 0, width: 720, height: 910),
                 styleMask: [.titled, .closable, .resizable],
                 backing: .buffered,
                 defer: false
@@ -729,6 +798,12 @@ struct DashboardRoot: View {
                         .padding(.top, max(10, geo.size.height * 0.02))
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if binder.unlockedDisplayID != nil {
+                    WindowResizeHandle()
+                        .padding(6)
+                }
+            }
             .environment(\.l10n, table)
             // 隐藏按钮承接 ⌘,（窗口为 key 时生效）
             Button("") { openPrefs?() }
@@ -778,6 +853,31 @@ private struct WindowLockBar: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(.ultraThinMaterial, in: Capsule())
+    }
+}
+
+/// 解锁态右下角的缩放手柄：无边框窗口不依赖系统的边缘缩放，显式提供拖拽入口
+private struct WindowResizeHandle: View {
+    @EnvironmentObject private var editing: WindowEditingController
+    @Environment(\.l10n) private var l10n
+
+    var body: some View {
+        let resize = DragGesture(minimumDistance: 2)
+            .onChanged { value in
+                editing.beginResize()
+                editing.resize(translation: value.translation)
+            }
+            .onEnded { _ in
+                editing.endResize()
+            }
+        Image(systemName: "arrow.down.right")
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(.primary)
+            .frame(width: 30, height: 30)
+            .background(.ultraThinMaterial, in: Circle())
+            .contentShape(Circle())
+            .gesture(resize)
+            .help(l10n.t(.unlockHint))
     }
 }
 

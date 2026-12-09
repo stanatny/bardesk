@@ -75,7 +75,7 @@ enum L10nKey: String, CaseIterable {
     case networkTile, networkAuto, networkStatusOnly
     case languageLabel, langSystem
     case hotkeySection, hotkeyBossKey, hotkeyTaken, hotkeyHint
-    case unlockBarHint, layoutLabel, scaleLabel, autoScale, reorderStart, reorderDone, gridOverflow
+    case unlockBarHint, layoutLabel, scaleLabel, autoScale, reorderStart, reorderDone, gridOverflow, displayFallback
 }
 
 /// 多语言查表器：作为 SwiftUI 环境值下发，语言切换时整棵界面树随之刷新
@@ -227,7 +227,7 @@ struct L10nTable: Equatable {
         case .canvasCornerRadius: return "圆角"
         case .unlockWindow: return "解锁窗口以拖动 / 缩放"
         case .lockWindow: return "重新锁定"
-        case .unlockHint: return "解锁后可在窗口内拖动，拖边缘缩放；完成后再锁定。"
+        case .unlockHint: return "解锁后按住顶部操作条拖动窗口，拉右下角手柄缩放；完成后再锁定。位置与尺寸按屏幕记住。"
         case .pxUnit: return "px"
         case .keepOnTop: return "保持置顶（盖住菜单栏与其他应用）"
         case .launchAtLogin: return "开机启动"
@@ -243,7 +243,8 @@ struct L10nTable: Equatable {
         case .hotkeyBossKey: return "回桌键（显示 / 隐藏）"
         case .hotkeyTaken: return "快捷键被其他应用占用，请换一个"
         case .hotkeyHint: return "窗口内按 ⌘ , 打开本面板；菜单栏图标可随时访问。"
-        case .unlockBarHint: return "按住拖动窗口 · 拉边缘缩放"
+        case .unlockBarHint: return "按住拖动窗口"
+        case .displayFallback: return "显示器"
         case .layoutLabel: return "布局"
         case .scaleLabel: return "缩放"
         case .autoScale: return "自动 (100%)"
@@ -386,7 +387,7 @@ struct L10nTable: Equatable {
         case .canvasCornerRadius: return "Corner radius"
         case .unlockWindow: return "Unlock to drag / resize"
         case .lockWindow: return "Lock Again"
-        case .unlockHint: return "While unlocked, drag inside the window and pull its edges to resize; lock it again when done."
+        case .unlockHint: return "While unlocked, drag the top bar to move the window and pull the bottom-right handle to resize; lock it again when done. Position and size are remembered per screen."
         case .pxUnit: return "px"
         case .keepOnTop: return "Keep on top (cover the menu bar and other apps)"
         case .launchAtLogin: return "Launch at login"
@@ -402,7 +403,8 @@ struct L10nTable: Equatable {
         case .hotkeyBossKey: return "Boss key (show / hide)"
         case .hotkeyTaken: return "This hotkey is taken by another app, pick another"
         case .hotkeyHint: return "Press ⌘ , inside the window to open this panel; the menu bar icon is always available."
-        case .unlockBarHint: return "Drag to move · pull edges to resize"
+        case .unlockBarHint: return "Drag to move"
+        case .displayFallback: return "Display"
         case .layoutLabel: return "Layout"
         case .scaleLabel: return "Scale"
         case .autoScale: return "Auto (100%)"

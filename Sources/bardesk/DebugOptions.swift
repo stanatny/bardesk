@@ -1,5 +1,17 @@
 import AppKit
 
+/// 持久化存储入口。调试运行可用 BARDESK_DEFAULTS_SUITE 指定一套独立的 UserDefaults，
+/// 使自截 / 探针完全不读写用户的真实设置；未指定时就是标准存储。
+enum BardeskDefaults {
+    static let standard: UserDefaults = {
+        let suite = ProcessInfo.processInfo.environment["BARDESK_DEFAULTS_SUITE"] ?? ""
+        if !suite.isEmpty, let defaults = UserDefaults(suiteName: suite) {
+            return defaults
+        }
+        return UserDefaults.standard
+    }()
+}
+
 /// 启动时的调试 / 回归覆盖（环境变量）。只作用于本次进程，不写入用户配置。
 ///
 /// | 变量 | 含义 |
@@ -15,8 +27,14 @@ import AppKit
 /// | `BARDESK_BATTERY=0\|1` | 模拟台式机 / 笔记本电池能力 |
 /// | `BARDESK_PREVIEW_DATA=1` | 注入固定样例数据（含电池充电模拟态） |
 /// | `BARDESK_LANG=en\|zhHans` | 界面语言 |
-/// | `BARDESK_METRICS_PROBE=1` | 无界面采集验收：为宽屏全量组件采样一轮后写日志并退出 |
-/// | `BARDESK_SELF_CAPTURE=/path.png` | 启动后自截真实窗口 |
+/// | `BARDESK_SCREEN=0\|main` | 直接绑定目标屏，不弹选屏面板、不写入绑定 |
+/// | `BARDESK_DEFAULTS_SUITE=name` | 使用独立的 UserDefaults 套件，调试运行不读写用户真实设置 |
+/// | `BARDESK_PINNED=0\|1` | 本次运行的置顶状态（不写入设置） |
+/// | `BARDESK_UNLOCKED=1` | 以「临时解锁」态启动（露出拖动 / 锁定操作条），仅配合 `BARDESK_SCREEN` |
+/// | `BARDESK_METRICS_PROBE=1\|2` | 无界面采集验收：为宽屏全量组件采样后写日志退出；`=2` 时中途切到经典 5 格，验证停用组件即停采样 |
+/// | `BARDESK_EXIT_AFTER=10` | 到点自动退出（配合自截，避免调试实例常驻） |
+/// | `BARDESK_L10N_PROBE=1`（`BARDESK_L10N_PROBE_DIR=/dir`） | 同一进程内中 → 英 → 中切换，打印菜单标题并截窗；须配合 `BARDESK_DEFAULTS_SUITE` |
+/// | `BARDESK_SELF_CAPTURE=/path.png` | 启动后自截真实窗口（`BARDESK_CAPTURE_DELAY` 秒后，默认 3） |
 /// | `BARDESK_PREFS_CAPTURE=/path.png`（`BARDESK_PREFS_TAB=widgets\|canvas\|general`） | 自截偏好设置页 |
 struct LaunchOverrides {
     let layout: LayoutMode?
@@ -32,6 +50,10 @@ struct LaunchOverrides {
     let previewData: Bool
     /// `BARDESK_METRICS_PROBE=1`：无界面采集验收（不贴屏、不建菜单栏，采样后写日志退出）
     let metricsProbe: Bool
+    /// `BARDESK_SCREEN=0`（或 `main`）：直接绑定第 N 块屏 / 主屏，不弹选屏面板，也不写入绑定
+    let screen: String?
+    /// `BARDESK_PINNED=0|1`：本次运行的置顶状态（不写入设置）
+    let pinned: Bool?
     let networkPreference: NetworkDisplayPreference?
 
     static let current = LaunchOverrides(environment: ProcessInfo.processInfo.environment)
@@ -54,7 +76,9 @@ struct LaunchOverrides {
         canvas = Self.parseCanvas(env["BARDESK_CANVAS"])
         hasBattery = env["BARDESK_BATTERY"].flatMap { $0 == "0" ? false : ($0 == "1" ? true : nil) }
         previewData = env["BARDESK_PREVIEW_DATA"] == "1"
-        metricsProbe = env["BARDESK_METRICS_PROBE"] == "1"
+        metricsProbe = (env["BARDESK_METRICS_PROBE"] ?? "") != "" && env["BARDESK_METRICS_PROBE"] != "0"
+        screen = env["BARDESK_SCREEN"]
+        pinned = env["BARDESK_PINNED"].flatMap { $0 == "0" ? false : ($0 == "1" ? true : nil) }
         if env["BARDESK_NET_MODE"] == "status" {
             networkPreference = .statusOnly
         } else if env["BARDESK_NET_MODE"] == "traffic" {
@@ -203,7 +227,7 @@ enum PreviewData {
             ThermalChannel(id: "PMU-V", celsius: 61),
             ThermalChannel(id: "NAND-T", celsius: 52),
             ThermalChannel(id: "PMU2-D", celsius: 49),
-            ThermalChannel(id: "NAND-T", celsius: 46),
+            ThermalChannel(id: "PMU2-V", celsius: 46),
         ]
 
         let trend: [Double] = [14, 15, 18, 22, 19, 25, 31, 29, 24, 21, 23, 27, 34, 38, 35, 30, 26, 24, 28, 32, 30, 27, 25, 29, 31, 28, 27, 29, 28, 28.4]

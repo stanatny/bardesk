@@ -110,6 +110,88 @@ struct DisplayProfileDecodingTests {
     }
 }
 
+@Suite("组件列表编辑（偏好设置「组件与排版」）")
+struct WidgetListEditingTests {
+    @Test("开启组件时按默认顺序插回原位，布局预设变为自定义")
+    func enableInsertsAtCanonicalPosition() {
+        var profile = DisplayProfile()
+        profile.preset = .lite4
+        profile.enabledWidgets = [.clock, .memory]
+        profile.enableWidget(.cpu, layout: .compact)
+        #expect(profile.enabledWidgets == [.clock, .cpu, .memory])
+        #expect(profile.preset == nil)
+
+        profile.enableWidget(.thermal, layout: .compact)      // 默认顺序里排在最后的组件追加到末尾
+        #expect(profile.enabledWidgets == [.clock, .cpu, .memory, .thermal])
+    }
+
+    @Test("在默认组件列表上开启新组件，会先把默认列表落实成显式列表")
+    func enableMaterializesDefaultList() {
+        var profile = DisplayProfile()
+        // 宽屏默认顺序里 GPU 排在存储之后，所以追加到末尾
+        profile.enableWidget(.gpu, layout: .compact)
+        #expect(profile.enabledWidgets == [.clock, .cpu, .memory, .network, .disk, .gpu])
+    }
+
+    @Test("台式机上打开电池即视为用户明确要求显示；关闭后撤销并停止采样")
+    func batteryToggleDrivesForcedSet() {
+        var profile = DisplayProfile()
+        profile.enableWidget(.battery, layout: .compact)
+        #expect(profile.forcedWidgets.contains(.battery))
+        #expect(profile.effectiveWidgets(layout: .compact, hasBattery: false).contains(.battery))
+
+        // #expect 会多次求值，可变方法要先取出结果再断言
+        let disabledBattery = profile.disableWidget(.battery, layout: .compact)
+        #expect(disabledBattery)
+        #expect(profile.forcedWidgets.isEmpty)
+        #expect(profile.effectiveWidgets(layout: .compact, hasBattery: false).contains(.battery) == false)
+        #expect(profile.requiredMetrics(layout: .compact, hasBattery: true).contains(.battery) == false)
+    }
+
+    @Test("关闭组件同时清掉它的跨列设置")
+    func disableClearsSpan() {
+        var profile = DisplayProfile()
+        profile.enabledWidgets = [.clock, .cpu, .memory]
+        profile.widgetSpans = [.cpu: 2]
+        let disabledCPU = profile.disableWidget(.cpu, layout: .compact)
+        #expect(disabledCPU)
+        #expect(profile.widgetSpans.isEmpty)
+    }
+
+    @Test("至少保留一个组件；关闭不存在的组件不做任何改动")
+    func cannotDisableLastOrUnknownWidget() {
+        var profile = DisplayProfile()
+        profile.enabledWidgets = [.clock]
+        let disabledLast = profile.disableWidget(.clock, layout: .compact)
+        #expect(disabledLast == false)
+        #expect(profile.enabledWidgets == [.clock])
+        #expect(profile.preset == nil)
+
+        var untouched = DisplayProfile()
+        untouched.preset = .lite4
+        let disabledMissing = untouched.disableWidget(.gpu, layout: .compact)
+        #expect(disabledMissing == false)
+        #expect(untouched.preset == .lite4)
+        #expect(untouched.enabledWidgets.isEmpty)
+    }
+
+    @Test("拖拽排序与方向箭头都作用在显式列表上，并取消预设")
+    func reorderMovesAndSwaps() {
+        var profile = DisplayProfile()
+        profile.moveWidgets(from: IndexSet(integer: 0), to: 3, layout: .compact)
+        #expect(profile.enabledWidgets == [.cpu, .memory, .clock, .network, .disk])
+
+        profile.swapWidgets(4, 0, layout: .compact)      // 存储与处理器互换
+        #expect(profile.enabledWidgets == [.disk, .memory, .clock, .network, .cpu])
+
+        // 越界下标不改动列表
+        let before = profile.enabledWidgets
+        profile.swapWidgets(0, 9, layout: .compact)
+        profile.moveWidgets(from: IndexSet(integer: 9), to: 0, layout: .compact)
+        #expect(profile.enabledWidgets == before)
+    }
+}
+
 @Suite("自由网格引擎")
 struct GridLayoutEngineTests {
     private let strip = CGSize(width: 1920, height: 480)
@@ -186,6 +268,20 @@ struct GridLayoutEngineTests {
         let wideTwo = GridLayoutEngine.resolve(widgets: DisplayProfile.defaultWidgets(for: .regular), layout: .regular,
                                                columns: 0, rows: 0, spans: [:], canvas: wide)
         #expect(abs(wideTwo.cellUnit(canvas: wide, scale: 1) - wide.height / 40) < 0.001)
+    }
+
+    @Test("列宽变窄时按列宽等比收缩排版基准，默认宽度不受影响")
+    func cellUnitShrinksWithNarrowColumns() {
+        let narrow = GridLayoutEngine.resolve(widgets: [.clock, .cpu, .memory, .network, .disk], layout: .compact,
+                                              columns: 0, rows: 0, spans: [:], canvas: CGSize(width: 960, height: 480))
+        #expect(narrow.columns == 5)
+        // 960 / 5 = 192 px 宽的格子：20 × 192 / 340
+        #expect(abs(narrow.cellUnit(canvas: CGSize(width: 960, height: 480), scale: 1) - 20 * 192 / 340) < 0.001)
+
+        // 1920 宽 5 列与 1728 宽 4 列是既有排版的调校宽度，系数为 1
+        let full = GridLayoutEngine.resolve(widgets: [.clock, .cpu, .memory, .network, .disk], layout: .compact,
+                                            columns: 0, rows: 0, spans: [:], canvas: CGSize(width: 1920, height: 480))
+        #expect(full.cellUnit(canvas: CGSize(width: 1920, height: 480), scale: 1) == 20)
     }
 }
 
@@ -366,3 +462,5 @@ struct LaunchOverridesTests {
         #expect(desktop.thermal.channels.count == 5)
     }
 }
+
+// edit 1796826962

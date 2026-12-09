@@ -88,6 +88,8 @@ cd bardesk
 
 The build script assembles the `.app` bundle from the Swift Package release build and applies an ad-hoc code signature, which is required on Apple Silicon but needs no certificate.
 
+Unit tests use Swift Testing and likewise need only the Command Line Tools: `./scripts/test.sh`.
+
 ## How it works
 
 - **App shell** — AppKit lifecycle with a menu-bar item; the dashboard is a borderless `NSWindow` locked to the target display's frame and raised above the menu bar when pinned.

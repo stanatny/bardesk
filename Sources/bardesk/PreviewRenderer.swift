@@ -45,6 +45,13 @@ enum PreviewRenderer {
         .environment(\.bardeskStaticRender, true)
         .frame(width: size.width, height: size.height)
 
+        if env["BARDESK_DEBUG_LAYOUT"] == "1" {
+            NSLog("[bardesk] preview layout size=%.0fx%.0f layout=%@ grid=%dx%d heroClock=%d density=%@ unit=%.2f placements=%@ overflow=%@",
+                  size.width, size.height, String(describing: layout), grid.columns, grid.rows, grid.heroClock ? 1 : 0,
+                  String(describing: grid.density), grid.cellUnit(canvas: size, scale: profile.scale),
+                  grid.placements.map { "\($0.widget.rawValue)@\($0.row),\($0.column)x\($0.span)" }.joined(separator: " "),
+                  grid.overflow.map(\.rawValue).joined(separator: ","))
+        }
         let renderer = ImageRenderer(content: view)
         renderer.scale = env["BARDESK_SCALE"].flatMap(Double.init) ?? 1
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,

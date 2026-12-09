@@ -32,11 +32,20 @@ struct GridLayout: Equatable {
     let isRegular: Bool
 
     /// 单元格排版基准：以画布高度为基准按行数等分。
-    /// 宽屏 2 行以内保持 v0.1.2 的既有比例，3 行以上才按行数收缩。
+    /// 宽屏 2 行以内保持 v0.1.2 的既有比例，3 行以上才按行数收缩；
+    /// 列宽窄于既有排版宽度时再按列宽等比收缩，避免内容横向溢出。
     func cellUnit(canvas: CGSize, scale: Double) -> CGFloat {
         let canvasUnit = canvas.height / (isRegular ? 40.0 : 24.0)
         let rowFactor = isRegular ? min(1.0, 2.0 / Double(max(rows, 1))) : 1.0 / Double(max(rows, 1))
-        return canvasUnit * CGFloat(rowFactor) * CGFloat(scale)
+        return canvasUnit * CGFloat(rowFactor) * CGFloat(scale) * widthFit(canvas: canvas)
+    }
+
+    /// 列宽自适应系数：v0.1.2 的排版按 5 列 / 4 列的宽度调校，列更窄时等比收缩（最小 0.5），
+    /// 字号自身的 14 px 下限由各皮肤保证。
+    func widthFit(canvas: CGSize) -> CGFloat {
+        let cellWidth = canvas.width / CGFloat(max(columns, 1))
+        let reference: CGFloat = isRegular ? 380 : 340
+        return max(0.5, min(1, cellWidth / reference))
     }
 
     /// 实际占用的行数（没有任何组件时为 0）
@@ -127,15 +136,27 @@ struct TileGridLayout: Layout {
         guard columns > 0, rows > 0 else { return }
         let cellWidth = bounds.width / CGFloat(columns)
         let cellHeight = bounds.height / CGFloat(rows)
+        let debug = ProcessInfo.processInfo.environment["BARDESK_DEBUG_LAYOUT"] == "1"
         for (index, subview) in subviews.enumerated() {
             guard index < placements.count else { break }
             let placement = placements[index]
+            let proposal = ProposedViewSize(width: cellWidth * CGFloat(placement.span), height: cellHeight)
             subview.place(
                 at: CGPoint(x: bounds.minX + CGFloat(placement.column) * cellWidth,
                             y: bounds.minY + CGFloat(placement.row) * cellHeight),
                 anchor: .topLeading,
-                proposal: ProposedViewSize(width: cellWidth * CGFloat(placement.span), height: cellHeight)
+                proposal: proposal
             )
+            if debug {
+                let fitted = subview.sizeThatFits(proposal)
+                let dimensions = subview.dimensions(in: proposal)
+                NSLog("[bardesk] layout cell=%@ r=%d c=%d span=%d cell=%.1fx%.1f fitted=%.1fx%.1f dimensions=%.1fx%.1f",
+                      placement.widget.rawValue, placement.row, placement.column, placement.span,
+                      cellWidth, cellHeight, fitted.width, fitted.height, dimensions.width, dimensions.height)
+            }
+        }
+        if debug {
+            NSLog("[bardesk] layout bounds=%.1fx%.1f columns=%d rows=%d subviews=%d", bounds.width, bounds.height, columns, rows, subviews.count)
         }
     }
 }

@@ -16,6 +16,8 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 - 区分：已证实事实 / 直接推断 / 工作假设 / 生效决策 / Demo 临时方案 / 正式化要求 / 已替代路线 / 待验证问题。
 - 面向用户的决策稿定稿前运行 `humanizer-zh`，并用 exploring-product-directions 的 `check_decision_doc.py` 检查。
 - 代码注释中文，日志与错误信息英文，格式化遵循 Swift 官方工具（swift-format / swiftlint）。完成开发后不自动提交，等待用户 review。
+- v0.2.0 期间（单硕 2026-12-09 授权，见 D-028）：每完成一个里程碑把提交推送到 `feat/v0.2.0` 并在原飞书话题汇报；仍然不打 tag、不发 Release、不合并 `main`。
+- 改动测试后用 `./scripts/test.sh` 跑测试（Swift Testing；纯 CLT 没有 XCTest）。
 - 不把凭据、个人绝对路径写入将公开的仓库文档；本机路径只出现在 HANDOFF 的"本机环境"小节。
 
 ## 仓库
@@ -35,13 +37,28 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 - 不使用 SwiftUI `Canvas`（每个实例分配 ~270 MB GPU 堆）与逐格 `.shadow`；用形状绘制，阴影只加在整块一层。
 - 持续位移动画（如网络光点）用 Core Animation 图层动画（`CABasicAnimation` 无限循环），不要用 `TimelineView`（每帧重绘整棵子树）或 SwiftUI 隐式动画驱动位置（实测 CPU 17%）；CA 方案 CPU 与静态持平。
 - `NSHostingView` 直接做 contentView 并设置 `autoresizingMask = [.width, .height]`；窗口尺寸用 `lockFrame` 锁定为目标屏；禁止手动设置 `contentView.frame`（窗口内坐标，设错会全黑）和 `sizingOptions = []`（宿主不布局）。调试渲染用 `BARDESK_SELF_CAPTURE=/path.png` 自截窗口。
-- 性能预算以 `footprint -p <pid>` 与 `top -l 4 -s 2 -pid <pid>` 稳态为准：footprint ≤ 80 MB、空闲 CPU ≤ 1%。
+- 性能预算以 `footprint -p <pid>` 与 `top -l 4 -s 2 -pid <pid>` 稳态为准：footprint ≤ 80 MB、空闲 CPU ≤ 1%。测稳态时窗口必须真实可见（日志里核对 `window.occlusionState`），被遮挡时的占用不算数。
+- macOS 上 SwiftUI 的 `editMode` 环境不可用；`List` 的 `onMove` 在 macOS 上不需要编辑态即可拖拽排序。
+
+## 硬件采集（v0.2.0 实测得出）
+
+- 系统接口经 `Sources/CBridge/`（C 桥接 target）调用，Swift 侧不直接声明私有符号；只使用只读命令。
+- AppleSMC 参数结构体必须恰好 80 字节（偏移见 `smc_bridge.c` 的 `_Static_assert`）。输入、输出必须是两块独立缓冲，复用同一块会让内核回写的状态码盖掉命令字节。读数据（子命令 5）前必须先读键信息（子命令 9）并回填 `dataSize / typeCode / attributes`。连接在进程内复用，不要每秒开关。
+- IOHID 温度：客户端必须先调度到某个 runloop 再取事件，否则进程崩溃；`IOHIDServiceClientCopyEvent` 的 field 参数必须传 0。全部 IOHID 调用固定在 `IOHIDThermalClient` 的专用线程上，其他线程只读加锁快照。传感器名只有 `PMU tdie*`、`PMU tdev*`、`NAND …` 这类原始名称，没有 CPU / GPU / ANE 的对应关系，不要编造。
+- macOS 27 SDK 已没有 `IOServiceGetMatchingIterator`；GPU 用 `IOServiceGetMatchingService` 取第一个 `IOAccelerator`。
+- 本机 CLT 的 SwiftPM 是新构建布局，`.build/release` 是指向 `out/Products/Release` 的符号链接；列目录前先解析符号链接并按目录 URL 处理，否则资源查找会静默失败。
+
+## 调试运行
+
+- 自截、探针一律带 `BARDESK_DEFAULTS_SUITE=<独立套件名>` 和 `BARDESK_SCREEN=<屏>`，并设 `BARDESK_EXIT_AFTER` 自动退出；不要用真实设置域做调试运行，也不要让调试实例常驻。环境变量清单见 `Sources/bardesk/DebugOptions.swift` 顶部注释。
+- 截图只经 `CBridge` 的 `bd_create_window_image` / `bd_create_screen_image`；不要在 Swift 里直接调用 `CGWindowListCreateImage`（已弃用，会引入告警）。
 
 ## 日志与诊断
 
 - 运行日志用 `Log.info/warn/error` 写入 `~/Library/Logs/bardesk/bardesk.log`（英文，结构化：事件 + 屏幕列表 + 原因）。关键事件必记：启动、绑定/重绑、窗口显示/隐藏及原因、热键、选屏、采样失败。
 - 排查显示问题先用日志，再用 `BARDESK_SELF_CAPTURE=/path.png <app二进制>` 自截窗口拿真实像素。
 - 屏幕列表可能瞬时不完整：判定"屏幕被移除"必须经过 1.5 秒宽限；同一块屏不得重复贴附 / 置顶（会造成闪烁）。
+- 启动顺序是「先确定目标屏，再订阅 `binder.$target`」。反过来会让订阅时的首个空值被延后投递，此时已被标记为「有过目标屏」，会误判成目标屏丢失而闪出选屏面板。
 
 ## 网络计数注意事项
 

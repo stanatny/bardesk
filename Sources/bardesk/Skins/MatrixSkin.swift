@@ -797,9 +797,13 @@ struct MatrixSkinPage: View {
     private var rowFactor: CGFloat {
         isRegular ? min(1, 2 / CGFloat(max(grid.rows, 1))) : 1 / CGFloat(max(grid.rows, 1))
     }
-    /// 舞台高度：沿用 v0.1.2 的画布比例，再按行数等分
+    /// 舞台高度：沿用 v0.1.2 的画布比例，再按行数等分。
+    /// 紧凑布局下窄列只收缩文字、不收缩舞台，LED 阵列保持足够高度。
     private var stageHeight: CGFloat {
-        min(size.height * (isRegular ? 0.175 : 0.355) * rowFactor, unit * (isRegular ? 6.8 : 8.6))
+        if isRegular {
+            return min(size.height * 0.175 * rowFactor, unit * 6.8)
+        }
+        return size.height * 0.355 / CGFloat(max(grid.rows, 1))
     }
     private var numSize: CGFloat { unit * (isRegular ? 2.65 : 3.45) * min(textScale, 1.24) }
     private var axisSize: CGFloat { max(14, unit * (isRegular ? 0.56 : 0.72) * min(textScale, 1.15)) }
@@ -908,7 +912,8 @@ struct MatrixSkinPage: View {
                 .minimumScaleFactor(min(1, 14 / axisSize))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // 沿用 v0.1.2 的垂直居中：单元格占满整格高度，内容在格内居中
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .padding(.horizontal, isRegular ? u * 1.05 : u * 1.1)
         .padding(.vertical, isRegular ? u * 0.65 : 0)
         .overlay(alignment: .leading) {

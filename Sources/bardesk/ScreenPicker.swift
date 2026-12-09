@@ -133,7 +133,7 @@ private struct ScreenRow: View {
                 .frame(width: 72, height: max(min(72 * aspect, 46), 12))
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(screen.localizedName)
+                    Text(screen.displayName(l10n))
                         .font(.headline)
                         .lineLimit(1)
                         .truncationMode(.tail)
