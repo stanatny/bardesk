@@ -57,7 +57,11 @@ enum PreviewRenderer {
             skin: env["BARDESK_SKIN"].flatMap(Skin.init(rawValue:)) ?? .dial,
             networkPreference: netPref
         )
-        let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
+        let renderer = ImageRenderer(
+            content: view
+                .environment(\.bardeskStaticRender, true)
+                .frame(width: size.width, height: size.height)
+        )
         renderer.scale = env["BARDESK_SCALE"].flatMap(Double.init) ?? 1
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
               let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) else {

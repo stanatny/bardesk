@@ -5,8 +5,8 @@ cd "$(dirname "$0")/.."
 
 swift build -c release
 
-# 版本号：优先取当前提交的 tag（vX.Y.Z），否则 0.1.0
-VERSION=$(git describe --tags --exact-match 2>/dev/null | sed 's/^v//')
+# 版本号：优先取当前提交的 tag（vX.Y.Z），否则 0.1.0（pipefail 下允许未打 tag 回退）
+VERSION=$(git describe --tags --exact-match 2>/dev/null | sed 's/^v//' || true)
 VERSION=${VERSION:-0.1.0}
 
 APP="build/bardesk.app"

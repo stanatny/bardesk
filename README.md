@@ -10,7 +10,7 @@ Turn any display — an ultra-wide strip monitor under your main screen, or the 
 
 - **Works on any display.** Auto-detects an ultra-wide strip (1920×480 or any ≥ 4:1 panel) or pick a screen on first launch; the choice is remembered per display.
 - **Two skins, one data set.**
-  - **Skin A · Dial** — 24-hour clock dial, radial per-core CPU gauge, isometric memory stack, concentric disk arcs, dual-curve network chart.
+  - **Skin A · Dial** — 12-hour 3-hand analog clock (smooth Core Animation sweep + 24-hour outer day-progress ring), radial per-core CPU gauge, isometric memory stack, concentric disk arcs, dual-curve network chart.
   - **Skin B · Matrix** — dot-matrix clock with 24-hour ruler, 14-row LED CPU bars, DIMM-tray memory cells, 100-cell disk grid, 30-bar network chart.
 - **Skins and backgrounds are independent.** Solid color or any bundled theme (Nebula, Aurora, Soft Aurora, Synthwave, Chrome Flow, Abyss, Datastream), saved per display.
 - **Pinned on top.** The dashboard covers the whole display, including the menu bar and Dock, and stays above other apps. Toggle "Stay on top" off to use it as a normal window.

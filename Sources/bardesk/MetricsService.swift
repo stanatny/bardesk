@@ -1,3 +1,5 @@
+import AppKit
+import Combine
 import Foundation
 import Darwin
 
@@ -53,6 +55,9 @@ final class MetricsService: ObservableObject {
     }
 
     private var timer: Timer?
+    private var minuteSyncTimer: Timer?
+    private var currentInterval: TimeInterval = 1.0
+    private var clockCancellables: Set<AnyCancellable> = []
     private let queue = DispatchQueue(label: "bardesk.metrics", qos: .utility)
 
     /// 启动时缓存恒定硬件页大小与物理内存总量，避免每秒重复系统调用
@@ -77,19 +82,77 @@ final class MetricsService: ObservableObject {
 
     func start(interval: TimeInterval = 1.0) {
         stop()
+        currentInterval = max(1.0, interval)
         // 先取一次基准值，第一秒的 CPU 与网络速率才不会跳变
         queue.async { [weak self] in self?.primeBaseline() }
-        DispatchQueue.main.async { [weak self] in self?.scheduleTick(interval: interval) }
+        DispatchQueue.main.async { [weak self] in
+            self?.installClockCalibrationObservers()
+            self?.scheduleAlignedTick(interval: self?.currentInterval ?? 1.0)
+        }
     }
 
     func stop() {
         timer?.invalidate()
         timer = nil
+        minuteSyncTimer?.invalidate()
+        minuteSyncTimer = nil
+        clockCancellables.removeAll()
     }
 
-    private func scheduleTick(interval: TimeInterval) {
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+    /// 监听系统时钟校时、时区变更与休眠唤醒，立即重新校准定时器与时钟显示
+    private func installClockCalibrationObservers() {
+        guard clockCancellables.isEmpty else { return }
+        let onEvent: (String) -> Void = { [weak self] name in
+            guard let self else { return }
+            CachedDateFormatters.invalidateCache()
+            var next = self.snapshot
+            next.date = Date()
+            self.snapshot = next
+            self.scheduleAlignedTick(interval: self.currentInterval)
+            self.sample()
+            Log.info("clock recalibrated on \(name)")
+        }
+        NotificationCenter.default.publisher(for: .NSSystemClockDidChange)
+            .receive(on: RunLoop.main)
+            .sink { onEvent($0.name.rawValue) }
+            .store(in: &clockCancellables)
+        NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)
+            .receive(on: RunLoop.main)
+            .sink { onEvent($0.name.rawValue) }
+            .store(in: &clockCancellables)
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .receive(on: RunLoop.main)
+            .sink { onEvent($0.name.rawValue) }
+            .store(in: &clockCancellables)
+    }
+
+    /// 将采样定时器对齐到系统墙钟整秒边界（+20 ms），保证数字时钟与系统菜单栏同步翻秒/翻分
+    private func scheduleAlignedTick(interval: TimeInterval) {
+        timer?.invalidate()
+        minuteSyncTimer?.invalidate()
+
+        let now = Date().timeIntervalSinceReferenceDate
+        let nextSecond = floor(now) + 1.02
+        let fireDate = Date(timeIntervalSinceReferenceDate: nextSecond)
+        let aligned = Timer(fire: fireDate, interval: interval, repeats: true) { [weak self] _ in
             self?.sample()
+        }
+        aligned.tolerance = min(0.02, interval * 0.02)
+        RunLoop.main.add(aligned, forMode: .common)
+        timer = aligned
+
+        // 采样间隔大于 1 秒（如 2s / 5s）时，额外在每分钟整点触发一次轻量校准，确保 HH:MM 零滞后
+        if interval > 1.0 {
+            let nextMinute = (floor(now / 60.0) + 1.0) * 60.0 + 0.02
+            let mTimer = Timer(fire: Date(timeIntervalSinceReferenceDate: nextMinute), interval: 60.0, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                var next = self.snapshot
+                next.date = Date()
+                self.snapshot = next
+            }
+            mTimer.tolerance = 0.02
+            RunLoop.main.add(mTimer, forMode: .common)
+            minuteSyncTimer = mTimer
         }
     }
 

@@ -1,19 +1,21 @@
+import AppKit
+import QuartzCore
 import SwiftUI
 
-// MARK: - A · 刻度台：严格复刻 `dial.js` + `dial-compact-nebula.png` / `dial-regular-nebula.png`
+// MARK: - A · 刻度台：12 小时三针表盘 + 外圈 24H 当日进度弧；其余模块对齐 `dial.js` + `dial-compact-nebula.png` / `dial-regular-nebula.png`
 
-/// 24 小时表盘刻度（96 根刻度合并为两条 Path，紧贴外圈不压数字）
+/// 12 小时表盘刻度（60 根刻度合并为两条 Path：12 根整点主刻度 + 48 根分秒细刻度）
 private struct DialClockTicksShape: Shape {
     let major: Bool
     func path(in rect: CGRect) -> Path {
         let c = CGPoint(x: rect.midX, y: rect.midY)
         let r = min(rect.width, rect.height) / 2
         var p = Path()
-        for i in 0..<96 {
-            let isMajor = i % 4 == 0
+        for i in 0..<60 {
+            let isMajor = i % 5 == 0
             if isMajor != major { continue }
-            let angle = (Double(i) / 96.0 * 360.0 - 90.0) * .pi / 180.0
-            let innerR = r * (major ? 0.78 : 0.845)
+            let angle = (Double(i) / 60.0 * 360.0 - 90.0) * .pi / 180.0
+            let innerR = r * (major ? 0.785 : 0.855)
             let outerR = r * 0.905
             let cosA = CGFloat(cos(angle)), sinA = CGFloat(sin(angle))
             p.move(to: CGPoint(x: c.x + cosA * innerR, y: c.y + sinA * innerR))
@@ -36,24 +38,288 @@ struct RingArc: Shape {
     }
 }
 
-/// 24 小时表盘（深色实底 `#182135` + 紧贴外环的当日进度弧 + 清晰内缩数字 + 下置 24 H）
+/// Core Animation 驱动的三针表针视图（时针 / 分针 / 秒针由 GPU 平滑连续旋转，CPU 零增量开销；
+/// 监听系统时钟校时、时区变更、休眠唤醒与窗口显隐，自动与系统墙钟保持毫秒级校准）
+private final class ClockHandsNSView: NSView {
+    override var isFlipped: Bool { true }
+
+    private let hourLayer = CAShapeLayer()
+    private let minuteLayer = CAShapeLayer()
+    private let secondLayer = CAShapeLayer()
+    private let hubOuterLayer = CAShapeLayer()
+    private let hubPinLayer = CAShapeLayer()
+
+    private var lastLayoutSize: CGSize = .zero
+    private var lastSyncDate: Date = .distantPast
+    private var lastSyncMediaTime: CFTimeInterval = 0
+    private var lastSyncTimeZoneOffset: Int = Int.min
+    private var systemObservers: [NSObjectProtocol] = []
+    private var windowOcclusionObserver: NSObjectProtocol?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        setupLayers()
+        installSystemObservers()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        for token in systemObservers {
+            NotificationCenter.default.removeObserver(token)
+            NSWorkspace.shared.notificationCenter.removeObserver(token)
+        }
+        if let token = windowOcclusionObserver {
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
+
+    private func setupLayers() {
+        guard let root = layer else { return }
+        root.masksToBounds = false
+
+        hourLayer.fillColor = nil
+        hourLayer.strokeColor = NSColor(srgbRed: 0.929, green: 0.961, blue: 1.0, alpha: 1.0).cgColor
+        hourLayer.lineCap = .round
+
+        minuteLayer.fillColor = nil
+        minuteLayer.strokeColor = NSColor(srgbRed: 0.796, green: 0.902, blue: 0.988, alpha: 1.0).cgColor
+        minuteLayer.lineCap = .round
+
+        secondLayer.fillColor = nil
+        secondLayer.strokeColor = NSColor(srgbRed: 0.369, green: 0.894, blue: 0.965, alpha: 1.0).cgColor
+        secondLayer.lineCap = .round
+
+        hubOuterLayer.fillColor = NSColor(srgbRed: 0.094, green: 0.129, blue: 0.208, alpha: 1.0).cgColor
+        hubOuterLayer.strokeColor = NSColor(srgbRed: 0.84, green: 0.92, blue: 0.99, alpha: 1.0).cgColor
+
+        hubPinLayer.fillColor = NSColor(srgbRed: 0.369, green: 0.894, blue: 0.965, alpha: 1.0).cgColor
+        hubPinLayer.strokeColor = nil
+
+        for sub in [hourLayer, minuteLayer, secondLayer, hubOuterLayer, hubPinLayer] {
+            sub.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+            root.addSublayer(sub)
+        }
+    }
+
+    private func installSystemObservers() {
+        let onClockEvent: @Sendable (Notification) -> Void = { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.syncToSystemClock(force: true)
+            }
+        }
+        let nc = NotificationCenter.default
+        systemObservers.append(nc.addObserver(forName: .NSSystemClockDidChange, object: nil, queue: nil, using: onClockEvent))
+        systemObservers.append(nc.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: nil, using: onClockEvent))
+        systemObservers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil, using: onClockEvent))
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let token = windowOcclusionObserver {
+            NotificationCenter.default.removeObserver(token)
+            windowOcclusionObserver = nil
+        }
+        if let win = window {
+            windowOcclusionObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification,
+                object: win,
+                queue: .main
+            ) { [weak self] _ in
+                self?.syncToSystemClock(force: false)
+            }
+            syncToSystemClock(force: true)
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        let size = bounds.size
+        guard size.width > 4, size.height > 4 else { return }
+        if abs(size.width - lastLayoutSize.width) > 0.25 || abs(size.height - lastLayoutSize.height) > 0.25 {
+            lastLayoutSize = size
+            rebuildGeometry(for: size)
+            syncToSystemClock(force: true)
+        }
+    }
+
+    private func rebuildGeometry(for size: CGSize) {
+        let r = min(size.width, size.height) / 2.0
+        let center = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
+        let box = CGRect(origin: .zero, size: size)
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        for sub in [hourLayer, minuteLayer, secondLayer, hubOuterLayer, hubPinLayer] {
+            sub.bounds = box
+            sub.position = center
+        }
+
+        // 时针：短粗冰白，止于 12/3/6/9 数字内侧
+        let hourPath = CGMutablePath()
+        hourPath.move(to: CGPoint(x: center.x, y: center.y + r * 0.11))
+        hourPath.addLine(to: CGPoint(x: center.x, y: center.y - r * 0.45))
+        hourLayer.path = hourPath
+        hourLayer.lineWidth = max(2.6, r * 0.048)
+
+        // 分针：修长银白，指向外圈刻度内缘
+        let minutePath = CGMutablePath()
+        minutePath.move(to: CGPoint(x: center.x, y: center.y + r * 0.14))
+        minutePath.addLine(to: CGPoint(x: center.x, y: center.y - r * 0.65))
+        minuteLayer.path = minutePath
+        minuteLayer.lineWidth = max(1.8, r * 0.029)
+
+        // 秒针：纤细青蓝，带配重尾，扫至刻度内缘
+        let secondPath = CGMutablePath()
+        secondPath.move(to: CGPoint(x: center.x, y: center.y + r * 0.20))
+        secondPath.addLine(to: CGPoint(x: center.x, y: center.y - r * 0.77))
+        secondLayer.path = secondPath
+        secondLayer.lineWidth = max(1.15, r * 0.016)
+
+        // 中心轴点：深海底 + 亮银环 + 青色轴芯
+        let outerR = max(3.6, r * 0.056)
+        hubOuterLayer.path = CGPath(ellipseIn: CGRect(x: center.x - outerR, y: center.y - outerR, width: outerR * 2, height: outerR * 2), transform: nil)
+        hubOuterLayer.lineWidth = max(1.4, r * 0.022)
+
+        let pinR = max(1.6, r * 0.024)
+        hubPinLayer.path = CGPath(ellipseIn: CGRect(x: center.x - pinR, y: center.y - pinR, width: pinR * 2, height: pinR * 2), transform: nil)
+
+        CATransaction.commit()
+    }
+
+    /// 按当前系统时间精确校准三针初始角度与无限循环旋转动画；非强制调用时仅在漂移 ≥ 0.12s 或时区变化时重锚
+    func syncToSystemClock(force: Bool) {
+        let now = Date()
+        let mediaNow = CACurrentMediaTime()
+        let tzOffset = TimeZone.autoupdatingCurrent.secondsFromGMT(for: now)
+
+        if !force, lastSyncDate != .distantPast {
+            let wallElapsed = now.timeIntervalSince(lastSyncDate)
+            let mediaElapsed = mediaNow - lastSyncMediaTime
+            let hasAnimations = hourLayer.animation(forKey: "clock.hour") != nil
+                && minuteLayer.animation(forKey: "clock.minute") != nil
+                && secondLayer.animation(forKey: "clock.second") != nil
+            if hasAnimations, abs(wallElapsed - mediaElapsed) < 0.12, tzOffset == lastSyncTimeZoneOffset {
+                return
+            }
+        }
+
+        let comps = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute, .second, .nanosecond], from: now)
+        let sec = Double(comps.second ?? 0) + Double(comps.nanosecond ?? 0) / 1_000_000_000.0
+        let minVal = Double(comps.minute ?? 0) + sec / 60.0
+        let hourVal = Double((comps.hour ?? 0) % 12) + minVal / 60.0
+
+        let secondAngle = (sec / 60.0) * 2.0 * .pi
+        let minuteAngle = (minVal / 60.0) * 2.0 * .pi
+        let hourAngle = (hourVal / 12.0) * 2.0 * .pi
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        applyRotation(to: hourLayer, startAngle: hourAngle, duration: 43_200.0, key: "clock.hour")
+        applyRotation(to: minuteLayer, startAngle: minuteAngle, duration: 3_600.0, key: "clock.minute")
+        applyRotation(to: secondLayer, startAngle: secondAngle, duration: 60.0, key: "clock.second")
+        CATransaction.commit()
+
+        lastSyncDate = now
+        lastSyncMediaTime = mediaNow
+        lastSyncTimeZoneOffset = tzOffset
+    }
+
+    private func applyRotation(to target: CAShapeLayer, startAngle: Double, duration: CFTimeInterval, key: String) {
+        target.removeAnimation(forKey: key)
+        target.transform = CATransform3DMakeRotation(CGFloat(startAngle), 0, 0, 1)
+        let anim = CABasicAnimation(keyPath: "transform.rotation.z")
+        anim.fromValue = startAngle
+        anim.toValue = startAngle + 2.0 * .pi
+        anim.duration = duration
+        anim.repeatCount = .infinity
+        anim.isRemovedOnCompletion = false
+        anim.fillMode = .forwards
+        target.add(anim, forKey: key)
+    }
+}
+
+private struct ClockHandsLayerView: NSViewRepresentable {
+    let size: CGFloat
+    let syncMinuteKey: Int
+
+    func makeNSView(context: Context) -> ClockHandsNSView {
+        ClockHandsNSView(frame: CGRect(origin: .zero, size: CGSize(width: size, height: size)))
+    }
+
+    func updateNSView(_ nsView: ClockHandsNSView, context: Context) {
+        nsView.syncToSystemClock(force: false)
+    }
+}
+
+/// 离屏静态预览用三针（供 ImageRenderer 导出 PNG 时与实时 CA 表针像素一致）
+private struct StaticClockHandsView: View {
+    let hour: Int
+    let minute: Int
+    let second: Int
+    let size: CGFloat
+
+    var body: some View {
+        let r = size / 2
+        let secAngle = (Double(second) / 60.0 * 360.0 - 90.0) * .pi / 180.0
+        let minAngle = ((Double(minute) + Double(second) / 60.0) / 60.0 * 360.0 - 90.0) * .pi / 180.0
+        let hourAngle = ((Double(hour % 12) + Double(minute) / 60.0 + Double(second) / 3600.0) / 12.0 * 360.0 - 90.0) * .pi / 180.0
+
+        ZStack {
+            handPath(r: r, angle: hourAngle, back: 0.11, front: 0.45)
+                .stroke(Color(red: 0.929, green: 0.961, blue: 1.0), style: StrokeStyle(lineWidth: max(2.6, r * 0.048), lineCap: .round))
+            handPath(r: r, angle: minAngle, back: 0.14, front: 0.65)
+                .stroke(Color(red: 0.796, green: 0.902, blue: 0.988), style: StrokeStyle(lineWidth: max(1.8, r * 0.029), lineCap: .round))
+            handPath(r: r, angle: secAngle, back: 0.20, front: 0.77)
+                .stroke(Color(red: 0.369, green: 0.894, blue: 0.965), style: StrokeStyle(lineWidth: max(1.15, r * 0.016), lineCap: .round))
+
+            Circle()
+                .fill(Color(red: 0.094, green: 0.129, blue: 0.208))
+                .overlay(Circle().stroke(Color(red: 0.84, green: 0.92, blue: 0.99), lineWidth: max(1.4, r * 0.022)))
+                .frame(width: max(7.2, r * 0.112), height: max(7.2, r * 0.112))
+            Circle()
+                .fill(Color(red: 0.369, green: 0.894, blue: 0.965))
+                .frame(width: max(3.2, r * 0.048), height: max(3.2, r * 0.048))
+        }
+        .frame(width: size, height: size)
+    }
+
+    private func handPath(r: CGFloat, angle: Double, back: CGFloat, front: CGFloat) -> Path {
+        Path { p in
+            let cosA = CGFloat(cos(angle)), sinA = CGFloat(sin(angle))
+            p.move(to: CGPoint(x: r - cosA * r * back, y: r - sinA * r * back))
+            p.addLine(to: CGPoint(x: r + cosA * r * front, y: r + sinA * r * front))
+        }
+    }
+}
+
+/// 12 小时三针表盘 + 外圈 24H 当日进度弧（深海实底 `#182135` + 60 精细刻度 + 12/3/6/9 + AM/PM + CA 实时转动三针）
 struct DialClock: View, Equatable {
     let hour: Int
     let minute: Int
     let size: CGFloat
+    var staticSecond: Int? = nil
+
+    @Environment(\.bardeskStaticRender) private var staticRender
 
     static func == (lhs: DialClock, rhs: DialClock) -> Bool {
-        lhs.hour == rhs.hour && lhs.minute == rhs.minute && abs(lhs.size - rhs.size) < 0.5
+        lhs.hour == rhs.hour && lhs.minute == rhs.minute && lhs.staticSecond == rhs.staticSecond && abs(lhs.size - rhs.size) < 0.5
     }
 
     var body: some View {
-        let frac = (Double(hour) + Double(minute) / 60.0) / 24.0
-        let handDeg = frac * 360.0
-        let arcRad = (handDeg - 90.0) * .pi / 180.0
+        let dayFrac = (Double(hour) + Double(minute) / 60.0) / 24.0
+        let dayDeg = dayFrac * 360.0
+        let arcRad = (dayDeg - 90.0) * .pi / 180.0
         let r = size / 2
         let faceR = r * 0.915
         let outerArcR = r * 0.965
-        let labelFont = max(9.5, r * 0.145)
+        let labelFont = max(10.0, r * 0.15)
+        let meridiem = hour < 12 ? "AM" : "PM"
 
         ZStack {
             // 深海蓝实底，避免背后星空噪点干扰刻度读数
@@ -65,17 +331,17 @@ struct DialClock: View, Equatable {
                 .frame(width: faceR * 2, height: faceR * 2)
             Circle()
                 .stroke(Color(red: 0.282, green: 0.341, blue: 0.451).opacity(0.65), lineWidth: 0.8)
-                .frame(width: r * 1.65, height: r * 1.65)
+                .frame(width: r * 1.66, height: r * 1.66)
 
-            // 96 根刻度（2 条 Path）
+            // 60 根标准表盘刻度（2 条 Path：48 细刻度 + 12 整点主刻度）
             DialClockTicksShape(major: false)
-                .stroke(Color(red: 0.40, green: 0.50, blue: 0.60).opacity(0.82), lineWidth: 1.0)
+                .stroke(Color(red: 0.40, green: 0.50, blue: 0.60).opacity(0.80), lineWidth: 1.0)
             DialClockTicksShape(major: true)
-                .stroke(Color(red: 0.76, green: 0.81, blue: 0.88).opacity(0.92), lineWidth: 1.6)
+                .stroke(Color(red: 0.78, green: 0.84, blue: 0.91).opacity(0.92), lineWidth: 1.7)
 
-            // 外圈细锐当日进度弧 + 小白珠
-            if frac > 0.002 {
-                RingArc(start: .degrees(-90), end: .degrees(-90 + handDeg))
+            // 外圈细锐 24H 当日进度弧 + 小白珠
+            if dayFrac > 0.002 {
+                RingArc(start: .degrees(-90), end: .degrees(-90 + dayDeg))
                     .stroke(Color(red: 0.659, green: 0.827, blue: 0.933), style: StrokeStyle(lineWidth: max(1.8, r * 0.028), lineCap: .round))
                     .frame(width: outerArcR * 2, height: outerArcR * 2)
                 Circle()
@@ -84,33 +350,29 @@ struct DialClock: View, Equatable {
                     .offset(x: CGFloat(cos(arcRad)) * outerArcR, y: CGFloat(sin(arcRad)) * outerArcR)
             }
 
-            // 00 / 06 / 12 / 18
-            ForEach([0, 6, 12, 18], id: \.self) { hh in
-                let a = (Double(hh) / 24.0 * 360.0 - 90.0) * .pi / 180.0
-                Text(String(format: "%02d", hh))
-                    .font(SkinText.caption(labelFont, .medium))
-                    .foregroundColor(Color(red: 0.74, green: 0.80, blue: 0.88))
+            // 12 / 3 / 6 / 9 标准 12 小时数字
+            ForEach([(12, 0.0), (3, 90.0), (6, 180.0), (9, 270.0)], id: \.0) { num, deg in
+                let a = (deg - 90.0) * .pi / 180.0
+                Text("\(num)")
+                    .font(SkinText.caption(labelFont, .semibold))
+                    .foregroundColor(Color(red: 0.76, green: 0.82, blue: 0.90))
                     .fixedSize()
-                    .offset(x: CGFloat(cos(a)) * r * 0.61, y: CGFloat(sin(a)) * r * 0.61)
+                    .offset(x: CGFloat(cos(a)) * r * 0.64, y: CGFloat(sin(a)) * r * 0.64)
             }
 
-            Text("24 H")
-                .font(SkinText.caption(max(8.5, r * 0.128), .medium))
-                .foregroundColor(Color(red: 0.545, green: 0.647, blue: 0.737))
+            // 轻量 AM / PM 标记，区分上午 / 下午且不抢主读数
+            Text(meridiem)
+                .font(SkinText.caption(max(8.5, r * 0.12), .medium))
+                .foregroundColor(Color(red: 0.545, green: 0.647, blue: 0.737).opacity(0.88))
                 .offset(y: r * 0.30)
 
-            // 表针 + 中心轴点
-            Path { p in
-                let cosA = CGFloat(cos(arcRad)), sinA = CGFloat(sin(arcRad))
-                p.move(to: CGPoint(x: r - cosA * r * 0.10, y: r - sinA * r * 0.10))
-                p.addLine(to: CGPoint(x: r + cosA * r * 0.67, y: r + sinA * r * 0.67))
+            // 三针表针层：真机窗口走零 CPU Core Animation 平滑转动，离屏导出走静态 Path
+            if staticRender {
+                StaticClockHandsView(hour: hour, minute: minute, second: staticSecond ?? 0, size: size)
+            } else {
+                ClockHandsLayerView(size: size, syncMinuteKey: hour * 60 + minute)
+                    .frame(width: size, height: size)
             }
-            .stroke(Color(red: 0.886, green: 0.949, blue: 1.0), style: StrokeStyle(lineWidth: max(1.8, r * 0.028), lineCap: .round))
-
-            Circle()
-                .fill(Color(red: 0.86, green: 0.93, blue: 0.99))
-                .overlay(Circle().stroke(Color(red: 0.16, green: 0.20, blue: 0.28), lineWidth: max(1.2, r * 0.02)))
-                .frame(width: max(5, r * 0.095), height: max(5, r * 0.095))
         }
         .frame(width: size, height: size)
     }
@@ -780,6 +1042,7 @@ struct DialSkinPage: View {
     var scale: CGFloat = 1.0
     let size: CGSize
     var networkPreference: NetworkDisplayPreference = .auto
+    @Environment(\.bardeskStaticRender) private var staticRender
 
     var body: some View {
         switch layout {
@@ -820,8 +1083,13 @@ struct DialSkinPage: View {
                 .equatable()
             HStack(alignment: .top, spacing: 0) {
                 column("时间", "LOCAL", caption: "\(dateEntry.monthDayZh) · \(dateEntry.weekdayZh)", captionSize: capSize) { avail in
-                    DialClock(hour: hour, minute: minute, size: min(avail.width * 0.80, avail.height * 0.87))
-                        .equatable()
+                    DialClock(
+                        hour: hour,
+                        minute: minute,
+                        size: min(avail.width * 0.80, avail.height * 0.87),
+                        staticSecond: staticRender ? Calendar.autoupdatingCurrent.component(.second, from: s.date) : nil
+                    )
+                    .equatable()
                 } readout: {
                     Readout(value: String(format: "%02d:%02d", hour, minute), unit: "", color: Color(red: 0.87, green: 0.94, blue: 1.0), numberSize: numSize * 1.08, alignment: .center)
                         .equatable()
@@ -900,7 +1168,7 @@ struct DialSkinPage: View {
         let dateEntry = CachedDateFormatters.entry(for: s.date)
         let hour = dateEntry.hour
         let minute = dateEntry.minute
-        let second = Calendar.current.component(.second, from: s.date)
+        let second = Calendar.autoupdatingCurrent.component(.second, from: s.date)
         let cores = s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16)
         let memRatio = s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0
         let diskRatio = s.diskTotalGB > 0 ? s.diskUsedGB / s.diskTotalGB : 0
@@ -939,8 +1207,13 @@ struct DialSkinPage: View {
                     .minimumScaleFactor(0.7)
                 }
                 Spacer(minLength: u)
-                DialClock(hour: hour, minute: minute, size: u * 4.8)
-                    .equatable()
+                DialClock(
+                    hour: hour,
+                    minute: minute,
+                    size: u * 4.8,
+                    staticSecond: staticRender ? second : nil
+                )
+                .equatable()
                 VStack(alignment: .leading, spacing: u * 0.48) {
                     HStack {
                         Text("当日进度")

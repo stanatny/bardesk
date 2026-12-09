@@ -280,10 +280,23 @@ struct NetworkRateReadout: View, Equatable {
     }
 }
 
-/// 静态缓存中文日期格式化器并按分钟缓存结果，消除每秒重复格式化日期字符串的 CPU 开销
+/// 离屏静态导出标记：ImageRenderer 不渲染 NSViewRepresentable，离屏预览时改走纯 SwiftUI 静态表针
+private struct StaticRenderKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+extension EnvironmentValues {
+    var bardeskStaticRender: Bool {
+        get { self[StaticRenderKey.self] }
+        set { self[StaticRenderKey.self] = newValue }
+    }
+}
+
+/// 静态缓存中文日期格式化器并按分钟 + 时区缓存结果，消除每秒重复格式化与跨时区滞后
 enum CachedDateFormatters {
     struct MinuteEntry {
         let minuteKey: Int
+        let tzOffset: Int
         let hour: Int
         let minute: Int
         let weekdayZh: String
@@ -299,39 +312,62 @@ enum CachedDateFormatters {
     static let weekdayZh: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")
+        f.timeZone = .autoupdatingCurrent
         f.dateFormat = "EEEE"
         return f
     }()
     static let monthDayZh: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")
+        f.timeZone = .autoupdatingCurrent
         f.dateFormat = "MM 月 dd 日"
         return f
     }()
     static let compactMonthDayZh: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")
+        f.timeZone = .autoupdatingCurrent
         f.dateFormat = "M月d日"
         return f
     }()
     static let dotYMD: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .autoupdatingCurrent
         f.dateFormat = "yyyy.MM.dd"
         return f
     }()
 
-    static func entry(for date: Date) -> MinuteEntry {
-        let key = Int(floor(date.timeIntervalSinceReferenceDate / 60.0))
+    /// 系统时区或系统时钟变化时清空分钟缓存，确保立即与系统时间对齐
+    static func invalidateCache() {
         lock.lock()
-        if let cached, cached.minuteKey == key {
+        cached = nil
+        let tz = TimeZone.autoupdatingCurrent
+        weekdayZh.timeZone = tz
+        monthDayZh.timeZone = tz
+        compactMonthDayZh.timeZone = tz
+        dotYMD.timeZone = tz
+        lock.unlock()
+    }
+
+    static func entry(for date: Date) -> MinuteEntry {
+        let tz = TimeZone.autoupdatingCurrent
+        let tzOffset = tz.secondsFromGMT(for: date)
+        let key = Int(floor((date.timeIntervalSinceReferenceDate + Double(tzOffset)) / 60.0))
+        lock.lock()
+        if let cached, cached.minuteKey == key, cached.tzOffset == tzOffset {
             lock.unlock()
             return cached
         }
-        let comps = Calendar.current.dateComponents([.hour, .minute, .weekday], from: date)
+        weekdayZh.timeZone = tz
+        monthDayZh.timeZone = tz
+        compactMonthDayZh.timeZone = tz
+        dotYMD.timeZone = tz
+        let comps = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute, .weekday], from: date)
         let w = comps.weekday ?? 1
         let fresh = MinuteEntry(
             minuteKey: key,
+            tzOffset: tzOffset,
             hour: comps.hour ?? 0,
             minute: comps.minute ?? 0,
             weekdayZh: weekdayZh.string(from: date),
