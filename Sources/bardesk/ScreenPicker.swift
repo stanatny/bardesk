@@ -7,9 +7,19 @@ final class ScreenPickerCoordinator: NSObject {
     private var window: NSWindow?
     private let onSelect: (NSScreen) -> Void
     private var flash: FlashWindow?
+    /// 当前界面语言（随偏好即时更新）
+    var table: L10nTable {
+        didSet { refreshTitle() }
+    }
 
-    init(onSelect: @escaping (NSScreen) -> Void) {
+    init(table: L10nTable, onSelect: @escaping (NSScreen) -> Void) {
+        self.table = table
         self.onSelect = onSelect
+    }
+
+    /// 语言切换后同步窗口标题
+    func refreshTitle() {
+        window?.title = table.t(.pickerWindowTitle)
     }
 
     func show(screens: [NSScreen], recommended: NSScreen?) {
@@ -22,6 +32,7 @@ final class ScreenPickerCoordinator: NSObject {
                 self?.onSelect(screen)
             }
         )
+        .environment(\.l10n, table)
         let height = max(240, 128 + 78 * CGFloat(screens.count))
         if window == nil {
             let w = NSWindow(
@@ -30,7 +41,7 @@ final class ScreenPickerCoordinator: NSObject {
                 backing: .buffered,
                 defer: false
             )
-            w.title = "bardesk · 选择要覆盖的屏幕"
+            w.title = table.t(.pickerWindowTitle)
             w.contentView = NSHostingView(rootView: view)
             w.center()
             w.isReleasedWhenClosed = false
@@ -38,6 +49,7 @@ final class ScreenPickerCoordinator: NSObject {
         } else {
             window?.contentView = NSHostingView(rootView: view)
             window?.setContentSize(NSSize(width: 500, height: height))
+            window?.title = table.t(.pickerWindowTitle)
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
@@ -76,6 +88,7 @@ final class FlashWindow: NSWindow {
 }
 
 struct ScreenPickerView: View {
+    @Environment(\.l10n) private var l10n
     let screens: [NSScreen]
     let recommended: NSScreen?
     let onHover: (NSScreen) -> Void
@@ -83,8 +96,8 @@ struct ScreenPickerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("bardesk 要覆盖哪块屏幕？").font(.title3.bold())
-            Text("选择后 bardesk 会记住这块屏；只有它被移除时才会再次询问。")
+            Text(l10n.t(.pickerTitle)).font(.title3.bold())
+            Text(l10n.t(.pickerBody))
                 .font(.caption)
                 .foregroundColor(.secondary)
             ForEach(screens, id: \.displayID) { screen in
@@ -103,6 +116,7 @@ struct ScreenPickerView: View {
 }
 
 private struct ScreenRow: View {
+    @Environment(\.l10n) private var l10n
     let screen: NSScreen
     let isRecommended: Bool
     let isMain: Bool
@@ -124,7 +138,7 @@ private struct ScreenRow: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if isMain {
-                        Text("主屏")
+                        Text(l10n.t(.pickerMain))
                             .font(.caption2)
                             .fixedSize()
                             .padding(.horizontal, 6)
@@ -133,7 +147,7 @@ private struct ScreenRow: View {
                             .cornerRadius(4)
                     }
                     if isRecommended {
-                        Text("推荐 · 长条屏")
+                        Text(l10n.t(.pickerRecommended))
                             .font(.caption2)
                             .fixedSize()
                             .padding(.horizontal, 6)
@@ -142,12 +156,12 @@ private struct ScreenRow: View {
                             .cornerRadius(4)
                     }
                 }
-                Text("\(Int(screen.frame.width)) × \(Int(screen.frame.height)) 点\(screen.backingScaleFactor > 1 ? " · Retina" : "")")
+                Text(l10n.f(.pickerPoints, Int(screen.frame.width), Int(screen.frame.height)) + (screen.backingScaleFactor > 1 ? l10n.t(.pickerRetina) : ""))
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
             Spacer(minLength: 8)
-            Button("选择此屏", action: onSelect)
+            Button(l10n.t(.pickerChoose), action: onSelect)
                 .buttonStyle(.borderedProminent)
                 .fixedSize()
         }

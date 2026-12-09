@@ -1,0 +1,223 @@
+import AppKit
+
+/// 启动时的调试 / 回归覆盖（环境变量）。只作用于本次进程，不写入用户配置。
+///
+/// | 变量 | 含义 |
+/// | --- | --- |
+/// | `BARDESK_LAYOUT=regular\|compact` | 强制布局 |
+/// | `BARDESK_SIZE=WxH` | 离屏渲染（BARDESK_RENDER_PNG）的画布尺寸 |
+/// | `BARDESK_SCALE_FACTOR=1.0` | 缩放 |
+/// | `BARDESK_BACKGROUND` / `BARDESK_SKIN=dial\|matrix` | 背景 / 皮肤 |
+/// | `BARDESK_WIDGETS=clock,cpu,gpu,…` | 组件与顺序 |
+/// | `BARDESK_PRESET=lite4\|classic5\|dev6\|wide4x2` | 布局预设 |
+/// | `BARDESK_GRID_COLS` / `BARDESK_GRID_ROWS` | 手动行列（0 = 自动） |
+/// | `BARDESK_CANVAS=1920x480@bottom+0+0` | 自定义画布（`WxH@锚点+X+Y`，锚点可省略） |
+/// | `BARDESK_BATTERY=0\|1` | 模拟台式机 / 笔记本电池能力 |
+/// | `BARDESK_PREVIEW_DATA=1` | 注入固定样例数据（含电池充电模拟态） |
+/// | `BARDESK_LANG=en\|zhHans` | 界面语言 |
+/// | `BARDESK_METRICS_PROBE=1` | 无界面采集验收：为宽屏全量组件采样一轮后写日志并退出 |
+/// | `BARDESK_SELF_CAPTURE=/path.png` | 启动后自截真实窗口 |
+/// | `BARDESK_PREFS_CAPTURE=/path.png`（`BARDESK_PREFS_TAB=widgets\|canvas\|general`） | 自截偏好设置页 |
+struct LaunchOverrides {
+    let layout: LayoutMode?
+    let scale: Double?
+    let background: String?
+    let skin: Skin?
+    let widgets: [WidgetID]?
+    let preset: LayoutPreset?
+    let columns: Int?
+    let rows: Int?
+    let canvas: CanvasConfig?
+    let hasBattery: Bool?
+    let previewData: Bool
+    /// `BARDESK_METRICS_PROBE=1`：无界面采集验收（不贴屏、不建菜单栏，采样后写日志退出）
+    let metricsProbe: Bool
+    let networkPreference: NetworkDisplayPreference?
+
+    static let current = LaunchOverrides(environment: ProcessInfo.processInfo.environment)
+
+    init(environment env: [String: String]) {
+        layout = env["BARDESK_LAYOUT"].flatMap { $0 == "regular" ? .regular : ($0 == "compact" ? .compact : nil) }
+        scale = env["BARDESK_SCALE_FACTOR"].flatMap(Double.init)
+        background = env["BARDESK_BACKGROUND"] ?? env["BARDESK_THEME"]
+        skin = env["BARDESK_SKIN"].flatMap(Skin.init(rawValue:))
+        preset = env["BARDESK_PRESET"].flatMap(LayoutPreset.init(rawValue:))
+        if let raw = env["BARDESK_WIDGETS"] {
+            var seen = Set<WidgetID>()
+            let list = raw.split(separator: ",").compactMap { WidgetID(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
+            widgets = list.filter { seen.insert($0).inserted }
+        } else {
+            widgets = nil
+        }
+        columns = env["BARDESK_GRID_COLS"].flatMap(Int.init).map { max(0, min(12, $0)) }
+        rows = env["BARDESK_GRID_ROWS"].flatMap(Int.init).map { max(0, min(6, $0)) }
+        canvas = Self.parseCanvas(env["BARDESK_CANVAS"])
+        hasBattery = env["BARDESK_BATTERY"].flatMap { $0 == "0" ? false : ($0 == "1" ? true : nil) }
+        previewData = env["BARDESK_PREVIEW_DATA"] == "1"
+        metricsProbe = env["BARDESK_METRICS_PROBE"] == "1"
+        if env["BARDESK_NET_MODE"] == "status" {
+            networkPreference = .statusOnly
+        } else if env["BARDESK_NET_MODE"] == "traffic" {
+            networkPreference = .auto
+        } else {
+            networkPreference = nil
+        }
+    }
+
+    /// `WxH[@anchor][+x+y]`，如 `1920x480@bottom+0+0`、`960x540@bottomRight+10-20`
+    static func parseCanvas(_ raw: String?) -> CanvasConfig? {
+        guard let raw else { return nil }
+        // 依次捕获：宽、高、锚点（可省略）、带符号的 X / Y 偏移（可省略）
+        let pattern = #"(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)(?:@([A-Za-z]*)(?:([+-]\d+)([+-]\d+)?)?)?"#
+        guard let regex = try? NSRegularExpression(pattern: "^" + pattern + "$"),
+              let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
+              let width = Double(raw[Range(match.range(at: 1), in: raw)!]),
+              let height = Double(raw[Range(match.range(at: 2), in: raw)!]) else {
+            return nil
+        }
+        func group(_ index: Int) -> String? {
+            let range = match.range(at: index)
+            guard range.location != NSNotFound, let swiftRange = Range(range, in: raw) else { return nil }
+            return String(raw[swiftRange])
+        }
+        var config = CanvasConfig()
+        config.mode = .custom
+        config.width = width
+        config.height = height
+        if let anchor = group(3).flatMap(parseAnchor) {
+            config.anchor = anchor
+        }
+        if let offsetX = group(4).flatMap(Double.init) {
+            config.offsetX = offsetX
+        }
+        if let offsetY = group(5).flatMap(Double.init) {
+            config.offsetY = offsetY
+        }
+        return config.clamped()
+    }
+
+    static func parseAnchor(_ raw: String) -> CanvasAnchor? {
+        switch raw.lowercased() {
+        case "topleft": return .topLeft
+        case "top": return .top
+        case "topright": return .topRight
+        case "left": return .left
+        case "center", "": return .center
+        case "right": return .right
+        case "bottomleft": return .bottomLeft
+        case "bottom": return .bottom
+        case "bottomright": return .bottomRight
+        default: return nil
+        }
+    }
+
+    static func parseSize(_ raw: String) -> CGSize? {
+        let parts = raw.split(separator: "x").compactMap { Double($0) }
+        guard parts.count == 2, parts[0] > 0, parts[1] > 0 else { return nil }
+        return CGSize(width: parts[0], height: parts[1])
+    }
+}
+
+extension DisplayProfile {
+    /// 叠加调试覆盖后的适配档（仅用于本次渲染，不落盘）
+    func applying(_ overrides: LaunchOverrides) -> DisplayProfile {
+        var next = self
+        if let preset = overrides.preset {
+            next.enabledWidgets = preset.widgets
+            next.widgetSpans = [:]
+            next.preset = preset
+        }
+        if let widgets = overrides.widgets {
+            next.enabledWidgets = widgets
+            next.preset = nil
+        }
+        if let columns = overrides.columns { next.gridColumns = columns }
+        if let rows = overrides.rows { next.gridRows = rows }
+        if let canvas = overrides.canvas { next.canvas = canvas }
+        if let layout = overrides.layout { next.layout = layout }
+        if let scale = overrides.scale { next.scale = scale }
+        if let background = overrides.background { next.background = background }
+        if let skin = overrides.skin { next.skin = skin }
+        return next
+    }
+}
+
+/// 固定样例数据：供离屏渲染与自截回归使用，数值取自 v0.2.0 设计稿
+enum PreviewData {
+    static func language(environment env: [String: String] = ProcessInfo.processInfo.environment) -> ResolvedLanguage {
+        env["BARDESK_LANG"] == "en" ? .en : .zhHans
+    }
+
+    static func snapshot(hasBattery: Bool = true, environment env: [String: String] = ProcessInfo.processInfo.environment) -> MetricsSnapshot {
+        var s = MetricsSnapshot()
+        s.cpuTotal = 0.38
+        s.perCore = [0.18, 0.21, 0.31, 0.27, 0.29, 0.39, 0.73, 0.62, 0.59, 0.32, 0.25, 0.30, 0.69, 0.35, 0.36, 0.22]
+        s.memoryUsedGB = 28
+        s.memoryTotalGB = 48
+        s.diskUsedGB = 780
+        s.diskTotalGB = 1000
+        s.diskName = "Macintosh HD"
+
+        s.networkState = env["BARDESK_NET_STATE"].flatMap(NetworkState.parseSimulated) ?? .connected(.wired)
+        s.networkInterface = s.networkState == .connected(.wired) ? "en0" : (s.networkState == .connected(.wifi) ? "en1" : nil)
+        s.netDownBytesPerSec = 12_850_000   // 12.3 MB/s
+        s.netUpBytesPerSec = 3_450_000      // 3.3 MB/s
+        s.netDownHistory = [
+            1.4, 2.2, 3.8, 5.1, 4.4, 6.2, 8.9, 10.2, 7.6, 5.4,
+            4.8, 7.1, 11.4, 14.2, 13.5, 9.8, 6.4, 5.2, 8.1, 11.9,
+            15.6, 14.8, 12.1, 10.4, 9.2, 11.5, 13.8, 12.6, 11.9, 12.3,
+        ].map { $0 * 1_048_576 }
+        s.netUpHistory = [
+            0.8, 0.9, 1.1, 1.4, 1.2, 1.6, 2.1, 2.4, 1.9, 1.5,
+            1.3, 1.7, 2.6, 3.1, 2.9, 2.2, 1.6, 1.5, 2.1, 2.8,
+            3.9, 3.6, 3.1, 2.7, 2.5, 2.9, 3.4, 3.2, 3.1, 3.3,
+        ].map { $0 * 1_048_576 }
+        s.inboundCounterStalled = (env["BARDESK_NET_STALLED"] == "1")
+
+        s.gpu.isAvailable = true
+        s.gpu.devicePercent = 64
+        s.gpu.rendererPercent = 64
+        s.gpu.tilerPercent = 24
+        s.gpu.vramInUseBytes = 4.8 * 1_073_741_824
+        s.gpu.vramAllocatedBytes = 5.6 * 1_073_741_824
+
+        s.battery.isAvailable = true
+        s.battery.hasBattery = hasBattery
+        s.battery.isOnAC = true
+        if hasBattery {
+            s.battery.percent = 84
+            s.battery.isCharging = true
+            s.battery.minutesRemaining = 38
+            s.battery.watts = 42
+            s.battery.healthPercent = 96
+            s.battery.cycleCount = 87
+        }
+
+        s.thermal.source = .hid
+        s.thermal.pressure = .nominal
+        s.thermal.sensorCount = 24
+        s.thermal.socCelsius = 58
+        s.thermal.socPeakCelsius = 64
+        s.thermal.channels = [
+            ThermalChannel(id: "PMU-D", celsius: 64),
+            ThermalChannel(id: "PMU-V", celsius: 61),
+            ThermalChannel(id: "NAND-T", celsius: 52),
+            ThermalChannel(id: "PMU2-D", celsius: 49),
+            ThermalChannel(id: "NAND-T", celsius: 46),
+        ]
+
+        let trend: [Double] = [14, 15, 18, 22, 19, 25, 31, 29, 24, 21, 23, 27, 34, 38, 35, 30, 26, 24, 28, 32, 30, 27, 25, 29, 31, 28, 27, 29, 28, 28.4]
+        s.power.watts = 28.4
+        s.power.history = trend
+        s.power.peak30s = 38
+
+        s.fan.isAvailable = true
+        s.fan.hasFan = true
+        s.fan.rpm = [1650]
+        s.fan.minRpm = [1000]
+        s.fan.maxRpm = [4900]
+
+        s.date = Date()
+        return s
+    }
+}

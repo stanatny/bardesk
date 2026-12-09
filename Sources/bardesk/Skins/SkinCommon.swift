@@ -35,6 +35,18 @@ enum HostHardwareInfo {
     }()
 }
 
+/// 指标数值的紧凑格式化
+enum MetricFormat {
+    /// 显存字节数 → "4.8 GB" / "236 MB"；数据源不可用时为 "—"
+    static func bytesShort(_ bytes: Double, available: Bool) -> String {
+        guard available else { return "—" }
+        if bytes >= 1_073_741_824 {
+            return String(format: "%.1f GB", bytes / 1_073_741_824)
+        }
+        return String(format: "%d MB", Int(bytes / 1_048_576))
+    }
+}
+
 /// 网络速率格式化：固定简洁档位，避免高频跳动
 enum NetRateFormat {
     struct Parts: Equatable {
@@ -292,16 +304,17 @@ extension EnvironmentValues {
     }
 }
 
-/// 静态缓存中文日期格式化器并按分钟 + 时区缓存结果，消除每秒重复格式化与跨时区滞后
+/// 静态缓存日期格式化器并按「分钟 + 时区 + 语言」缓存结果，消除每秒重复格式化与跨时区滞后
 enum CachedDateFormatters {
     struct MinuteEntry {
         let minuteKey: Int
         let tzOffset: Int
+        let lang: ResolvedLanguage
         let hour: Int
         let minute: Int
-        let weekdayZh: String
-        let monthDayZh: String
-        let compactMonthDayZh: String
+        let weekday: String
+        let monthDay: String
+        let compactMonthDay: String
         let dotYMD: String
         let isoWeekdayIndex: Int
     }
@@ -309,70 +322,60 @@ enum CachedDateFormatters {
     private static let lock = NSLock()
     private static var cached: MinuteEntry?
 
-    static let weekdayZh: DateFormatter = {
+    private static func formatter(locale: String, format: String) -> DateFormatter {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
+        f.locale = Locale(identifier: locale)
         f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "EEEE"
+        f.dateFormat = format
         return f
-    }()
-    static let monthDayZh: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "MM 月 dd 日"
-        return f
-    }()
-    static let compactMonthDayZh: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "M月d日"
-        return f
-    }()
-    static let dotYMD: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "yyyy.MM.dd"
-        return f
-    }()
+    }
+
+    // 中文：星期三 · 12 月 09 日 · 12月9日
+    private static let weekdayZh = formatter(locale: "zh_CN", format: "EEEE")
+    private static let monthDayZh = formatter(locale: "zh_CN", format: "MM 月 dd 日")
+    private static let compactMonthDayZh = formatter(locale: "zh_CN", format: "M月d日")
+    // 英文：Wed · Dec 09 · Dec 9
+    private static let weekdayEn = formatter(locale: "en_US", format: "EEE")
+    private static let monthDayEn = formatter(locale: "en_US", format: "MMM dd")
+    private static let compactMonthDayEn = formatter(locale: "en_US", format: "MMM d")
+    /// 与语言无关的数字日期
+    private static let dotYMD = formatter(locale: "en_US_POSIX", format: "yyyy.MM.dd")
+
+    private static var allFormatters: [DateFormatter] {
+        [weekdayZh, monthDayZh, compactMonthDayZh, weekdayEn, monthDayEn, compactMonthDayEn, dotYMD]
+    }
 
     /// 系统时区或系统时钟变化时清空分钟缓存，确保立即与系统时间对齐
     static func invalidateCache() {
         lock.lock()
         cached = nil
         let tz = TimeZone.autoupdatingCurrent
-        weekdayZh.timeZone = tz
-        monthDayZh.timeZone = tz
-        compactMonthDayZh.timeZone = tz
-        dotYMD.timeZone = tz
+        for f in allFormatters {
+            f.timeZone = tz
+        }
         lock.unlock()
     }
 
-    static func entry(for date: Date) -> MinuteEntry {
+    static func entry(for date: Date, lang: ResolvedLanguage = .zhHans) -> MinuteEntry {
         let tz = TimeZone.autoupdatingCurrent
         let tzOffset = tz.secondsFromGMT(for: date)
         let key = Int(floor((date.timeIntervalSinceReferenceDate + Double(tzOffset)) / 60.0))
         lock.lock()
-        if let cached, cached.minuteKey == key, cached.tzOffset == tzOffset {
+        if let cached, cached.minuteKey == key, cached.tzOffset == tzOffset, cached.lang == lang {
             lock.unlock()
             return cached
         }
-        weekdayZh.timeZone = tz
-        monthDayZh.timeZone = tz
-        compactMonthDayZh.timeZone = tz
-        dotYMD.timeZone = tz
         let comps = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute, .weekday], from: date)
         let w = comps.weekday ?? 1
         let fresh = MinuteEntry(
             minuteKey: key,
             tzOffset: tzOffset,
+            lang: lang,
             hour: comps.hour ?? 0,
             minute: comps.minute ?? 0,
-            weekdayZh: weekdayZh.string(from: date),
-            monthDayZh: monthDayZh.string(from: date),
-            compactMonthDayZh: compactMonthDayZh.string(from: date),
+            weekday: (lang == .zhHans ? weekdayZh : weekdayEn).string(from: date),
+            monthDay: (lang == .zhHans ? monthDayZh : monthDayEn).string(from: date),
+            compactMonthDay: (lang == .zhHans ? compactMonthDayZh : compactMonthDayEn).string(from: date),
             dotYMD: dotYMD.string(from: date),
             isoWeekdayIndex: ((w + 5) % 7) + 1
         )
@@ -385,11 +388,12 @@ enum CachedDateFormatters {
 extension Date {
     var cachedHour: Int { CachedDateFormatters.entry(for: self).hour }
     var cachedMinute: Int { CachedDateFormatters.entry(for: self).minute }
-    var weekdayZh: String { CachedDateFormatters.entry(for: self).weekdayZh }
-    var monthDayZh: String { CachedDateFormatters.entry(for: self).monthDayZh }
-    var compactMonthDayZh: String { CachedDateFormatters.entry(for: self).compactMonthDayZh }
     var dotYMD: String { CachedDateFormatters.entry(for: self).dotYMD }
 
     /// ISO 周序（周一 = 1 … 周日 = 7），符合中文周进度习惯
     var isoWeekdayIndex: Int { CachedDateFormatters.entry(for: self).isoWeekdayIndex }
+
+    func weekday(_ lang: ResolvedLanguage) -> String { CachedDateFormatters.entry(for: self, lang: lang).weekday }
+    func monthDay(_ lang: ResolvedLanguage) -> String { CachedDateFormatters.entry(for: self, lang: lang).monthDay }
+    func compactMonthDay(_ lang: ResolvedLanguage) -> String { CachedDateFormatters.entry(for: self, lang: lang).compactMonthDay }
 }

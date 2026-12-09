@@ -10,32 +10,6 @@ enum NetworkState: Equatable {
 
     enum Kind: Equatable { case wifi, wired, cellular, other }
 
-    /// 用户看到的状态文字
-    var title: String {
-        switch self {
-        case .detecting: return "正在检测"
-        case .connected(.wifi): return "Wi-Fi 已连接"
-        case .connected(.wired): return "有线已连接"
-        case .connected(.cellular): return "蜂窝已连接"
-        case .connected(.other): return "网络已连接"
-        case .waiting: return "等待连接"
-        case .disconnected: return "未连接"
-        }
-    }
-
-    /// 紧凑连接类型简称（用于流量看板角标）
-    var shortLabel: String {
-        switch self {
-        case .detecting: return "检测中"
-        case .connected(.wifi): return "Wi-Fi"
-        case .connected(.wired): return "有线"
-        case .connected(.cellular): return "蜂窝"
-        case .connected(.other): return "网络"
-        case .waiting: return "等待"
-        case .disconnected: return "未连接"
-        }
-    }
-
     /// 用于绘制的图标语义（两种皮肤各自映射为自己的图形）
     var icon: Icon {
         switch self {

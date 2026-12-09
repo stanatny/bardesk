@@ -9,19 +9,6 @@ enum BackgroundTheme: String, CaseIterable, Identifiable {
     case aurora, synthwave, chrome, nebula, abyss, datastream
     var id: String { rawValue }
 
-    var title: String {
-        switch self {
-        case .solid: return "素色"
-        case .auroraSoft: return "弱极光"
-        case .aurora: return "Aurora · 极光"
-        case .synthwave: return "Synthwave · 赛博网格"
-        case .chrome: return "Chrome Flow · 液态金属"
-        case .nebula: return "Nebula · 星云"
-        case .abyss: return "Abyss · 深海荧光"
-        case .datastream: return "Datastream · 数据流"
-        }
-    }
-
     /// 皮肤 B 的推荐搭配
     static let recommendedForMatrix: BackgroundTheme = .auroraSoft
 }
@@ -32,13 +19,6 @@ enum NetworkDisplayPreference: String, CaseIterable, Identifiable {
     case statusOnly = "statusOnly"
 
     var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .auto: return "实时流量（异常自动降级）"
-        case .statusOnly: return "仅显示连接状态"
-        }
-    }
 }
 
 /// 全局应用偏好单一数据源：负责持久化、开机启动与菜单栏/偏好窗口双向同步
@@ -47,6 +27,7 @@ final class AppSettings: ObservableObject {
     static let shared = AppSettings()
 
     private let defaults = UserDefaults.standard
+    private var localeCancellable: AnyCancellable?
 
     @Published var pinned: Bool {
         didSet {
@@ -76,6 +57,21 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 界面语言偏好（跟随系统 / 简体中文 / English）
+    @Published var language: AppLanguage {
+        didSet {
+            guard oldValue != language else { return }
+            applyLanguage()
+            if !debugLanguageOverride {
+                defaults.set(language.rawValue, forKey: "app.language")
+            }
+        }
+    }
+
+    /// 实际生效的语言；切换后全界面即时刷新，无需重启
+    @Published private(set) var resolvedLanguage: ResolvedLanguage = .zhHans
+    private let debugLanguageOverride: Bool
+
     @Published var launchAtLogin: Bool
     @Published var launchAtLoginMessage: String?
 
@@ -92,6 +88,27 @@ final class AppSettings: ObservableObject {
         networkDisplay = defaults.string(forKey: "app.networkDisplay")
             .flatMap(NetworkDisplayPreference.init(rawValue:)) ?? .auto
         launchAtLogin = (SMAppService.mainApp.status == .enabled)
+
+        // 调试截图可用 BARDESK_LANG=en 临时切换界面语言，且不写入用户设置
+        let envLanguage = ProcessInfo.processInfo.environment["BARDESK_LANG"].flatMap(AppLanguage.init(rawValue:))
+        debugLanguageOverride = envLanguage != nil
+        language = envLanguage ?? defaults.string(forKey: "app.language").flatMap(AppLanguage.init(rawValue:)) ?? .system
+        applyLanguage()
+
+        // 跟随系统时，系统语言变化立即生效
+        localeCancellable = NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, self.language == .system else { return }
+                self.applyLanguage()
+            }
+    }
+
+    private func applyLanguage() {
+        let resolved = language.resolve()
+        resolvedLanguage = resolved
+        L10nTable.current = L10nTable(lang: resolved)
+        Log.info("language -> \(language.rawValue) resolved=\(resolved == .zhHans ? "zh-Hans" : "en")")
     }
 
     /// 切换开机启动（使用 macOS 13+ SMAppService）
@@ -107,7 +124,7 @@ final class AppSettings: ObservableObject {
             Log.info("launchAtLogin updated enabled=\(launchAtLogin) status=\(SMAppService.mainApp.status.rawValue)")
         } catch {
             launchAtLogin = (SMAppService.mainApp.status == .enabled)
-            launchAtLoginMessage = "需安装到 /Applications 后方可启用开机启动"
+            launchAtLoginMessage = L10nTable.current.t(.launchAtLoginHint)
             Log.warn("launchAtLogin update failed: \(error.localizedDescription)")
         }
     }
@@ -128,32 +145,46 @@ final class ProfileStoreModel: ObservableObject {
         revision += 1
     }
 
-    func setBackground(_ theme: BackgroundTheme, for id: CGDirectDisplayID) {
+    /// 就地修改某块屏的适配档并保存（改动立即通知窗口、菜单栏与偏好面板）
+    func update(for id: CGDirectDisplayID, _ change: (inout DisplayProfile) -> Void) {
         var profile = profile(for: id)
-        guard profile.background != theme.rawValue else { return }
-        profile.background = theme.rawValue
+        change(&profile)
         save(profile, for: id)
+    }
+
+    func setBackground(_ theme: BackgroundTheme, for id: CGDirectDisplayID) {
+        update(for: id) { profile in
+            profile.background = theme.rawValue
+        }
     }
 
     func setSkin(_ skin: Skin, for id: CGDirectDisplayID) {
-        var profile = profile(for: id)
-        guard profile.skin != skin else { return }
-        profile.skin = skin
-        save(profile, for: id)
+        update(for: id) { profile in
+            profile.skin = skin
+        }
     }
 
     func setLayout(_ layout: LayoutMode, for id: CGDirectDisplayID) {
-        var profile = profile(for: id)
-        guard profile.layout != layout else { return }
-        profile.layout = layout
-        save(profile, for: id)
+        update(for: id) { profile in
+            profile.layout = layout
+        }
     }
 
     func setScale(_ scale: Double, for id: CGDirectDisplayID) {
-        var profile = profile(for: id)
-        guard profile.scale != scale else { return }
-        profile.scale = scale
-        save(profile, for: id)
+        update(for: id) { profile in
+            profile.scale = scale
+        }
+    }
+
+    /// 应用布局预设：组件与顺序恢复为预设，网格回到自动，跨列清空
+    func applyPreset(_ preset: LayoutPreset, for id: CGDirectDisplayID) {
+        update(for: id) { profile in
+            profile.enabledWidgets = preset.widgets
+            profile.widgetSpans = [:]
+            profile.gridColumns = 0
+            profile.gridRows = 0
+            profile.preset = preset
+        }
     }
 
     func reset(for id: CGDirectDisplayID) {

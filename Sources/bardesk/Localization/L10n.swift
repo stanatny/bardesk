@@ -1,0 +1,512 @@
+import Foundation
+import SwiftUI
+
+// MARK: - 多语言：纯 Swift 字典层（CLT 直接构建，无需 .strings / .xcstrings）
+
+/// 界面语言偏好（持久化值）：跟随系统 / 简体中文 / English
+enum AppLanguage: String, Codable, CaseIterable, Identifiable {
+    case system
+    case zhHans
+    case en
+
+    var id: String { rawValue }
+
+    /// 语言名称：自身名称用该语言书写，「跟随系统」随当前界面语言
+    func title(_ t: L10nTable) -> String {
+        switch self {
+        case .system: return t.t(.langSystem)
+        case .zhHans: return "简体中文"
+        case .en: return "English"
+        }
+    }
+
+    /// 把偏好解析成实际生效的语言
+    func resolve() -> ResolvedLanguage {
+        switch self {
+        case .zhHans: return .zhHans
+        case .en: return .en
+        case .system:
+            let preferred = Locale.preferredLanguages.first ?? "en"
+            return preferred.hasPrefix("zh") ? .zhHans : .en
+        }
+    }
+}
+
+/// 实际生效的语言
+enum ResolvedLanguage: Equatable {
+    case zhHans
+    case en
+}
+
+/// 多语言字典键。中英两份字典都是对 key 的穷举 switch，漏译会直接编译失败。
+enum L10nKey: String, CaseIterable {
+    // 菜单栏与窗口
+    case menuHide, menuShow, menuHotkeyConflict
+    case menuSkin, menuBackground, menuScreens, menuLayout, menuReselectScreen, menuKeepOnTop
+    case menuUnlockWindow, menuLockWindow
+    case menuPreferences, menuOpenLog, menuQuit
+    case prefsWindowTitle, pickerWindowTitle, pickerTitle, pickerBody, pickerMain, pickerRecommended, pickerPoints, pickerRetina, pickerChoose
+    case skinDial, skinMatrix
+    case themeSolid, themeAuroraSoft, themeAurora, themeSynthwave, themeChrome, themeNebula, themeAbyss, themeDatastream
+    case layoutAuto, layoutCompact, layoutRegular
+    case presetLite4, presetClassic5, presetDev6, presetWide4x2
+    // 组件标题与说明
+    case clockTitle, cpuTitle, memoryTitle, networkTitle, diskTitle, gpuTitle, batteryTitle, thermalPowerTitle, powerTitle, thermalTitle
+    case clockSummary, cpuSummary, memorySummary, networkSummary, diskSummary, gpuSummary, batterySummary, thermalPowerSummary, powerSummary, thermalSummary
+    // 组件副文案（含格式化占位）
+    case cpuCaption, cpuCaptionMatrix, memoryCaption, memoryCaptionMatrix
+    case diskCaption, diskCaptionMatrix, networkCaptionUnavailable
+    case gpuCaption, gpuCaptionMatrix
+    case batteryCaptionCharging, batteryCaptionDischarging, batteryCaptionACFull, batteryCaptionNoBattery, batteryHealth
+    case batteryCaptionChargingNoTime, batteryCaptionDischargingNoTime, gpuCaptionCompact, thermalCaptionMatrix
+    case thermalPressureNominal, thermalPressureFair, thermalPressureSerious, thermalPressureCritical
+    case fanCaption, fanless, powerCaption, powerCaptionNoPeak, thermalCaption, thermalSourceFallback
+    case thermalShortNominal, thermalShortFair, thermalShortSerious, thermalShortCritical
+    case matrixSocTemp, matrixSystemPower, matrixFanSpeed, noFan
+    // 皮肤内固定文字
+    case todayProgress, weekProgress, localTime, axisCores, chartPast, chartNow, unavailable
+    // 偏好设置
+    case tabWidgets, tabCanvas, tabGeneral
+    case targetScreen, layoutPresets, gridColumns, gridRows, autoValue, widgetWidth, widthOneCell, widthTwoCells
+    case widgetOrderHint, batteryAutoHidden, showBatteryAnyway, resetScreen
+    case canvasSize, canvasFullScreen, canvasCustom, canvasWidth, canvasHeight, canvasAnchor, canvasOffsetX, canvasOffsetY, canvasCornerRadius
+    case unlockWindow, lockWindow, unlockHint, pxUnit
+    case keepOnTop, launchAtLogin, launchAtLoginHint, refreshInterval, secondsFormat
+    case networkTile, networkAuto, networkStatusOnly
+    case languageLabel, langSystem
+    case hotkeySection, hotkeyBossKey, hotkeyTaken, hotkeyHint
+    case unlockBarHint, layoutLabel, scaleLabel, autoScale, reorderStart, reorderDone, gridOverflow
+}
+
+/// 多语言查表器：作为 SwiftUI 环境值下发，语言切换时整棵界面树随之刷新
+struct L10nTable: Equatable {
+    let lang: ResolvedLanguage
+
+    /// 供 AppKit（菜单栏、窗口标题）使用的当前表
+    static var current = L10nTable(lang: .zhHans)
+
+    func t(_ key: L10nKey) -> String {
+        lang == .zhHans ? Self.zh(key) : Self.en(key)
+    }
+
+    /// 带格式化参数的文案
+    func f(_ key: L10nKey, _ args: CVarArg...) -> String {
+        String(format: t(key), arguments: args)
+    }
+
+    // MARK: 简体中文
+
+    private static func zh(_ key: L10nKey) -> String {
+        switch key {
+        case .menuHide: return "隐藏 bardesk"
+        case .menuShow: return "显示 bardesk"
+        case .menuHotkeyConflict: return "⚠ 回桌键 %@ 冲突，请在偏好中更换"
+        case .menuSkin: return "皮肤"
+        case .menuBackground: return "背景"
+        case .menuScreens: return "屏幕"
+        case .menuLayout: return "布局"
+        case .menuReselectScreen: return "重新选屏…"
+        case .menuKeepOnTop: return "保持置顶（盖住菜单栏）"
+        case .menuUnlockWindow: return "解锁窗口（拖动 / 缩放）"
+        case .menuLockWindow: return "重新锁定窗口位置"
+        case .menuPreferences: return "偏好设置…"
+        case .menuOpenLog: return "打开日志文件"
+        case .menuQuit: return "退出 bardesk"
+        case .prefsWindowTitle: return "bardesk 偏好设置"
+        case .pickerWindowTitle: return "bardesk · 选择要覆盖的屏幕"
+        case .pickerTitle: return "bardesk 要覆盖哪块屏幕？"
+        case .pickerBody: return "选择后 bardesk 会记住这块屏；只有它被移除时才会再次询问。"
+        case .pickerMain: return "主屏"
+        case .pickerRecommended: return "推荐 · 长条屏"
+        case .pickerPoints: return "%d × %d 点"
+        case .pickerRetina: return " · Retina"
+        case .pickerChoose: return "选择此屏"
+        case .skinDial: return "A · 刻度台"
+        case .skinMatrix: return "B · 点阵刻度"
+        case .themeSolid: return "素色"
+        case .themeAuroraSoft: return "弱极光"
+        case .themeAurora: return "Aurora · 极光"
+        case .themeSynthwave: return "Synthwave · 赛博网格"
+        case .themeChrome: return "Chrome Flow · 液态金属"
+        case .themeNebula: return "Nebula · 星云"
+        case .themeAbyss: return "Abyss · 深海荧光"
+        case .themeDatastream: return "Datastream · 数据流"
+        case .layoutAuto: return "自动"
+        case .layoutCompact: return "紧凑（长条屏）"
+        case .layoutRegular: return "常规（标准屏）"
+        case .presetLite4: return "精简 4 格"
+        case .presetClassic5: return "经典 5 格"
+        case .presetDev6: return "开发者 6 格"
+        case .presetWide4x2: return "宽屏 4×2"
+        case .clockTitle: return "时间"
+        case .cpuTitle: return "处理器"
+        case .memoryTitle: return "内存"
+        case .networkTitle: return "网络"
+        case .diskTitle: return "存储"
+        case .gpuTitle: return "图形处理器"
+        case .batteryTitle: return "电池"
+        case .thermalPowerTitle: return "功耗与温度"
+        case .powerTitle: return "整机功耗"
+        case .thermalTitle: return "温度与风扇"
+        case .clockSummary: return "12H 三针表盘 + 外圈 24H 日进度"
+        case .cpuSummary: return "各核心实时负载"
+        case .memorySummary: return "统一内存占用"
+        case .networkSummary: return "连接状态与实时速率"
+        case .diskSummary: return "启动卷占用"
+        case .gpuSummary: return "渲染负载 + 瓦片管线 + 显存"
+        case .batterySummary: return "电量、充放电功率与健康度"
+        case .thermalPowerSummary: return "窄副屏合并为 1 格"
+        case .powerSummary: return "整机功耗与 30 秒走势"
+        case .thermalSummary: return "SoC 温度分区与风扇转速"
+        case .cpuCaption: return "平均负载 · %d 核心"
+        case .cpuCaptionMatrix: return "%d 核平均负载"
+        case .memoryCaption: return "统一内存 · 已用 %d%%"
+        case .memoryCaptionMatrix: return "已用容量 · %d%%"
+        case .diskCaption: return "%d / %d GB · %@"
+        case .diskCaptionMatrix: return "%@ · 已用容量"
+        case .networkCaptionUnavailable: return "接口入站计数不可用"
+        case .gpuCaption: return "渲染 %d%% · 瓦片 %d%% · 显存 %@"
+        case .gpuCaptionMatrix: return "渲染 %d%% · 瓦片 %d%% · %@"
+        case .batteryCaptionCharging: return "充电中 · %@ · 剩余 %d 分钟"
+        case .batteryCaptionDischarging: return "使用电池 · %@ · 剩余 %d 分钟"
+        case .batteryCaptionACFull: return "外接电源 · 已充满"
+        case .batteryCaptionNoBattery: return "外接电源 · 无内置电池"
+        case .batteryCaptionChargingNoTime: return "充电中 · %@"
+        case .batteryCaptionDischargingNoTime: return "使用电池 · %@"
+        case .gpuCaptionCompact: return "显存 %@ · 瓦片 %d%%"
+        case .thermalCaptionMatrix: return "%d 路分区监控 · %@"
+        case .batteryHealth: return "健康度 %d%%"
+        case .thermalPressureNominal: return "热压力正常"
+        case .thermalPressureFair: return "热压力偏高"
+        case .thermalPressureSerious: return "热压力较高"
+        case .thermalPressureCritical: return "热压力严重"
+        case .fanCaption: return "风扇 %d RPM"
+        case .fanless: return "无风扇 · 被动散热"
+        case .powerCaption: return "PSTR 整机 · 30秒峰值 %.1f W"
+        case .powerCaptionNoPeak: return "PSTR 整机"
+        case .thermalCaption: return "SoC 峰值 %d°C · %@"
+        case .thermalSourceFallback: return "系统热压力"
+        case .thermalShortNominal: return "正常"
+        case .thermalShortFair: return "偏高"
+        case .thermalShortSerious: return "较高"
+        case .thermalShortCritical: return "严重"
+        case .matrixSocTemp: return "SoC 芯片温度"
+        case .matrixSystemPower: return "整机实时功耗"
+        case .matrixFanSpeed: return "散热风扇转速"
+        case .noFan: return "无风扇"
+        case .todayProgress: return "当日进度"
+        case .weekProgress: return "本周进度"
+        case .localTime: return "本地时间"
+        case .axisCores: return "核心"
+        case .chartPast: return "−30 秒"
+        case .chartNow: return "现在"
+        case .unavailable: return "—"
+        case .tabWidgets: return "组件与排版"
+        case .tabCanvas: return "画布与背景"
+        case .tabGeneral: return "通用"
+        case .targetScreen: return "目标屏幕"
+        case .layoutPresets: return "布局预设"
+        case .gridColumns: return "网格列数"
+        case .gridRows: return "网格行数"
+        case .autoValue: return "自动"
+        case .widgetWidth: return "占用列宽"
+        case .widthOneCell: return "1 格"
+        case .widthTwoCells: return "2 格"
+        case .widgetOrderHint: return "拖拽或用箭头调整顺序；关闭的组件不会采样。"
+        case .batteryAutoHidden: return "未检测到内置电池，已自动隐藏。"
+        case .showBatteryAnyway: return "仍然显示"
+        case .resetScreen: return "恢复此屏默认配置"
+        case .canvasSize: return "画布尺寸"
+        case .canvasFullScreen: return "整屏铺满"
+        case .canvasCustom: return "自定义尺寸"
+        case .canvasWidth: return "宽度"
+        case .canvasHeight: return "高度"
+        case .canvasAnchor: return "停靠锚点"
+        case .canvasOffsetX: return "水平偏移"
+        case .canvasOffsetY: return "垂直偏移"
+        case .canvasCornerRadius: return "圆角"
+        case .unlockWindow: return "解锁窗口以拖动 / 缩放"
+        case .lockWindow: return "重新锁定"
+        case .unlockHint: return "解锁后可在窗口内拖动，拖边缘缩放；完成后再锁定。"
+        case .pxUnit: return "px"
+        case .keepOnTop: return "保持置顶（盖住菜单栏与其他应用）"
+        case .launchAtLogin: return "开机启动"
+        case .launchAtLoginHint: return "需安装到 /Applications 后方可启用开机启动"
+        case .refreshInterval: return "刷新间隔"
+        case .secondsFormat: return "%d 秒"
+        case .networkTile: return "网络格显示"
+        case .networkAuto: return "实时流量（异常自动降级）"
+        case .networkStatusOnly: return "仅显示连接状态"
+        case .languageLabel: return "界面语言 / Language"
+        case .langSystem: return "跟随系统"
+        case .hotkeySection: return "快捷键"
+        case .hotkeyBossKey: return "回桌键（显示 / 隐藏）"
+        case .hotkeyTaken: return "快捷键被其他应用占用，请换一个"
+        case .hotkeyHint: return "窗口内按 ⌘ , 打开本面板；菜单栏图标可随时访问。"
+        case .unlockBarHint: return "按住拖动窗口 · 拉边缘缩放"
+        case .layoutLabel: return "布局"
+        case .scaleLabel: return "缩放"
+        case .autoScale: return "自动 (100%)"
+        case .reorderStart: return "调整顺序"
+        case .reorderDone: return "完成"
+        case .gridOverflow: return "超出网格，未显示：%@"
+        }
+    }
+
+    // MARK: English
+
+    private static func en(_ key: L10nKey) -> String {
+        switch key {
+        case .menuHide: return "Hide bardesk"
+        case .menuShow: return "Show bardesk"
+        case .menuHotkeyConflict: return "⚠ Boss key %@ is taken, change it in Preferences"
+        case .menuSkin: return "Skin"
+        case .menuBackground: return "Background"
+        case .menuScreens: return "Screens"
+        case .menuLayout: return "Layout"
+        case .menuReselectScreen: return "Reselect Screen…"
+        case .menuKeepOnTop: return "Keep on Top (cover the menu bar)"
+        case .menuUnlockWindow: return "Unlock Window (drag / resize)"
+        case .menuLockWindow: return "Lock Window Again"
+        case .menuPreferences: return "Preferences…"
+        case .menuOpenLog: return "Open Log File"
+        case .menuQuit: return "Quit bardesk"
+        case .prefsWindowTitle: return "bardesk Preferences"
+        case .pickerWindowTitle: return "bardesk · Choose the Screen to Cover"
+        case .pickerTitle: return "Which screen should bardesk cover?"
+        case .pickerBody: return "bardesk remembers this screen and only asks again when it is removed."
+        case .pickerMain: return "Main"
+        case .pickerRecommended: return "Recommended · strip"
+        case .pickerPoints: return "%d × %d pt"
+        case .pickerRetina: return " · Retina"
+        case .pickerChoose: return "Use This Screen"
+        case .skinDial: return "A · Dial Desk"
+        case .skinMatrix: return "B · Dot Matrix"
+        case .themeSolid: return "Solid"
+        case .themeAuroraSoft: return "Aurora Soft"
+        case .themeAurora: return "Aurora"
+        case .themeSynthwave: return "Synthwave"
+        case .themeChrome: return "Chrome Flow"
+        case .themeNebula: return "Nebula"
+        case .themeAbyss: return "Abyss"
+        case .themeDatastream: return "Datastream"
+        case .layoutAuto: return "Auto"
+        case .layoutCompact: return "Compact (strip)"
+        case .layoutRegular: return "Regular (standard)"
+        case .presetLite4: return "Lite (4)"
+        case .presetClassic5: return "Classic (5)"
+        case .presetDev6: return "Developer (6)"
+        case .presetWide4x2: return "Wide 4×2"
+        case .clockTitle: return "Clock"
+        case .cpuTitle: return "CPU"
+        case .memoryTitle: return "Memory"
+        case .networkTitle: return "Network"
+        case .diskTitle: return "Storage"
+        case .gpuTitle: return "GPU"
+        case .batteryTitle: return "Battery"
+        case .thermalPowerTitle: return "Power & Temp"
+        case .powerTitle: return "System Power"
+        case .thermalTitle: return "Temp & Fan"
+        case .clockSummary: return "12-hour three-hand dial with a 24-hour day ring"
+        case .cpuSummary: return "live load of every core"
+        case .memorySummary: return "unified memory usage"
+        case .networkSummary: return "connection status and live throughput"
+        case .diskSummary: return "startup volume usage"
+        case .gpuSummary: return "render + tiler utilization and VRAM"
+        case .batterySummary: return "charge, power draw and battery health"
+        case .thermalPowerSummary: return "combined tile for narrow strips"
+        case .powerSummary: return "system power with a 30-second trend"
+        case .thermalSummary: return "SoC temperature zones and fan speed"
+        case .cpuCaption: return "avg load · %d cores"
+        case .cpuCaptionMatrix: return "%d-core average"
+        case .memoryCaption: return "unified memory · %d%% used"
+        case .memoryCaptionMatrix: return "%d%% in use"
+        case .diskCaption: return "%d / %d GB · %@"
+        case .diskCaptionMatrix: return "%@ · in use"
+        case .networkCaptionUnavailable: return "inbound counter unavailable"
+        case .gpuCaption: return "render %d%% · tiler %d%% · VRAM %@"
+        case .gpuCaptionMatrix: return "render %d%% · tiler %d%% · %@"
+        case .batteryCaptionCharging: return "charging · %@ · %d min left"
+        case .batteryCaptionDischarging: return "on battery · %@ · %d min left"
+        case .batteryCaptionACFull: return "on AC · fully charged"
+        case .batteryCaptionNoBattery: return "AC power · no built-in battery"
+        case .batteryCaptionChargingNoTime: return "charging · %@"
+        case .batteryCaptionDischargingNoTime: return "on battery · %@"
+        case .gpuCaptionCompact: return "VRAM %@ · tiler %d%%"
+        case .thermalCaptionMatrix: return "%d zones · %@"
+        case .batteryHealth: return "Health %d%%"
+        case .thermalPressureNominal: return "thermal pressure nominal"
+        case .thermalPressureFair: return "thermal pressure elevated"
+        case .thermalPressureSerious: return "thermal pressure high"
+        case .thermalPressureCritical: return "thermal pressure critical"
+        case .fanCaption: return "fan %d RPM"
+        case .fanless: return "fanless · passive cooling"
+        case .powerCaption: return "PSTR system · 30s peak %.1f W"
+        case .powerCaptionNoPeak: return "PSTR system"
+        case .thermalCaption: return "SoC peak %d°C · %@"
+        case .thermalSourceFallback: return "system thermal state"
+        case .thermalShortNominal: return "NORMAL"
+        case .thermalShortFair: return "ELEVATED"
+        case .thermalShortSerious: return "HIGH"
+        case .thermalShortCritical: return "CRITICAL"
+        case .matrixSocTemp: return "SoC temperature"
+        case .matrixSystemPower: return "system power"
+        case .matrixFanSpeed: return "fan speed"
+        case .noFan: return "NO FAN"
+        case .todayProgress: return "Today"
+        case .weekProgress: return "This week"
+        case .localTime: return "Local time"
+        case .axisCores: return "cores"
+        case .chartPast: return "−30 s"
+        case .chartNow: return "Now"
+        case .unavailable: return "—"
+        case .tabWidgets: return "Widgets & Layout"
+        case .tabCanvas: return "Canvas & Background"
+        case .tabGeneral: return "General"
+        case .targetScreen: return "Target screen"
+        case .layoutPresets: return "Layout presets"
+        case .gridColumns: return "Columns"
+        case .gridRows: return "Rows"
+        case .autoValue: return "Auto"
+        case .widgetWidth: return "Width"
+        case .widthOneCell: return "1 cell"
+        case .widthTwoCells: return "2 cells"
+        case .widgetOrderHint: return "Drag or use the arrows to reorder; disabled widgets are never sampled."
+        case .batteryAutoHidden: return "No built-in battery detected, so it is hidden automatically."
+        case .showBatteryAnyway: return "Show Anyway"
+        case .resetScreen: return "Reset This Screen"
+        case .canvasSize: return "Canvas size"
+        case .canvasFullScreen: return "Full screen"
+        case .canvasCustom: return "Custom size"
+        case .canvasWidth: return "Width"
+        case .canvasHeight: return "Height"
+        case .canvasAnchor: return "Anchor"
+        case .canvasOffsetX: return "X offset"
+        case .canvasOffsetY: return "Y offset"
+        case .canvasCornerRadius: return "Corner radius"
+        case .unlockWindow: return "Unlock to drag / resize"
+        case .lockWindow: return "Lock Again"
+        case .unlockHint: return "While unlocked, drag inside the window and pull its edges to resize; lock it again when done."
+        case .pxUnit: return "px"
+        case .keepOnTop: return "Keep on top (cover the menu bar and other apps)"
+        case .launchAtLogin: return "Launch at login"
+        case .launchAtLoginHint: return "Install to /Applications to enable launch at login"
+        case .refreshInterval: return "Refresh interval"
+        case .secondsFormat: return "%d s"
+        case .networkTile: return "Network tile"
+        case .networkAuto: return "Live throughput (falls back on errors)"
+        case .networkStatusOnly: return "Connection status only"
+        case .languageLabel: return "Language / 界面语言"
+        case .langSystem: return "System"
+        case .hotkeySection: return "Hotkey"
+        case .hotkeyBossKey: return "Boss key (show / hide)"
+        case .hotkeyTaken: return "This hotkey is taken by another app, pick another"
+        case .hotkeyHint: return "Press ⌘ , inside the window to open this panel; the menu bar icon is always available."
+        case .unlockBarHint: return "Drag to move · pull edges to resize"
+        case .layoutLabel: return "Layout"
+        case .scaleLabel: return "Scale"
+        case .autoScale: return "Auto (100%)"
+        case .reorderStart: return "Reorder"
+        case .reorderDone: return "Done"
+        case .gridOverflow: return "Outside the grid, not shown: %@"
+        }
+    }
+}
+
+// MARK: - 环境值
+
+private struct L10nKeyEnvironment: EnvironmentKey {
+    static let defaultValue = L10nTable(lang: .zhHans)
+}
+
+extension EnvironmentValues {
+    /// 当前界面语言查表器（由根视图根据 AppSettings 下发）
+    var l10n: L10nTable {
+        get { self[L10nKeyEnvironment.self] }
+        set { self[L10nKeyEnvironment.self] = newValue }
+    }
+}
+
+extension NetworkState {
+    /// 用户看到的状态文字
+    func title(_ t: L10nTable) -> String {
+        switch (self, t.lang) {
+        case (.detecting, .zhHans): return "正在检测"
+        case (.detecting, .en): return "Detecting"
+        case (.connected(.wifi), .zhHans): return "Wi-Fi 已连接"
+        case (.connected(.wifi), .en): return "Wi-Fi connected"
+        case (.connected(.wired), .zhHans): return "有线已连接"
+        case (.connected(.wired), .en): return "Ethernet connected"
+        case (.connected(.cellular), .zhHans): return "蜂窝已连接"
+        case (.connected(.cellular), .en): return "Cellular connected"
+        case (.connected(.other), .zhHans): return "网络已连接"
+        case (.connected(.other), .en): return "Connected"
+        case (.waiting, .zhHans): return "等待连接"
+        case (.waiting, .en): return "Waiting for connection"
+        case (.disconnected, .zhHans): return "未连接"
+        case (.disconnected, .en): return "Not connected"
+        }
+    }
+
+    /// 紧凑连接类型简称（用于流量看板角标）
+    func shortLabel(_ t: L10nTable) -> String {
+        switch (self, t.lang) {
+        case (.detecting, .zhHans): return "检测中"
+        case (.detecting, .en): return "Detecting"
+        case (.connected(.wifi), _): return "Wi-Fi"
+        case (.connected(.wired), .zhHans): return "有线"
+        case (.connected(.wired), .en): return "Ethernet"
+        case (.connected(.cellular), .zhHans): return "蜂窝"
+        case (.connected(.cellular), .en): return "Cellular"
+        case (.connected(.other), .zhHans): return "网络"
+        case (.connected(.other), .en): return "Network"
+        case (.waiting, .zhHans): return "等待"
+        case (.waiting, .en): return "Waiting"
+        case (.disconnected, .zhHans): return "未连接"
+        case (.disconnected, .en): return "Offline"
+        }
+    }
+}
+
+extension LayoutMode {
+    func title(_ t: L10nTable) -> String {
+        switch self {
+        case .auto: return t.t(.layoutAuto)
+        case .compact: return t.t(.layoutCompact)
+        case .regular: return t.t(.layoutRegular)
+        }
+    }
+}
+
+extension Skin {
+    func title(_ t: L10nTable) -> String {
+        switch self {
+        case .dial: return t.t(.skinDial)
+        case .matrix: return t.t(.skinMatrix)
+        }
+    }
+}
+
+extension BackgroundTheme {
+    func title(_ t: L10nTable) -> String {
+        switch self {
+        case .solid: return t.t(.themeSolid)
+        case .auroraSoft: return t.t(.themeAuroraSoft)
+        case .aurora: return t.t(.themeAurora)
+        case .synthwave: return t.t(.themeSynthwave)
+        case .chrome: return t.t(.themeChrome)
+        case .nebula: return t.t(.themeNebula)
+        case .abyss: return t.t(.themeAbyss)
+        case .datastream: return t.t(.themeDatastream)
+        }
+    }
+}
+
+extension NetworkDisplayPreference {
+    func title(_ t: L10nTable) -> String {
+        switch self {
+        case .auto: return t.t(.networkAuto)
+        case .statusOnly: return t.t(.networkStatusOnly)
+        }
+    }
+}

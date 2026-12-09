@@ -5,47 +5,219 @@ import Combine
 enum LayoutMode: String, CaseIterable, Identifiable, Codable {
     case auto, compact, regular
     var id: String { rawValue }
+}
 
-    var title: String {
+/// 布局预设：精简 4 格 / 经典 5 格 / 开发者 6 格 / 宽屏 4×2
+enum LayoutPreset: String, CaseIterable, Identifiable, Codable {
+    case lite4
+    case classic5
+    case dev6
+    case wide4x2
+    var id: String { rawValue }
+
+    /// 预设的组件与顺序（行 / 列走自动计算）
+    var widgets: [WidgetID] {
         switch self {
-        case .auto: return "自动"
-        case .compact: return "紧凑（长条屏）"
-        case .regular: return "常规（标准屏）"
+        case .lite4: return [.clock, .cpu, .memory, .network]
+        case .classic5: return [.clock, .cpu, .memory, .network, .disk]
+        case .dev6: return [.clock, .cpu, .gpu, .memory, .thermalPower, .network]
+        case .wide4x2: return [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .power, .thermal]
         }
     }
 }
 
-/// 一块屏幕的适配档：布局 / 缩放 / 背景 / 皮肤（背景与皮肤独立选择）
+/// 画布模式：整屏贴附（默认）或自定义尺寸与停靠
+enum CanvasMode: String, Codable, Equatable {
+    case fullScreen
+    case custom
+}
+
+/// 自定义画布的九宫格停靠锚点（0 = 左上 … 8 = 右下）
+enum CanvasAnchor: Int, Codable, CaseIterable, Identifiable, Equatable {
+    case topLeft = 0, top, topRight
+    case left, center, right
+    case bottomLeft, bottom, bottomRight
+
+    var id: Int { rawValue }
+    var column: Int { rawValue % 3 }
+    var line: Int { rawValue / 3 }      // 0 = 上，1 = 中，2 = 下
+
+    /// 在屏幕内按锚点与偏移求画布原点（AppKit 坐标，y 向上）
+    func origin(canvas: CGSize, screen: NSRect, offsetX: Double, offsetY: Double) -> NSPoint {
+        let x: CGFloat
+        switch column {
+        case 0: x = screen.minX
+        case 1: x = screen.midX - canvas.width / 2
+        default: x = screen.maxX - canvas.width
+        }
+        let y: CGFloat
+        switch line {
+        case 0: y = screen.maxY - canvas.height
+        case 1: y = screen.midY - canvas.height / 2
+        default: y = screen.minY
+        }
+        return NSPoint(x: x + CGFloat(offsetX), y: y - CGFloat(offsetY))   // 偏移向下为正，与界面表述一致
+    }
+}
+
+/// 自定义画布配置（按屏保存）
+struct CanvasConfig: Codable, Equatable {
+    var mode: CanvasMode = .fullScreen
+    var width: Double = 1920
+    var height: Double = 480
+    var anchor: CanvasAnchor = .center
+    var offsetX: Double = 0
+    var offsetY: Double = 0
+    var cornerRadius: Double = 12
+
+    static let widthRange: ClosedRange<Double> = 320...10000
+    static let heightRange: ClosedRange<Double> = 120...8000
+    static let offsetRange: ClosedRange<Double> = -5000...5000
+    static let radiusRange: ClosedRange<Double> = 0...48
+
+    private enum CodingKeys: String, CodingKey {
+        case mode, width, height, anchor, offsetX, offsetY, cornerRadius
+    }
+
+    init() {}
+
+    /// 逐字段容错解码：缺少或损坏的字段各自取默认，越界数值夹回合法范围
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mode = (try? c.decodeIfPresent(String.self, forKey: .mode)).flatMap(CanvasMode.init(rawValue:)) ?? .fullScreen
+        width = (try? c.decodeIfPresent(Double.self, forKey: .width)) ?? 1920
+        height = (try? c.decodeIfPresent(Double.self, forKey: .height)) ?? 480
+        anchor = (try? c.decodeIfPresent(Int.self, forKey: .anchor)).flatMap(CanvasAnchor.init(rawValue:)) ?? .center
+        offsetX = (try? c.decodeIfPresent(Double.self, forKey: .offsetX)) ?? 0
+        offsetY = (try? c.decodeIfPresent(Double.self, forKey: .offsetY)) ?? 0
+        cornerRadius = (try? c.decodeIfPresent(Double.self, forKey: .cornerRadius)) ?? 12
+        self = clamped()
+    }
+
+    /// 把越界数值收回合法范围
+    func clamped() -> CanvasConfig {
+        var next = self
+        next.width = min(max(width.rounded(), Self.widthRange.lowerBound), Self.widthRange.upperBound)
+        next.height = min(max(height.rounded(), Self.heightRange.lowerBound), Self.heightRange.upperBound)
+        next.offsetX = min(max(offsetX.rounded(), Self.offsetRange.lowerBound), Self.offsetRange.upperBound)
+        next.offsetY = min(max(offsetY.rounded(), Self.offsetRange.lowerBound), Self.offsetRange.upperBound)
+        next.cornerRadius = min(max(cornerRadius.rounded(), Self.radiusRange.lowerBound), Self.radiusRange.upperBound)
+        return next
+    }
+}
+
+/// 一块屏幕的适配档：布局 / 缩放 / 背景 / 皮肤 / 组件与网格 / 画布（背景与皮肤独立选择）
 struct DisplayProfile: Codable, Equatable {
     var layout: LayoutMode = .auto
     var scale: Double = 1.0          // 0.75...2.0，1.0 = 自动
     var background: String = "nebula"
     var skin: Skin = .dial           // 旧配置缺少该字段时默认 A「刻度台」
+    // v0.2.0 新增；旧档缺少这些字段时按默认组件与自动网格处理
+    var enabledWidgets: [WidgetID] = []        // 空 = 按布局使用默认组件（窄屏经典 5 格，宽屏 4×2 全量）
+    var forcedWidgets: Set<WidgetID> = []      // 用户明确要求显示的组件（如台式机上仍显示电池）
+    var widgetSpans: [WidgetID: Int] = [:]     // 占用列宽（1 或 2），缺省 1
+    var preset: LayoutPreset? = nil            // 最近应用的预设；手动改动后变为 nil（自定义）
+    var gridColumns: Int = 0                   // 0 = 自动
+    var gridRows: Int = 0                      // 0 = 自动
+    var canvas: CanvasConfig = CanvasConfig()
+
+    private enum CodingKeys: String, CodingKey {
+        case layout, scale, background, skin
+        case enabledWidgets, forcedWidgets, widgetSpans, preset, gridColumns, gridRows, canvas
+    }
 
     init() {}
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        layout = try c.decodeIfPresent(LayoutMode.self, forKey: .layout) ?? .auto
-        scale = try c.decodeIfPresent(Double.self, forKey: .scale) ?? 1.0
-        background = try c.decodeIfPresent(String.self, forKey: .background) ?? "nebula"
-        skin = try c.decodeIfPresent(Skin.self, forKey: .skin) ?? .dial
+        // v0.1.x 旧档只有 layout / scale / background / skin；每个字段都容错解码，未知取值不致整档丢失
+        layout = (try? c.decodeIfPresent(String.self, forKey: .layout)).flatMap(LayoutMode.init(rawValue:)) ?? .auto
+        scale = (try? c.decodeIfPresent(Double.self, forKey: .scale)) ?? 1.0
+        background = (try? c.decodeIfPresent(String.self, forKey: .background)) ?? "nebula"
+        skin = (try? c.decodeIfPresent(String.self, forKey: .skin)).flatMap(Skin.init(rawValue:)) ?? .dial
+        enabledWidgets = Self.decodeWidgetList(try? c.decodeIfPresent([String].self, forKey: .enabledWidgets))
+        forcedWidgets = Set(Self.decodeWidgetList(try? c.decodeIfPresent([String].self, forKey: .forcedWidgets)))
+        if let rawSpans = try? c.decodeIfPresent([String: Int].self, forKey: .widgetSpans) {
+            widgetSpans = rawSpans.reduce(into: [:]) { result, entry in
+                if let id = WidgetID(rawValue: entry.key), entry.value == 2 {
+                    result[id] = 2
+                }
+            }
+        }
+        preset = (try? c.decodeIfPresent(String.self, forKey: .preset)).flatMap(LayoutPreset.init(rawValue:))
+        gridColumns = (try? c.decodeIfPresent(Int.self, forKey: .gridColumns)) ?? 0
+        gridRows = (try? c.decodeIfPresent(Int.self, forKey: .gridRows)) ?? 0
+        canvas = ((try? c.decodeIfPresent(CanvasConfig.self, forKey: .canvas)) ?? CanvasConfig()).clamped()
     }
 
-    /// 以屏幕高度为基准的基础单位（紧凑按 /24，常规按 /40），用户缩放叠加
-    func baseUnit(screenHeight: CGFloat, effectiveLayout: LayoutMode) -> CGFloat {
-        let divisor: CGFloat = effectiveLayout == .compact ? 24 : 40
-        return screenHeight / divisor * scale
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(layout, forKey: .layout)
+        try c.encode(scale, forKey: .scale)
+        try c.encode(background, forKey: .background)
+        try c.encode(skin, forKey: .skin)
+        try c.encode(enabledWidgets.map(\.rawValue), forKey: .enabledWidgets)
+        try c.encode(forcedWidgets.sorted { $0.rawValue < $1.rawValue }.map(\.rawValue), forKey: .forcedWidgets)
+        try c.encode(Dictionary(uniqueKeysWithValues: widgetSpans.map { ($0.key.rawValue, $0.value) }), forKey: .widgetSpans)
+        try c.encodeIfPresent(preset, forKey: .preset)
+        try c.encode(gridColumns, forKey: .gridColumns)
+        try c.encode(gridRows, forKey: .gridRows)
+        try c.encode(canvas, forKey: .canvas)
     }
 
-    /// 解析实际生效的布局
+    private static func decodeWidgetList(_ raw: [String]?) -> [WidgetID] {
+        guard let raw else { return [] }
+        var seen = Set<WidgetID>()
+        return raw.compactMap { WidgetID(rawValue: $0) }.filter { seen.insert($0).inserted }
+    }
+
+    /// 默认组件：窄副屏经典 5 格；宽屏 4×2 全量
+    static func defaultWidgets(for layout: LayoutMode) -> [WidgetID] {
+        layout == .regular
+            ? [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .power, .thermal]
+            : [.clock, .cpu, .memory, .network, .disk]
+    }
+
+    /// 用户设定的组件顺序与成员（空表示默认）
+    func orderedWidgets(layout: LayoutMode) -> [WidgetID] {
+        enabledWidgets.isEmpty ? Self.defaultWidgets(for: layout) : enabledWidgets
+    }
+
+    /// 实际显示的组件：应用「无电池的台式机自动隐藏电池」
+    func effectiveWidgets(layout: LayoutMode, hasBattery: Bool?) -> [WidgetID] {
+        let hideBattery = (hasBattery ?? true) == false && !forcedWidgets.contains(.battery)
+        return orderedWidgets(layout: layout).filter { !($0 == .battery && hideBattery) }
+    }
+
+    /// 该屏实际需要的指标数据源
+    func requiredMetrics(layout: LayoutMode, hasBattery: Bool?) -> Set<MetricKind> {
+        WidgetRegistry.requiredMetrics(for: effectiveWidgets(layout: layout, hasBattery: hasBattery))
+    }
+
+    // MARK: 布局与画布
+
+    /// 解析实际生效的布局（自定义画布按画布尺寸判断）
     func resolveLayout(for screen: NSScreen) -> LayoutMode {
+        resolveLayout(for: canvasSize(of: screen))
+    }
+
+    func resolveLayout(for size: CGSize) -> LayoutMode {
         if layout != .auto { return layout == .regular ? .regular : .compact }
-        return DisplayProfile.autoLayout(for: screen) == .regular ? .regular : .compact
+        return DisplayProfile.autoLayout(for: size)
+    }
+
+    /// 自定义画布模式下的画布尺寸（点），整屏模式即屏幕尺寸
+    func canvasSize(of screen: NSScreen) -> CGSize {
+        guard canvas.mode == .custom else { return screen.frame.size }
+        let config = canvas.clamped()
+        return CGSize(width: min(config.width, screen.frame.width), height: min(config.height, screen.frame.height))
     }
 
     static func autoLayout(for screen: NSScreen) -> LayoutMode {
-        let size = screen.frame.size
+        autoLayout(for: screen.frame.size)
+    }
+
+    static func autoLayout(for size: CGSize) -> LayoutMode {
         let aspect = size.height > 0 ? size.width / size.height : 1
         return (aspect >= 2.2 || size.height < 600) ? .compact : .regular
     }
@@ -120,6 +292,10 @@ extension NSScreen {
 final class DisplayBinder: ObservableObject {
     @Published private(set) var target: NSScreen?
     @Published private(set) var screens: [NSScreen] = NSScreen.screens
+    /// 正在临时解锁拖动 / 缩放的目标屏（nil = 已锁定）
+    @Published var unlockedDisplayID: CGDirectDisplayID?
+    /// 启动探测得到的硬件能力：是否有内置电池（nil = 尚未探测），决定电池组件是否自动隐藏
+    @Published var hasBattery: Bool? = nil
 
     private var lastTargetFrame: NSRect?
     private var lastTargetScale: CGFloat?

@@ -71,12 +71,15 @@ struct BackdropView: View, Equatable {
 struct MetricsPage: View {
     let metrics: MetricsService
     let layout: LayoutMode
+    /// 单元格排版基准（以画布高度为基准按行数等分）
     let unit: CGFloat
     var scale: CGFloat = 1.0
     let size: CGSize
     var background: String = "nebula"
     var skin: Skin = .dial
     var networkPreference: NetworkDisplayPreference = .auto
+    /// 自由网格解析结果（列数、行数、页首时钟与各组件落位）
+    var grid: GridLayout
 
     var body: some View {
         ZStack {
@@ -90,7 +93,8 @@ struct MetricsPage: View {
                     unit: unit,
                     scale: scale,
                     size: size,
-                    networkPreference: networkPreference
+                    networkPreference: networkPreference,
+                    grid: grid
                 )
             case .matrix:
                 MatrixSkinPage(
@@ -99,7 +103,8 @@ struct MetricsPage: View {
                     unit: unit,
                     scale: scale,
                     size: size,
-                    networkPreference: networkPreference
+                    networkPreference: networkPreference,
+                    grid: grid
                 )
             }
         }
