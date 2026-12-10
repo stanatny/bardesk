@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 背景层：素色或主题图（按 cover 铺满）+ 动效层 + 暗色遮罩（保留色相）。
 /// 主题切换用两个常驻槽位交叉淡化：先给不可见的槽位换内容，再翻转活动槽位，
@@ -13,6 +14,7 @@ struct BackdropView: View, Equatable {
     var motion: BackgroundMotion = .still
     var motionSpeed: Double = 1
     var videoSource: VideoBackdropSource?
+    var customImage: CustomImageSource?
 
     /// 主题切换的交叉淡化时长
     static let crossfade: TimeInterval = 1.2
@@ -27,6 +29,7 @@ struct BackdropView: View, Equatable {
     static func == (lhs: BackdropView, rhs: BackdropView) -> Bool {
         lhs.theme == rhs.theme && lhs.regular == rhs.regular && lhs.dimming == rhs.dimming
             && lhs.motion == rhs.motion && lhs.motionSpeed == rhs.motionSpeed && lhs.videoSource == rhs.videoSource
+            && lhs.customImage == rhs.customImage
     }
 
     /// 实际生效的动效档位（环境降级 + 着色器可用性）
@@ -48,9 +51,9 @@ struct BackdropView: View, Equatable {
         let palette = (BackgroundTheme(rawValue: theme) ?? .nebula).motionPalette
         ZStack {
             Self.solidBackground
-            BackdropImage(theme: pair[0], regular: regular)
+            BackdropImage(theme: pair[0], regular: regular, customImage: customImage)
                 .opacity(crossfade.active == 0 ? 1 : 0)
-            BackdropImage(theme: pair[1], regular: regular)
+            BackdropImage(theme: pair[1], regular: regular, customImage: customImage)
                 .opacity(crossfade.active == 1 ? 1 : 0)
             if !staticRender {
                 motionLayers(palette)
@@ -124,9 +127,20 @@ struct BackdropView: View, Equatable {
     private static let compactDim: [Double] = [0.40, 0.30, 0.42]
     private static let regularDim: [Double] = [0.44, 0.34, 0.46]
 
+    /// 遮罩强度系数（0.5–1.6；非法值回到 1）
+    private static func dimFactor(_ dimming: Double) -> Double {
+        min(1.6, max(0.5, dimming.isFinite ? dimming : 1))
+    }
+
+    /// 遮罩在画面中心的透明度：偏好页「背景暗化遮罩」的百分比就是它，
+    /// 所以默认强度下长条屏是 30%、宽屏是 34%，拉到最大也不超过 85%
+    static func dimCenterOpacity(regular: Bool, dimming: Double) -> Double {
+        min(0.85, (regular ? regularDim : compactDim)[1] * dimFactor(dimming))
+    }
+
     static func dimOverlay(regular: Bool, dimming: Double) -> some View {
         let base = regular ? regularDim : compactDim
-        let factor = min(1.6, max(0.5, dimming.isFinite ? dimming : 1))
+        let factor = dimFactor(dimming)
         // 遮罩盖在动效层之上：光带再亮也不改变前景文字的对比度下限
         return LinearGradient(
             colors: base.map { Color.black.opacity(min(0.85, $0 * factor)) },
@@ -140,12 +154,28 @@ struct BackdropView: View, Equatable {
 struct BackdropImage: View {
     let theme: String
     let regular: Bool
+    /// 主题为「自定义图片」时解码这张图；其它主题忽略
+    var customImage: CustomImageSource? = nil
 
     @Environment(\.displayScale) private var displayScale
 
+    /// 自定义图片的文件地址；没有选过图片或书签损坏时为 nil（画面落到素色）
+    static func customImageURL(theme: String, source: CustomImageSource?) -> URL? {
+        guard theme == BackgroundTheme.customImage.rawValue, let source else { return nil }
+        let url = source.resolveURL()
+        // 书签损坏时可能解析出空路径，甚至根目录；只接受可读的、类型是图片的常规文件
+        guard !url.path.isEmpty, !url.hasDirectoryPath,
+              UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
+              FileManager.default.isReadableFile(atPath: url.path) else { return nil }
+        return url
+    }
+
     var body: some View {
         GeometryReader { geo in
-            if let image = BackdropImageStore.image(theme: theme, viewport: geo.size, scale: displayScale, regular: regular) {
+            if let image = BackdropImageStore.image(
+                theme: theme, viewport: geo.size, scale: displayScale, regular: regular,
+                fileURL: Self.customImageURL(theme: theme, source: customImage)
+            ) {
                 Image(decorative: image, scale: 1)
                     .resizable()
                     .scaledToFill()

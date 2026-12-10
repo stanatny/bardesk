@@ -41,6 +41,8 @@ enum BackgroundTheme: String, CaseIterable, Identifiable {
     case arcticGlacier = "arctic-glacier"
     case amethystDust = "amethyst-dust"
     case jadeMist = "jade-mist"
+    /// 用户导入的本地图片（适配档里的 `customImage`）；没有选过图片时不可选
+    case customImage = "custom-image"
     var id: String { rawValue }
 
     /// 皮肤 B 的推荐搭配
@@ -49,8 +51,13 @@ enum BackgroundTheme: String, CaseIterable, Identifiable {
     /// v0.2.0 新增的五套
     static let addedInV02: [BackgroundTheme] = [.solarCorona, .cyberNight, .arcticGlacier, .amethystDust, .jadeMist]
 
-    /// 全部主题图（不含素色）；枚举顺序即菜单、主题画廊与轮播的顺序
-    static let imageThemes: [BackgroundTheme] = allCases.filter { $0 != .solid }
+    /// 12 套内置主题图（不含素色与自定义图片）；枚举顺序即菜单、主题画廊与轮播的顺序
+    static let imageThemes: [BackgroundTheme] = allCases.filter { $0 != .solid && $0 != .customImage }
+
+    /// 菜单与画廊里列出的主题：素色、内置主题，以及（选过图片时的）自定义图片
+    static func pickerThemes(hasCustomImage: Bool) -> [BackgroundTheme] {
+        [.solid] + imageThemes + (hasCustomImage ? [.customImage] : [])
+    }
 
     var isImage: Bool { self != .solid }
 
@@ -79,6 +86,7 @@ enum BackgroundTheme: String, CaseIterable, Identifiable {
         case .arcticGlacier: return MotionPalette(band: .ice, counter: .teal, glow: .cyan)
         case .amethystDust: return MotionPalette(band: .lavender, counter: .violet, glow: .magenta)
         case .jadeMist: return MotionPalette(band: .emerald, counter: .teal, glow: .emerald)
+        case .customImage: return MotionPalette(band: .teal, counter: .steel, glow: .indigo)
         }
     }
 }

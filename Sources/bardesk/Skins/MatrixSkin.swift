@@ -791,6 +791,15 @@ struct MatrixSkinPage: View {
     @Environment(\.l10n) private var l10n
 
     private var isRegular: Bool { layout == .regular }
+    /// 每列宽度低于阈值时，组件标题改用短写
+    private var narrowColumns: Bool { size.width / CGFloat(max(grid.columns, 1)) < WidgetDescriptor.narrowColumnWidth }
+    /// 页首日期右侧的标签：「版本 · 列×行 · 信息密度」（设计板 04：v0.2.0 · 4×2 · 全量点亮）；
+    /// 直接运行构建产物时读不到版本号，只剩后两段
+    private var versionChip: String {
+        var parts = AppVersion.short.map { ["v\($0)"] } ?? []
+        parts += ["\(grid.columns)×\(grid.rows)", l10n.t(grid.density.titleKey)]
+        return parts.joined(separator: " · ")
+    }
     private var textScale: CGFloat { max(0.75, min(scale, 1.45)) }
     /// 画布基准单位：页首时钟等不按行数等分的元素使用
     private var heroUnit: CGFloat { size.height / (isRegular ? 40 : 24) * CGFloat(scale) }
@@ -857,9 +866,14 @@ struct MatrixSkinPage: View {
         let h = heroUnit
         return HStack(alignment: .bottom, spacing: h * 3.0) {
             VStack(alignment: .leading, spacing: h * 0.45) {
-                Text("\(e.compactMonthDay) \(e.weekday)")
-                    .font(SkinText.zh(max(16, h * 0.78 * min(textScale, 1.15)), .semibold))
-                    .foregroundColor(Color(red: 0.82, green: 0.84, blue: 0.78))
+                HStack(alignment: .firstTextBaseline, spacing: h * 0.7) {
+                    // 设计板 04：2026 年 12 月 09 日 / 星期三
+                    Text("\(e.yearMonthDay) / \(e.weekday)")
+                        .font(SkinText.zh(max(16, h * 0.78 * min(textScale, 1.15)), .semibold))
+                        .lineLimit(1)
+                        .foregroundColor(Color(red: 0.82, green: 0.84, blue: 0.78))
+                    TopBarChip(text: versionChip, tint: Color(red: 0.70, green: 0.76, blue: 0.68), baseUnit: h * 0.85)
+                }
                 MatrixClock(hour: e.hour, minute: e.minute, color: MatrixPalette.clockWhite)
                     .equatable()
                     .frame(width: min(size.width * 0.36, h * 21.5), height: h * 5.8)
@@ -905,7 +919,17 @@ struct MatrixSkinPage: View {
         let u = unit
         let showCaption = grid.density != .minimal
         return VStack(alignment: .leading, spacing: isRegular ? u * 0.42 : u * 0.52) {
-            MatrixColumnHeader(zh: l10n.t(descriptor.title), en: descriptor.code(for: .matrix), ruleColor: ruleColor(placement.widget), baseUnit: isRegular ? u * 0.88 : u)
+            // 列不够宽时标题用短写（设计板 05 的 6 列）；皮肤 B 的代号本来就是短的
+            MatrixColumnHeader(
+                zh: descriptor.title(l10n, narrow: narrowColumns),
+                en: descriptor.code(for: .matrix, narrow: narrowColumns),
+                ruleColor: ruleColor(placement.widget),
+                baseUnit: isRegular ? u * 0.88 : u,
+                // 列太窄时不放徽标（与皮肤 A 一致）
+                badge: narrowColumns ? nil : descriptor.badge(l10n, skin: .matrix, regular: isRegular).map {
+                    WidgetBadge(text: $0.text, tint: $0.tint, skin: .matrix, baseUnit: isRegular ? u * 0.88 : u)
+                }
+            )
                 .equatable()
             GeometryReader { geo in
                 matrixStage(placement.widget, avail: geo.size)
@@ -1066,6 +1090,7 @@ struct MatrixSkinPage: View {
                 .equatable()
         case .network:
             if showLiveNet {
+                // 列太窄时只留下行读数，上行速率写在注解里（与皮肤 A 的 6 列一致）
                 NetworkRateReadout(
                     downBytesPerSec: s.netDownBytesPerSec,
                     upBytesPerSec: s.netUpBytesPerSec,
@@ -1073,7 +1098,8 @@ struct MatrixSkinPage: View {
                     alignment: .leading,
                     matrixStyle: true,
                     downColor: MatrixPalette.netAccent,
-                    upColor: Color(red: 0.96, green: 0.62, blue: 0.78)
+                    upColor: Color(red: 0.96, green: 0.62, blue: 0.78),
+                    downloadOnly: narrowColumns
                 )
                 .equatable()
             } else {
@@ -1238,7 +1264,7 @@ struct MatrixSkinPage: View {
         switch id {
         case .clock:
             let e = entry()
-            return "\(e.compactMonthDay) \(e.weekday)"
+            return "\(e.monthDay) · \(e.weekday)"
         case .cpu:
             return l10n.f(.cpuCaptionMatrix, s.perCore.count > 1 ? s.perCore.count : 16)
         case .memory:
@@ -1246,15 +1272,22 @@ struct MatrixSkinPage: View {
             return l10n.f(.memoryCaptionMatrix, Int((ratio * 100).rounded()))
         case .network:
             if showLiveNet {
-                if let iface = s.networkInterface { return "\(s.networkState.title(l10n)) · \(iface)" }
+                if case .connected = s.networkState {
+                    if narrowColumns {
+                        let up = NetRateFormat.split(s.netUpBytesPerSec)
+                        return l10n.f(.netUploadFormat, s.networkState.shortLabel(l10n), up.value, up.unit)
+                    }
+                    return "\(s.networkState.kindTitle(l10n)) · \(l10n.t(.netLiveSuffix))"
+                }
                 return s.networkState.title(l10n)
             }
             return s.inboundCounterStalled ? l10n.t(.networkCaptionUnavailable) : ""
         case .disk:
-            return l10n.f(.diskCaptionMatrix, s.diskName)
+            return l10n.f(.diskCaptionMatrix, s.diskName, DiskCapacityText.usedTotal(usedGB: s.diskUsedGB, totalGB: s.diskTotalGB))
         case .gpu:
             let vram = MetricFormat.bytesShort(s.gpu.vramInUseBytes, available: s.gpu.isAvailable)
-            if grid.density == .full {
+            // 列不够宽时用紧凑注解（与皮肤 A 一致）
+            if grid.density == .full && !narrowColumns {
                 return l10n.f(.gpuCaptionMatrix, Int(s.gpu.rendererPercent), Int(s.gpu.tilerPercent), vram)
             }
             return l10n.f(.gpuCaptionCompact, vram, Int(s.gpu.tilerPercent))
@@ -1313,10 +1346,12 @@ private struct MatrixColumnHeader: View, Equatable {
     let ruleColor: Color
     let baseUnit: CGFloat
     var muted: Bool = false
+    /// 标题右侧的小徽标（NEW / 合并 / 独立）；列太窄或不是新组件时为 nil
+    var badge: WidgetBadge? = nil
 
     static func == (lhs: MatrixColumnHeader, rhs: MatrixColumnHeader) -> Bool {
         lhs.zh == rhs.zh && lhs.en == rhs.en && lhs.ruleColor == rhs.ruleColor
-            && abs(lhs.baseUnit - rhs.baseUnit) < 0.25 && lhs.muted == rhs.muted
+            && abs(lhs.baseUnit - rhs.baseUnit) < 0.25 && lhs.muted == rhs.muted && lhs.badge == rhs.badge
     }
 
     var body: some View {
@@ -1326,6 +1361,10 @@ private struct MatrixColumnHeader: View, Equatable {
                 Text(zh)
                     .font(SkinText.zh(max(19, baseUnit * 1.08), .bold))
                     .foregroundColor(muted ? Color(red: 0.58, green: 0.61, blue: 0.54) : MatrixPalette.clockWhite)
+                // 设计板 02 / 04：徽标紧跟标题，代号留在右端
+                if let badge {
+                    badge.padding(.leading, baseUnit * 0.3)
+                }
                 Spacer(minLength: 6)
                 Text(en)
                     .font(SkinText.caption(max(14, baseUnit * 0.68), .medium))

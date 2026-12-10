@@ -58,6 +58,18 @@ enum MetricFormat {
     }
 }
 
+/// 存储容量的「已用 / 总量」：总量达到 1000 GB 时换成 TB 写法（设计稿写的是 780 GB / 1 TB）
+enum DiskCapacityText {
+    static func usedTotal(usedGB: Double, totalGB: Double) -> String {
+        func text(_ gb: Double) -> String {
+            guard gb >= 1000 else { return "\(Int(gb)) GB" }
+            let tb = gb / 1000
+            return tb == tb.rounded() ? "\(Int(tb)) TB" : String(format: "%.1f TB", tb)
+        }
+        return "\(text(usedGB)) / \(text(totalGB))"
+    }
+}
+
 /// 网络速率格式化：固定简洁档位，避免高频跳动
 enum NetRateFormat {
     struct Parts: Equatable {
@@ -229,6 +241,8 @@ struct NetworkRateReadout: View, Equatable {
     var matrixStyle: Bool = false
     var downColor: Color = Theme.netDown
     var upColor: Color = Theme.netUp
+    /// 只显示下行：列太窄时上行速率挪到注解里（设计板 05 的 6 列）
+    var downloadOnly: Bool = false
 
     init(
         downBytesPerSec: Double,
@@ -237,7 +251,8 @@ struct NetworkRateReadout: View, Equatable {
         alignment: HorizontalAlignment = .center,
         matrixStyle: Bool = false,
         downColor: Color = Theme.netDown,
-        upColor: Color = Theme.netUp
+        upColor: Color = Theme.netUp,
+        downloadOnly: Bool = false
     ) {
         self.downParts = NetRateFormat.split(downBytesPerSec)
         self.upParts = NetRateFormat.split(upBytesPerSec)
@@ -246,6 +261,7 @@ struct NetworkRateReadout: View, Equatable {
         self.matrixStyle = matrixStyle
         self.downColor = downColor
         self.upColor = upColor
+        self.downloadOnly = downloadOnly
     }
 
     static func == (lhs: NetworkRateReadout, rhs: NetworkRateReadout) -> Bool {
@@ -256,6 +272,7 @@ struct NetworkRateReadout: View, Equatable {
             && lhs.matrixStyle == rhs.matrixStyle
             && lhs.downColor == rhs.downColor
             && lhs.upColor == rhs.upColor
+            && lhs.downloadOnly == rhs.downloadOnly
     }
 
     var body: some View {
@@ -280,23 +297,25 @@ struct NetworkRateReadout: View, Equatable {
                     .foregroundColor(Theme.textMuted)
             }
             .fixedSize(horizontal: true, vertical: false)
-            Rectangle()
-                .fill(Theme.text.opacity(0.22))
-                .frame(width: 1, height: numberSize * 0.54)
-                .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.bottom] }
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text("↑")
-                    .font(SkinText.zh(arrowSize, .bold))
-                    .foregroundColor(upColor)
-                Text(up.value)
-                    .font(upFont)
-                    .monospacedDigit()
-                    .glow(upColor, radius: numberSize * 0.14)
-                Text(up.unit)
-                    .font(SkinText.caption(unitSize * 0.94, .semibold))
-                    .foregroundColor(Theme.textMuted)
+            if !downloadOnly {
+                Rectangle()
+                    .fill(Theme.text.opacity(0.22))
+                    .frame(width: 1, height: numberSize * 0.54)
+                    .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.bottom] }
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("↑")
+                        .font(SkinText.zh(arrowSize, .bold))
+                        .foregroundColor(upColor)
+                    Text(up.value)
+                        .font(upFont)
+                        .monospacedDigit()
+                        .glow(upColor, radius: numberSize * 0.14)
+                    Text(up.unit)
+                        .font(SkinText.caption(unitSize * 0.94, .semibold))
+                        .foregroundColor(Theme.textMuted)
+                }
+                .fixedSize(horizontal: true, vertical: false)
             }
-            .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: 0)
         }
         .lineLimit(1)
@@ -326,6 +345,8 @@ enum CachedDateFormatters {
         let weekday: String
         let monthDay: String
         let compactMonthDay: String
+        /// 「2026 年 12 月 09 日」/ "Dec 09, 2026"：点阵皮肤宽屏页首的日期
+        let yearMonthDay: String
         let dotYMD: String
         let isoWeekdayIndex: Int
     }
@@ -345,6 +366,8 @@ enum CachedDateFormatters {
     private static let weekdayZh = formatter(locale: "zh_CN", format: "EEEE")
     private static let monthDayZh = formatter(locale: "zh_CN", format: "MM 月 dd 日")
     private static let compactMonthDayZh = formatter(locale: "zh_CN", format: "M月d日")
+    private static let yearMonthDayZh = formatter(locale: "zh_CN", format: "yyyy 年 MM 月 dd 日")
+    private static let yearMonthDayEn = formatter(locale: "en_US", format: "MMM dd, yyyy")
     // 英文：Wed · Dec 09 · Dec 9
     private static let weekdayEn = formatter(locale: "en_US", format: "EEE")
     private static let monthDayEn = formatter(locale: "en_US", format: "MMM dd")
@@ -353,7 +376,7 @@ enum CachedDateFormatters {
     private static let dotYMD = formatter(locale: "en_US_POSIX", format: "yyyy.MM.dd")
 
     private static var allFormatters: [DateFormatter] {
-        [weekdayZh, monthDayZh, compactMonthDayZh, weekdayEn, monthDayEn, compactMonthDayEn, dotYMD]
+        [weekdayZh, monthDayZh, compactMonthDayZh, yearMonthDayZh, weekdayEn, monthDayEn, compactMonthDayEn, yearMonthDayEn, dotYMD]
     }
 
     /// 系统时区或系统时钟变化时清空分钟缓存，确保立即与系统时间对齐
@@ -387,6 +410,7 @@ enum CachedDateFormatters {
             weekday: (lang == .zhHans ? weekdayZh : weekdayEn).string(from: date),
             monthDay: (lang == .zhHans ? monthDayZh : monthDayEn).string(from: date),
             compactMonthDay: (lang == .zhHans ? compactMonthDayZh : compactMonthDayEn).string(from: date),
+            yearMonthDay: (lang == .zhHans ? yearMonthDayZh : yearMonthDayEn).string(from: date),
             dotYMD: dotYMD.string(from: date),
             isoWeekdayIndex: ((w + 5) % 7) + 1
         )
@@ -407,4 +431,111 @@ extension Date {
     func weekday(_ lang: ResolvedLanguage) -> String { CachedDateFormatters.entry(for: self, lang: lang).weekday }
     func monthDay(_ lang: ResolvedLanguage) -> String { CachedDateFormatters.entry(for: self, lang: lang).monthDay }
     func compactMonthDay(_ lang: ResolvedLanguage) -> String { CachedDateFormatters.entry(for: self, lang: lang).compactMonthDay }
+}
+
+/// 运行中的版本号：读 App 包的 Info.plist；直接运行构建产物时没有 App 包，为 nil。
+/// 离屏导出可用 `BARDESK_APP_VERSION` 指定，让截图与打包后的画面一致。
+enum AppVersion {
+    static let short: String? = {
+        if let raw = ProcessInfo.processInfo.environment["BARDESK_APP_VERSION"], !raw.isEmpty { return raw }
+        let bundled = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        return bundled.flatMap { $0.isEmpty ? nil : $0 }
+    }()
+
+    /// 「这次版本新增」的徽标只在同一个小版本里显示：v0.3 不再标 v0.2 新增的组件。
+    /// 版本读不到（直接运行构建产物）时照常显示。
+    static func isSameMinor(as introduced: String) -> Bool {
+        guard let short, let current = SemVer(short), let then = SemVer(introduced) else { return true }
+        return current.major == then.major && current.minor == then.minor
+    }
+}
+
+/// 组件标题右侧的小徽标（设计板 01–04）：描边圆角框 + 小字，不随主题图变色
+struct WidgetBadge: View, Equatable {
+    enum Tint: Equatable { case neutral, accent, merged, standalone }
+
+    let text: String
+    let tint: Tint
+    private let skin: Skin
+    let baseUnit: CGFloat
+
+    init(text: String, tint: Tint, skin: Skin, baseUnit: CGFloat) {
+        self.text = text
+        self.tint = tint
+        self.skin = skin
+        self.baseUnit = baseUnit
+    }
+
+    static func == (lhs: WidgetBadge, rhs: WidgetBadge) -> Bool {
+        lhs.text == rhs.text && lhs.tint == rhs.tint && abs(lhs.baseUnit - rhs.baseUnit) < 0.25
+    }
+
+    /// 两套皮肤各自的取色：皮肤 A 的新增徽标是薄荷绿（设计板 03），皮肤 B 的是暗灰绿（设计板 04）；
+    /// 「合并」统一用绿，「独立」统一用琥珀
+    private var color: Color {
+        let mint = Color(red: 0.451, green: 0.894, blue: 0.725)
+        let amber = Color(red: 1.0, green: 0.824, blue: 0.627)
+        let neutral = skin == .dial
+            ? Color(red: 0.68, green: 0.72, blue: 0.82)
+            : Color(red: 0.71, green: 0.73, blue: 0.67)
+        switch tint {
+        case .neutral: return neutral
+        case .accent: return skin == .dial ? mint : neutral
+        case .merged: return mint
+        case .standalone: return amber
+        }
+    }
+
+    var body: some View {
+        // 外框比文字的行框上下各留一点；首行基线按上留白回推，和旁边的标题对齐
+        let padTop = max(2, baseUnit * 0.14)
+        let padBottom = max(1, baseUnit * 0.08)
+        Text(text)
+            .font(SkinText.caption(max(11, baseUnit * 0.52), .semibold))
+            .foregroundColor(color)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, max(4, baseUnit * 0.22))
+            .padding(.top, padTop)
+            .padding(.bottom, padBottom)
+            .overlay(
+                RoundedRectangle(cornerRadius: max(3, baseUnit * 0.16), style: .continuous)
+                    .stroke(color.opacity(0.55), lineWidth: 1)
+            )
+            .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.firstTextBaseline] - padTop }
+    }
+}
+
+/// 顶栏 / 页首的胶囊标签（设计板 03、04、05）：描边圆角框 + 单行文字
+struct TopBarChip: View, Equatable {
+    let text: String
+    let tint: Color
+    let baseUnit: CGFloat
+
+    static func == (lhs: TopBarChip, rhs: TopBarChip) -> Bool {
+        lhs.text == rhs.text && lhs.tint == rhs.tint && abs(lhs.baseUnit - rhs.baseUnit) < 0.25
+    }
+
+    var body: some View {
+        // 与徽标一样按首行基线和旁边的文字对齐
+        let padTop = max(2, baseUnit * 0.2)
+        let padBottom = max(2, baseUnit * 0.14)
+        Text(text)
+            .font(SkinText.caption(max(13, baseUnit * 0.66), .medium))
+            .foregroundColor(tint.opacity(0.92))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, baseUnit * 0.5)
+            .padding(.top, padTop)
+            .padding(.bottom, padBottom)
+            .background(
+                RoundedRectangle(cornerRadius: baseUnit * 0.3, style: .continuous)
+                    .fill(tint.opacity(0.13))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: baseUnit * 0.3, style: .continuous)
+                    .stroke(tint.opacity(0.55), lineWidth: 1)
+            )
+            .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.firstTextBaseline] - padTop }
+    }
 }

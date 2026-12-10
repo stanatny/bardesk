@@ -39,7 +39,8 @@ enum PreviewRenderer {
             background: profile.background,
             skin: profile.skin,
             networkPreference: netPref,
-            grid: grid
+            grid: grid,
+            presetTitle: profile.preset?.title(L10nTable(lang: PreviewData.language()))
         )
         .environment(\.l10n, L10nTable(lang: PreviewData.language()))
         .environment(\.bardeskStaticRender, true)

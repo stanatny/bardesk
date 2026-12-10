@@ -43,17 +43,21 @@ enum L10nKey: String, CaseIterable {
     // 菜单栏与窗口
     case menuHide, menuShow, menuHotkeyConflict
     case menuSkin, menuBackground, menuScreens, menuLayout, menuReselectScreen, menuKeepOnTop
+    case menuSwitchSkin, menuQuickBackground
     case menuNextBackground, menuUpdateAvailable, menuCheckUpdates, menuCheckUpdatesFormat
     case menuUnlockWindow, menuLockWindow
     case menuPreferences, menuOpenLog, menuQuit
     case prefsWindowTitle, pickerWindowTitle, pickerTitle, pickerBody, pickerMain, pickerRecommended, pickerPoints, pickerRetina, pickerChoose
     case skinDial, skinMatrix
     case themeSolid, themeAuroraSoft, themeAurora, themeSynthwave, themeChrome, themeNebula, themeAbyss, themeDatastream
-    case themeSolarCorona, themeCyberNight, themeArcticGlacier, themeAmethystDust, themeJadeMist
+    case themeSolarCorona, themeCyberNight, themeArcticGlacier, themeAmethystDust, themeJadeMist, themeCustomImage
     case layoutAuto, layoutCompact, layoutRegular
     case presetLite4, presetClassic5, presetDev6, presetWide4x2
+    case densityFull, densityCompact, densityMinimal, gridChipFormat, layoutColumnsFormat, statusChipFormat
     // 组件标题与说明
     case clockTitle, cpuTitle, memoryTitle, networkTitle, diskTitle, gpuTitle, batteryTitle, thermalPowerTitle, powerTitle, thermalTitle
+    case gpuShortTitle, thermalPowerShortTitle
+    case badgeNew, badgeNewVersion, badgeBatteryOff, badgeMerged, badgeMergedWide, badgeStandalone, badgeStandaloneWide
     case clockSummary, cpuSummary, memorySummary, networkSummary, diskSummary, gpuSummary, batterySummary, thermalPowerSummary, powerSummary, thermalSummary
     // 组件副文案（含格式化占位）
     case cpuCaption, cpuCaptionMatrix, memoryCaption, memoryCaptionMatrix
@@ -68,11 +72,14 @@ enum L10nKey: String, CaseIterable {
     // 皮肤内固定文字
     case todayProgress, weekProgress, localTime, axisCores, chartPast, chartNow, unavailable
     // 偏好设置
-    case tabWidgets, tabCanvas, tabBackground, tabGeneral
+    case tabWidgets, tabCanvas, tabGeneral
     // 背景引擎
-    case backgroundThemeSection, motionSection, motionStill, motionSubtle, motionShader, motionVideo
+    case motionSection, motionStill, motionSubtle, motionShader, motionVideo
+    case motionLevelStill, motionLevelSubtle, motionLevelShader
     case motionSpeed, motionSpeedSlow, motionSpeedNormal, motionSpeedFast, dimmingLabel, dimmingLighter, dimmingDarker
-    case videoChoose, videoClear, videoNone, videoHint, videoUnplayable
+    case prefsPerDisplayNote, prefsCanvasSection, gridLayoutLabel, canvasAnchorHint, motionThemeSection, motionStatusFormat
+    case customMediaCard, customVideoTitle, clearCustomImage, guardSection, guardBody
+    case videoChoose, videoClear, videoNone, videoHint, videoUnplayable, videoLoopNote
     case slideshowSection, slideshowOff, slideshow15m, slideshow30m, slideshow1h, slideshowOnWake, slideshowThemes, slideshowAllHint
     case demotedLowPower, demotedReduceMotion, demotedNoShader
     // 软件更新
@@ -86,10 +93,10 @@ enum L10nKey: String, CaseIterable {
     case canvasSize, canvasFullScreen, canvasCustom, canvasWidth, canvasHeight, canvasAnchor, canvasOffsetX, canvasOffsetY, canvasCornerRadius
     case unlockWindow, lockWindow, unlockHint, pxUnit
     case keepOnTop, launchAtLogin, launchAtLoginHint, refreshInterval, secondsFormat
-    case networkTile, networkAuto, networkStatusOnly
+    case networkTile, networkAuto, networkStatusOnly, netLiveSuffix, netUploadFormat
     case languageLabel, langSystem
     case hotkeySection, hotkeyBossKey, hotkeyTaken, hotkeyHint
-    case unlockBarHint, layoutLabel, scaleLabel, autoScale, reorderStart, reorderDone, gridOverflow, displayFallback
+    case unlockBarHint, layoutLabel, scaleLabel, autoScale, reorderStart, reorderDone, gridOverflow, displayFallback, layoutCustom
 }
 
 /// 多语言查表器：作为 SwiftUI 环境值下发，语言切换时整棵界面树随之刷新
@@ -116,7 +123,9 @@ struct L10nTable: Equatable {
         case .menuShow: return "显示 bardesk"
         case .menuHotkeyConflict: return "⚠ 回桌键 %@ 冲突，请在偏好中更换"
         case .menuSkin: return "皮肤"
+        case .menuSwitchSkin: return "切换皮肤：刻度台 / 点阵刻度"
         case .menuBackground: return "背景"
+        case .menuQuickBackground: return "快速切换主题背景"
         case .menuScreens: return "屏幕"
         case .menuLayout: return "布局"
         case .menuReselectScreen: return "重新选屏…"
@@ -127,7 +136,7 @@ struct L10nTable: Equatable {
         case .menuCheckUpdatesFormat: return "检查更新…（当前 %@）"
         case .menuUnlockWindow: return "解锁窗口（拖动 / 缩放）"
         case .menuLockWindow: return "重新锁定窗口位置"
-        case .menuPreferences: return "偏好设置…"
+        case .menuPreferences: return "偏好设置与布局…"
         case .menuOpenLog: return "打开日志文件"
         case .menuQuit: return "退出 bardesk"
         case .prefsWindowTitle: return "bardesk 偏好设置"
@@ -154,13 +163,20 @@ struct L10nTable: Equatable {
         case .themeArcticGlacier: return "Arctic Glacier · 极地冰川"
         case .themeAmethystDust: return "Amethyst Dust · 紫晶星尘"
         case .themeJadeMist: return "Jade Mist · 翡翠光雾"
+        case .themeCustomImage: return "自定义图片"
         case .layoutAuto: return "自动"
         case .layoutCompact: return "紧凑（长条屏）"
         case .layoutRegular: return "常规（标准屏）"
         case .presetLite4: return "精简 4 格"
         case .presetClassic5: return "经典 5 格"
         case .presetDev6: return "开发者 6 格"
-        case .presetWide4x2: return "宽屏 4×2"
+        case .presetWide4x2: return "宽屏 4×2 全量"
+        case .densityFull: return "全量点亮"
+        case .densityCompact: return "紧凑"
+        case .densityMinimal: return "极简"
+        case .gridChipFormat: return "%d×%d · %@"
+        case .layoutColumnsFormat: return "自定义 %d 列"
+        case .statusChipFormat: return "%@ · %@（%@）"
         case .clockTitle: return "时间"
         case .cpuTitle: return "处理器"
         case .memoryTitle: return "内存"
@@ -171,6 +187,15 @@ struct L10nTable: Equatable {
         case .thermalPowerTitle: return "功耗与温度"
         case .powerTitle: return "整机功耗"
         case .thermalTitle: return "温度与风扇"
+        case .gpuShortTitle: return "图形"
+        case .thermalPowerShortTitle: return "温控功耗"
+        case .badgeNew: return "新增"
+        case .badgeNewVersion: return "v%@ 新增"
+        case .badgeBatteryOff: return "未启用"
+        case .badgeMerged: return "合并"
+        case .badgeMergedWide: return "合并 · 副屏"
+        case .badgeStandalone: return "独立"
+        case .badgeStandaloneWide: return "独立 · 宽屏"
         case .clockSummary: return "12H 三针表盘 + 外圈 24H 日进度"
         case .cpuSummary: return "各核心实时负载"
         case .memorySummary: return "统一内存占用"
@@ -185,8 +210,8 @@ struct L10nTable: Equatable {
         case .cpuCaptionMatrix: return "%d 核平均负载"
         case .memoryCaption: return "统一内存 · 已用 %d%%"
         case .memoryCaptionMatrix: return "已用容量 · %d%%"
-        case .diskCaption: return "%d / %d GB · %@"
-        case .diskCaptionMatrix: return "%@ · 已用容量"
+        case .diskCaption: return "%@ · %@"
+        case .diskCaptionMatrix: return "%@ · %@"
         case .networkCaptionUnavailable: return "接口入站计数不可用"
         case .gpuCaption: return "渲染 %d%% · 瓦片 %d%% · 显存 %@"
         case .gpuCaptionMatrix: return "渲染 %d%% · 瓦片 %d%% · %@"
@@ -225,8 +250,7 @@ struct L10nTable: Equatable {
         case .chartNow: return "现在"
         case .unavailable: return "—"
         case .tabWidgets: return "组件与排版"
-        case .tabCanvas: return "画布"
-        case .tabBackground: return "背景"
+        case .tabCanvas: return "屏幕尺寸 · 动态背景 · 语言"
         case .tabGeneral: return "通用"
         case .targetScreen: return "目标屏幕"
         case .layoutPresets: return "布局预设"
@@ -242,13 +266,13 @@ struct L10nTable: Equatable {
         case .resetScreen: return "恢复此屏默认配置"
         case .canvasSize: return "画布尺寸"
         case .canvasFullScreen: return "整屏铺满"
-        case .canvasCustom: return "自定义尺寸"
+        case .canvasCustom: return "自定义尺寸与停靠"
         case .canvasWidth: return "宽度"
         case .canvasHeight: return "高度"
         case .canvasAnchor: return "停靠锚点"
         case .canvasOffsetX: return "水平偏移"
         case .canvasOffsetY: return "垂直偏移"
-        case .canvasCornerRadius: return "圆角"
+        case .canvasCornerRadius: return "圆角 / 窗边"
         case .unlockWindow: return "解锁窗口以拖动 / 缩放"
         case .lockWindow: return "重新锁定"
         case .unlockHint: return "解锁后按住顶部操作条拖动窗口，拉右下角手柄缩放；完成后再锁定。位置与尺寸按屏幕记住。"
@@ -261,6 +285,8 @@ struct L10nTable: Equatable {
         case .networkTile: return "网络格显示"
         case .networkAuto: return "实时流量（异常自动降级）"
         case .networkStatusOnly: return "仅显示连接状态"
+        case .netLiveSuffix: return "实时双通道"
+        case .netUploadFormat: return "%@ · ↑ %@ %@"
         case .languageLabel: return "界面语言 / Language"
         case .langSystem: return "跟随系统"
         case .hotkeySection: return "快捷键"
@@ -270,22 +296,25 @@ struct L10nTable: Equatable {
         case .unlockBarHint: return "按住拖动窗口"
         case .displayFallback: return "显示器"
         case .layoutLabel: return "布局"
+        case .layoutCustom: return "自定义"
         case .scaleLabel: return "缩放"
         case .autoScale: return "自动 (100%)"
         case .reorderStart: return "调整顺序"
         case .reorderDone: return "完成"
         case .gridOverflow: return "超出网格，未显示：%@"
-        case .backgroundThemeSection: return "主题"
         case .motionSection: return "动效"
         case .motionStill: return "静态"
         case .motionSubtle: return "轻量动态"
         case .motionShader: return "着色器"
         case .motionVideo: return "视频"
-        case .motionSpeed: return "流速"
+        case .motionLevelStill: return "静态"
+        case .motionLevelSubtle: return "CA 60fps"
+        case .motionLevelShader: return "Metal 24fps"
+        case .motionSpeed: return "动态流速与渲染档"
         case .motionSpeedSlow: return "慢"
         case .motionSpeedNormal: return "标准"
         case .motionSpeedFast: return "快"
-        case .dimmingLabel: return "暗化遮罩"
+        case .dimmingLabel: return "背景暗化遮罩"
         case .dimmingLighter: return "亮"
         case .dimmingDarker: return "暗"
         case .videoChoose: return "选择视频…"
@@ -293,6 +322,18 @@ struct L10nTable: Equatable {
         case .videoNone: return "尚未选择视频，当前显示主题图。"
         case .videoHint: return "静音循环播放，建议用较短的四边形视频。"
         case .videoUnplayable: return "视频无法播放（%@），已回到主题图。请重新选择。"
+        case .videoLoopNote: return "视频循环"
+        case .prefsPerDisplayNote: return "按显示器独立记忆"
+        case .prefsCanvasSection: return "画布尺寸与停靠锚点"
+        case .gridLayoutLabel: return "网格排布（列 × 行）"
+        case .canvasAnchorHint: return "在屏幕内按锚点与偏移停靠"
+        case .motionThemeSection: return "动态主题背景"
+        case .motionStatusFormat: return "%@已开启"
+        case .customMediaCard: return "+ 自定义图 / 视频"
+        case .customVideoTitle: return "自定义视频"
+        case .clearCustomImage: return "清除自定义图片"
+        case .guardSection: return "动态节能护栏"
+        case .guardBody: return "老板键隐藏 / 锁屏自动静帧；低电量自动切静态"
         case .slideshowSection: return "定时轮播"
         case .slideshowOff: return "关闭"
         case .slideshow15m: return "每 15 分钟"
@@ -345,7 +386,9 @@ struct L10nTable: Equatable {
         case .menuShow: return "Show bardesk"
         case .menuHotkeyConflict: return "⚠ Boss key %@ is taken, change it in Preferences"
         case .menuSkin: return "Skin"
+        case .menuSwitchSkin: return "Switch Skin: Dial / Dot Matrix"
         case .menuBackground: return "Background"
+        case .menuQuickBackground: return "Quick-switch Background"
         case .menuScreens: return "Screens"
         case .menuLayout: return "Layout"
         case .menuReselectScreen: return "Reselect Screen…"
@@ -356,7 +399,7 @@ struct L10nTable: Equatable {
         case .menuCheckUpdatesFormat: return "Check for Updates… (now %@)"
         case .menuUnlockWindow: return "Unlock Window (drag / resize)"
         case .menuLockWindow: return "Lock Window Again"
-        case .menuPreferences: return "Preferences…"
+        case .menuPreferences: return "Preferences & Layout…"
         case .menuOpenLog: return "Open Log File"
         case .menuQuit: return "Quit bardesk"
         case .prefsWindowTitle: return "bardesk Preferences"
@@ -383,13 +426,20 @@ struct L10nTable: Equatable {
         case .themeArcticGlacier: return "Arctic Glacier"
         case .themeAmethystDust: return "Amethyst Dust"
         case .themeJadeMist: return "Jade Mist"
+        case .themeCustomImage: return "Custom image"
         case .layoutAuto: return "Auto"
         case .layoutCompact: return "Compact (strip)"
         case .layoutRegular: return "Regular (standard)"
         case .presetLite4: return "Lite (4)"
         case .presetClassic5: return "Classic (5)"
         case .presetDev6: return "Developer (6)"
-        case .presetWide4x2: return "Wide 4×2"
+        case .presetWide4x2: return "Wide 4×2 Full"
+        case .densityFull: return "Full detail"
+        case .densityCompact: return "Compact"
+        case .densityMinimal: return "Minimal"
+        case .gridChipFormat: return "%d×%d · %@"
+        case .layoutColumnsFormat: return "Custom · %d cols"
+        case .statusChipFormat: return "%@ · %@ (%@)"
         case .clockTitle: return "Clock"
         case .cpuTitle: return "CPU"
         case .memoryTitle: return "Memory"
@@ -400,6 +450,15 @@ struct L10nTable: Equatable {
         case .thermalPowerTitle: return "Power & Temp"
         case .powerTitle: return "System Power"
         case .thermalTitle: return "Temp & Fan"
+        case .gpuShortTitle: return "GPU"
+        case .thermalPowerShortTitle: return "Power & temp"
+        case .badgeNew: return "NEW"
+        case .badgeNewVersion: return "v%@ NEW"
+        case .badgeBatteryOff: return "Off"
+        case .badgeMerged: return "Merged"
+        case .badgeMergedWide: return "Merged · strip"
+        case .badgeStandalone: return "Standalone"
+        case .badgeStandaloneWide: return "Standalone · wide"
         case .clockSummary: return "12-hour three-hand dial with a 24-hour day ring"
         case .cpuSummary: return "live load of every core"
         case .memorySummary: return "unified memory usage"
@@ -414,8 +473,8 @@ struct L10nTable: Equatable {
         case .cpuCaptionMatrix: return "%d-core average"
         case .memoryCaption: return "unified memory · %d%% used"
         case .memoryCaptionMatrix: return "%d%% in use"
-        case .diskCaption: return "%d / %d GB · %@"
-        case .diskCaptionMatrix: return "%@ · in use"
+        case .diskCaption: return "%@ · %@"
+        case .diskCaptionMatrix: return "%@ · %@"
         case .networkCaptionUnavailable: return "inbound counter unavailable"
         case .gpuCaption: return "render %d%% · tiler %d%% · VRAM %@"
         case .gpuCaptionMatrix: return "render %d%% · tiler %d%% · %@"
@@ -454,8 +513,7 @@ struct L10nTable: Equatable {
         case .chartNow: return "Now"
         case .unavailable: return "—"
         case .tabWidgets: return "Widgets & Layout"
-        case .tabCanvas: return "Canvas"
-        case .tabBackground: return "Background"
+        case .tabCanvas: return "Screen · Background · Language"
         case .tabGeneral: return "General"
         case .targetScreen: return "Target screen"
         case .layoutPresets: return "Layout presets"
@@ -471,13 +529,13 @@ struct L10nTable: Equatable {
         case .resetScreen: return "Reset This Screen"
         case .canvasSize: return "Canvas size"
         case .canvasFullScreen: return "Full screen"
-        case .canvasCustom: return "Custom size"
+        case .canvasCustom: return "Custom size & docking"
         case .canvasWidth: return "Width"
         case .canvasHeight: return "Height"
         case .canvasAnchor: return "Anchor"
         case .canvasOffsetX: return "X offset"
         case .canvasOffsetY: return "Y offset"
-        case .canvasCornerRadius: return "Corner radius"
+        case .canvasCornerRadius: return "Corner / window edge"
         case .unlockWindow: return "Unlock to drag / resize"
         case .lockWindow: return "Lock Again"
         case .unlockHint: return "While unlocked, drag the top bar to move the window and pull the bottom-right handle to resize; lock it again when done. Position and size are remembered per screen."
@@ -490,6 +548,8 @@ struct L10nTable: Equatable {
         case .networkTile: return "Network tile"
         case .networkAuto: return "Live throughput (falls back on errors)"
         case .networkStatusOnly: return "Connection status only"
+        case .netLiveSuffix: return "live up & down"
+        case .netUploadFormat: return "%@ · ↑ %@ %@"
         case .languageLabel: return "Language / 界面语言"
         case .langSystem: return "System"
         case .hotkeySection: return "Hotkey"
@@ -499,22 +559,25 @@ struct L10nTable: Equatable {
         case .unlockBarHint: return "Drag to move"
         case .displayFallback: return "Display"
         case .layoutLabel: return "Layout"
+        case .layoutCustom: return "Custom"
         case .scaleLabel: return "Scale"
         case .autoScale: return "Auto (100%)"
         case .reorderStart: return "Reorder"
         case .reorderDone: return "Done"
         case .gridOverflow: return "Outside the grid, not shown: %@"
-        case .backgroundThemeSection: return "Theme"
         case .motionSection: return "Motion"
         case .motionStill: return "Still"
         case .motionSubtle: return "Subtle"
         case .motionShader: return "Shader"
         case .motionVideo: return "Video"
-        case .motionSpeed: return "Speed"
+        case .motionLevelStill: return "Still"
+        case .motionLevelSubtle: return "CA 60fps"
+        case .motionLevelShader: return "Metal 24fps"
+        case .motionSpeed: return "Motion speed & level"
         case .motionSpeedSlow: return "Slow"
         case .motionSpeedNormal: return "Normal"
         case .motionSpeedFast: return "Fast"
-        case .dimmingLabel: return "Dimming"
+        case .dimmingLabel: return "Background dimming"
         case .dimmingLighter: return "Lighter"
         case .dimmingDarker: return "Darker"
         case .videoChoose: return "Choose Video…"
@@ -522,6 +585,18 @@ struct L10nTable: Equatable {
         case .videoNone: return "No video selected; the theme image is shown."
         case .videoHint: return "Loops silently. A short video works best."
         case .videoUnplayable: return "This video can't be played (%@); the theme image is shown. Choose another one."
+        case .videoLoopNote: return "Video loop"
+        case .prefsPerDisplayNote: return "Remembered per display"
+        case .prefsCanvasSection: return "Canvas size & anchor"
+        case .gridLayoutLabel: return "Grid (columns × rows)"
+        case .canvasAnchorHint: return "Dock inside the screen by anchor and offset"
+        case .motionThemeSection: return "Dynamic theme background"
+        case .motionStatusFormat: return "%@ on"
+        case .customMediaCard: return "+ Custom image / video"
+        case .customVideoTitle: return "Custom video"
+        case .clearCustomImage: return "Clear custom image"
+        case .guardSection: return "Power guardrails"
+        case .guardBody: return "Hidden or locked: rendering pauses. On low power: falls back to still."
         case .slideshowSection: return "Slideshow"
         case .slideshowOff: return "Off"
         case .slideshow15m: return "Every 15 minutes"
@@ -602,6 +677,20 @@ extension NetworkState {
         }
     }
 
+    /// 实时流量看板注解的前缀：只说连接类型，不带「已连接」（设计稿写的是「有线以太网 · 实时双通道」）
+    func kindTitle(_ t: L10nTable) -> String {
+        switch (self, t.lang) {
+        case (.connected(.wired), .zhHans): return "有线以太网"
+        case (.connected(.wired), .en): return "Ethernet"
+        case (.connected(.wifi), _): return "Wi-Fi"
+        case (.connected(.cellular), .zhHans): return "蜂窝网络"
+        case (.connected(.cellular), .en): return "Cellular"
+        case (.connected(.other), .zhHans): return "网络"
+        case (.connected(.other), .en): return "Network"
+        default: return title(t)
+        }
+    }
+
     /// 紧凑连接类型简称（用于流量看板角标）
     func shortLabel(_ t: L10nTable) -> String {
         switch (self, t.lang) {
@@ -657,6 +746,7 @@ extension BackgroundTheme {
         case .arcticGlacier: return t.t(.themeArcticGlacier)
         case .amethystDust: return t.t(.themeAmethystDust)
         case .jadeMist: return t.t(.themeJadeMist)
+        case .customImage: return t.t(.themeCustomImage)
         }
     }
 }

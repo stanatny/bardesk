@@ -16,6 +16,15 @@ enum GridDensity: Equatable {
     case full      // 单元宽 ≥ 250 px：完整标题与文案
     case compact   // 175–250 px：短标题
     case minimal   // < 175 px：只保留主读数
+
+    /// 顶栏标签里的叫法（设计板 03：「4×2 · 全量点亮」）
+    var titleKey: L10nKey {
+        switch self {
+        case .full: return .densityFull
+        case .compact: return .densityCompact
+        case .minimal: return .densityMinimal
+        }
+    }
 }
 
 /// 一次解析出的网格：列数、行数、页首时钟与各组件落位

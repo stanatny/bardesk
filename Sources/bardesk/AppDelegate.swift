@@ -231,7 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let currentProfile = binder.target.map { profiles.profile(for: $0.displayID) } ?? DisplayProfile()
 
-        let skinItem = NSMenuItem(title: t.t(.menuSkin), action: nil, keyEquivalent: "")
+        let skinItem = NSMenuItem(title: t.t(.menuSwitchSkin), action: nil, keyEquivalent: "")
         let skinMenu = NSMenu()
         for item in Skin.allCases {
             let mi = NSMenuItem(title: item.title(t), action: #selector(switchSkin(_:)), keyEquivalent: "")
@@ -243,9 +243,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         skinItem.submenu = skinMenu
         menu.addItem(skinItem)
 
-        let bgItem = NSMenuItem(title: t.t(.menuBackground), action: nil, keyEquivalent: "")
+        let bgItem = NSMenuItem(title: t.t(.menuQuickBackground), action: nil, keyEquivalent: "")
         let bgMenu = NSMenu()
-        for theme in BackgroundTheme.allCases {
+        // 自定义图片只在选过图片时才出现在菜单里
+        for theme in BackgroundTheme.pickerThemes(hasCustomImage: currentProfile.customImage != nil) {
             let item = NSMenuItem(title: theme.title(t), action: #selector(switchBackground(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = theme.rawValue
@@ -347,6 +348,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.image = NSImage(systemSymbolName: "rectangle.bottomthird.inset.filled", accessibilityDescription: "bardesk")
             Log.warn("menubar icon resource missing, using symbol fallback")
         }
+    }
+
+    /// 视图树里的第一个滚动视图（偏好页自截前滚动用）
+    private static func firstScrollView(in view: NSView) -> NSScrollView? {
+        if let scrollView = view as? NSScrollView { return scrollView }
+        for subview in view.subviews {
+            if let found = firstScrollView(in: subview) { return found }
+        }
+        return nil
     }
 
     /// 菜单栏图标（18×18 点）；`updateDot` 为真时在右下角画一枚微蓝提示点
@@ -726,9 +736,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if let out = env["BARDESK_PREFS_CAPTURE"] {
+            let scrollBeforeCapture = env["BARDESK_PREFS_SCROLL"] == "bottom"
             let tab: PrefsState.Tab = switch env["BARDESK_PREFS_TAB"] {
             case "canvas": .canvas
-            case "background": .background
+            case "background": .canvas   // 背景设置已并入「屏幕尺寸 · 动态背景 · 语言」页，保留旧取值兼容
             case "general": .general
             default: .widgets
             }
@@ -736,7 +747,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.showPreferences(initialTab: tab)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                     guard let window = self?.prefsWindow else { return }
-                    Self.capture(window: window, to: out)
+                    // BARDESK_PREFS_SCROLL=bottom：先把页面滚到底再截，用来核对页面下半部分
+                    if scrollBeforeCapture, let contentView = window.contentView,
+                       let scrollView = Self.firstScrollView(in: contentView) {
+                        let clip = scrollView.contentView
+                        // 文档视图原点在左上（flipped）时滚到最底下；否则原点就在顶上，不动
+                        let bottom = clip.isFlipped ? max(0, (scrollView.documentView?.bounds.height ?? 0) - scrollView.contentSize.height) : 0
+                        clip.scroll(to: CGPoint(x: 0, y: bottom))
+                        scrollView.reflectScrolledClipView(clip)
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (scrollBeforeCapture ? 0.6 : 0)) {
+                        Self.capture(window: window, to: out)
+                    }
                 }
             }
         }
@@ -1007,7 +1029,9 @@ struct DashboardRoot: View {
                 backdropMotion: profile.backgroundMotion,
                 backdropSpeed: profile.motionSpeed,
                 backdropDimming: profile.backgroundDimming,
-                videoSource: profile.videoSource
+                videoSource: profile.videoSource,
+                customImage: profile.customImage,
+                presetTitle: profile.preset?.title(table)
             )
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {

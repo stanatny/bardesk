@@ -12,7 +12,7 @@ Turn any display — an ultra-wide strip monitor under your main screen, or the 
 - **Two skins, one data set.**
   - **Skin A · Dial** — 12-hour 3-hand analog clock (smooth Core Animation sweep + 24-hour outer day-progress ring), radial per-core CPU gauge, isometric memory stack, concentric disk arcs, dual-curve network chart.
   - **Skin B · Matrix** — dot-matrix clock with 24-hour ruler, 14-row LED CPU bars, DIMM-tray memory cells, 100-cell disk grid, 30-bar network chart.
-- **Skins and backgrounds are independent.** Solid color or any of 12 bundled themes — Nebula, Aurora, Soft Aurora, Synthwave, Chrome Flow, Abyss, Datastream, Solar Corona, Cyber Night, Arctic Glacier, Amethyst Dust, Jade Mist — picked from a thumbnail gallery and saved per display.
+- **Skins and backgrounds are independent.** Solid color or any of 12 bundled themes — Nebula, Aurora, Soft Aurora, Synthwave, Chrome Flow, Abyss, Datastream, Solar Corona, Cyber Night, Arctic Glacier, Amethyst Dust, Jade Mist — picked from a thumbnail gallery, or an image of your own; saved per display.
 - **Living backgrounds, your call.** Each display can stay still, add a subtle Core Animation layer of drifting light (the default), run a 24 fps Metal shader, or loop a local video. Motion steps down automatically on low power or with Reduce Motion, and pauses while the window is hidden or the Mac is asleep. Themes can rotate every 15 / 30 / 60 minutes or on wake, with a 1.2 s crossfade.
 - **Pinned on top.** The dashboard covers the whole display, including the menu bar and Dock, and stays above other apps. Toggle "Stay on top" off to use it as a normal window.
 - **Global hotkey.** `⌥ Esc` (configurable) shows or hides the dashboard from any app.
@@ -52,12 +52,12 @@ On first launch bardesk asks which display to cover (hover a row to flash that s
 Everything lives in the menu bar icon:
 
 - **Show / hide** — `⌥ Esc`
-- **Skin** — Dial or Matrix
-- **Background** — solid or one of 12 themes, plus *Next background*
+- **Switch skin** — Dial or Matrix
+- **Quick-switch background** — solid, one of 12 themes, or a custom image, plus *Next background*
 - **Screen** — move the dashboard to another display, or *Choose display again…*
 - **Stay on top** — cover the menu bar and other apps, or behave like a normal window
 - **Check for Updates…**
-- **Preferences…** — `⌘ ,` (widgets and layout, canvas, background and motion, slideshow, stay on top, launch at login, refresh interval, network cell mode, language, hotkey, software update)
+- **Preferences & Layout…** — `⌘ ,`, three tabs: Widgets & Layout (presets, widget toggles, order); Screen · Background · Language (canvas, grid, themes and motion, slideshow, skin, interface language); General (stay on top, launch at login, refresh interval, network cell mode, target display, hotkey, software update)
 - **Open log file** — `~/Library/Logs/bardesk/bardesk.log`
 - **Quit**
 
@@ -116,7 +116,7 @@ Performance targets on the reference machine (M4 Max, 1920×480 1× panel): idle
 
 ## Roadmap
 
-- Custom theme packs and user-imported background images
+- Custom theme packs
 - Multi-display dashboards (one window per display)
 - Intel builds
 

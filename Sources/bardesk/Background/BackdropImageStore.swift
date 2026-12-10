@@ -51,14 +51,21 @@ enum BackdropImageStore {
     }
 
     /// 取出适合视口 `viewport`（点，缩放 `scale`）的背景位图；视口尚未确定时按名义尺寸解码。
-    static func image(theme: String, viewport: CGSize, scale: CGFloat, regular: Bool) -> CGImage? {
+    /// `fileURL` 非空时解码用户导入的图片（自定义图片背景），否则按主题名找内置资源。
+    static func image(theme: String, viewport: CGSize, scale: CGFloat, regular: Bool, fileURL: URL? = nil) -> CGImage? {
         let nominal = CGSize(width: 1920, height: regular ? 1088 : 480)
         let width = viewport.width > 1 ? viewport.width : nominal.width
         let height = viewport.height > 1 ? viewport.height : nominal.height
         let effectiveScale = scale > 0 ? scale : 1
-        let key = "\(theme)|\(regular ? "r" : "c")|\(quantized(width))x\(quantized(height))|\(effectiveScale)" as NSString
+        // 自定义图片的缓存键带上修改时间：同一路径的文件被替换后要重新解码
+        let source = fileURL.map { url -> String in
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+            let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            return "f:\(url.path)|\(Int(modified))"
+        } ?? ""
+        let key = "\(theme)|\(regular ? "r" : "c")|\(quantized(width))x\(quantized(height))|\(effectiveScale)|\(source)" as NSString
         if let cached = cache.object(forKey: key) { return cached.image }
-        guard let image = decode(theme: theme, viewport: CGSize(width: width, height: height), scale: effectiveScale, regular: regular) else {
+        guard let image = decode(theme: theme, viewport: CGSize(width: width, height: height), scale: effectiveScale, regular: regular, fileURL: fileURL) else {
             return nil
         }
         let entry = Entry(image: image, viewport: CGSize(width: width, height: height), scale: effectiveScale)
@@ -86,8 +93,8 @@ enum BackdropImageStore {
         return (region, min(1, shown * max(scale, 1)))
     }
 
-    private static func decode(theme: String, viewport: CGSize, scale: CGFloat, regular: Bool) -> CGImage? {
-        guard let url = resourceURL(for: theme, regular: regular),
+    private static func decode(theme: String, viewport: CGSize, scale: CGFloat, regular: Bool, fileURL: URL? = nil) -> CGImage? {
+        guard let url = fileURL ?? resourceURL(for: theme, regular: regular),
               let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let pixelWidth = properties[kCGImagePropertyPixelWidth] as? CGFloat,

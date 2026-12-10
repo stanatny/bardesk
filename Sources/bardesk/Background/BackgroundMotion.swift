@@ -39,8 +39,9 @@ struct SlideshowConfig: Codable, Equatable {
     var themes: [String] = []
 }
 
-/// 本地视频背景的持久化记录：安全范围书签 + 用于界面显示的文件名
-struct VideoBackdropSource: Codable, Equatable {
+/// 本地文件的持久化引用：安全范围书签 + 用于界面显示的文件名。
+/// 视频背景与自定义图片背景共用这一种记录。
+struct LocalFileReference: Codable, Equatable {
     var bookmark: Data
     var fileName: String
 
@@ -79,6 +80,9 @@ struct VideoBackdropSource: Codable, Equatable {
         )) ?? URL(fileURLWithPath: "")
     }
 }
+
+typealias VideoBackdropSource = LocalFileReference
+typealias CustomImageSource = LocalFileReference
 
 /// 背景引擎的运行状态：着色器是否可用、视频最近一次为何无法播放。
 /// 偏好设置的背景页据此说明「为什么现在看到的档位和我选的不一样」。

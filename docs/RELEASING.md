@@ -38,7 +38,7 @@
 - **AppIcon.icns 必须存在**。`make-app.sh` 先在构建出的资源包里找，找不到用 `Sources/bardesk/Resources/AppIcon.icns` 兜底，仍缺则直接失败——不允许再出现"无图标的 CI 包"。
 - zip 用 `ditto -c -k --sequesterRsrc --keepParent`，不要用 `zip -r`（会丢 bundle 结构与签名）。
 - 签名固定为 ad-hoc（`codesign --sign -`），不使用任何证书；这是有意的，见第 5 节。
-- 版本号只从 git tag 读取；未打 tag 的构建一律是 `0.1.0`，仅限本地使用。
+- 版本号只从 git tag 读取；未打 tag 的构建沿用最近一个 tag 的版本号（一个 tag 都没有时是 `0.0.0`），仅限本地使用。不回退到写死的旧版本号：那样更新器会把开发构建当成可以「升级」到更老的正式版。
 
 ## 3. DMG 窗口
 

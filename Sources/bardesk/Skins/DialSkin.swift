@@ -1052,11 +1052,54 @@ struct DialSkinPage: View {
     let size: CGSize
     var networkPreference: NetworkDisplayPreference = .auto
     let grid: GridLayout
+    /// 当前布局预设的名称；紧凑布局的顶栏写「布局: 开发者 6 格」，为空表示用户手动改过
+    var presetTitle: String? = nil
+    /// 背景主题的原始标识；长条屏顶栏的标签写「布局 · 主题（动效档位）」
+    var backgroundTheme: String = BackgroundTheme.nebula.rawValue
+    /// 用户选定的动效档位（实际档位还要套环境降级，规则与背景层一致）
+    var backdropMotion: BackgroundMotion = .still
 
     @Environment(\.bardeskStaticRender) private var staticRender
     @Environment(\.l10n) private var l10n
+    @ObservedObject private var motionEnvironment = MotionEnvironment.shared
+    @ObservedObject private var engineStatus = BackgroundEngineStatus.shared
 
     private var isRegular: Bool { layout == .regular }
+    /// 每列宽度低于阈值时，组件标题改用短写
+    private var narrowColumns: Bool { size.width / CGFloat(max(grid.columns, 1)) < WidgetDescriptor.narrowColumnWidth }
+
+    /// 宽屏顶栏的标签：版本号 +「列×行 · 信息密度」（设计板 03：v0.2.0 / 4×2 · 全量点亮）
+    private var regularChips: [String] {
+        var chips = AppVersion.short.map { ["v\($0)"] } ?? []
+        chips.append(l10n.f(.gridChipFormat, grid.columns, grid.rows, l10n.t(grid.density.titleKey)))
+        return chips
+    }
+
+    /// 长条屏顶栏的标签：「布局 · 主题（实际动效档位）」（设计板 05：自定义 6 列 · 动态极光背景（CA 60fps 轻量））
+    private var statusChip: String? {
+        guard let theme = BackgroundTheme(rawValue: backgroundTheme) else { return nil }
+        let layoutTitle = presetTitle ?? l10n.f(.layoutColumnsFormat, grid.columns)
+        return l10n.f(.statusChipFormat, layoutTitle, theme.title(l10n), motionLevelNote)
+    }
+
+    /// 实际生效的动效档位：先按着色器可用性修正，再套环境降级
+    private var effectiveMotion: BackgroundMotion {
+        var requested = backdropMotion
+        if requested == .shader && engineStatus.shaderUnavailable { requested = .subtle }
+        return BackgroundPolicy.effectiveMotion(
+            requested: requested, lowPower: motionEnvironment.lowPower, reduceMotion: motionEnvironment.reduceMotion
+        )
+    }
+
+    /// 档位的渲染方式
+    private var motionLevelNote: String {
+        switch effectiveMotion {
+        case .still: return l10n.t(.motionLevelStill)
+        case .subtle: return l10n.t(.motionLevelSubtle)
+        case .shader: return l10n.t(.motionLevelShader)
+        case .video: return l10n.t(.videoLoopNote)
+        }
+    }
     private var textScale: CGFloat { max(0.75, min(scale, 1.45)) }
     /// 画布基准单位：页首时钟、品牌栏等不按行数等分的元素使用
     private var heroUnit: CGFloat { size.height / (isRegular ? 40 : 24) * CGFloat(scale) }
@@ -1085,7 +1128,11 @@ struct DialSkinPage: View {
     private var compact: some View {
         let u = unit
         return VStack(spacing: u * 0.3) {
-            SkinTopBar(baseUnit: u)
+            SkinTopBar(
+                baseUnit: u,
+                chips: statusChip.map { [$0] } ?? [],
+                trailing: "\(l10n.t(.layoutLabel)): \(presetTitle ?? l10n.t(.layoutCustom))"
+            )
                 .equatable()
             tileGrid
                 .padding(.horizontal, u * 1.5)
@@ -1098,7 +1145,7 @@ struct DialSkinPage: View {
     private var regular: some View {
         let h = heroUnit
         return VStack(alignment: .leading, spacing: 0) {
-            SkinTopBar(baseUnit: h * 0.85)
+            SkinTopBar(baseUnit: h * 0.85, chips: regularChips)
                 .equatable()
                 .padding(.top, h * 0.6)
 
@@ -1125,9 +1172,13 @@ struct DialSkinPage: View {
         let isoWeekday = e.isoWeekdayIndex
         return HStack(alignment: .center, spacing: h * 2.4) {
             VStack(alignment: .leading, spacing: h * 0.25) {
-                Text("\(e.monthDay) · \(e.weekday)")
-                    .font(SkinText.zh(max(15, h * 0.82 * min(textScale, 1.15)), .semibold))
-                    .foregroundColor(Theme.text.opacity(0.92))
+                // 设计板 03：星期三  2026.12.09（星期与日期之间隔得比一个空格宽）
+                HStack(alignment: .firstTextBaseline, spacing: h * 0.68) {
+                    Text(e.weekday)
+                    Text(e.dotYMD)
+                }
+                .font(SkinText.zh(max(15, h * 0.82 * min(textScale, 1.15)), .semibold))
+                .foregroundColor(Theme.text.opacity(0.92))
                 HStack(alignment: .firstTextBaseline, spacing: h * 0.16) {
                     Text(String(format: "%02d:%02d", e.hour, e.minute))
                         .font(SkinText.dialNumber(h * 5.4 * min(textScale, 1.2)))
@@ -1198,7 +1249,16 @@ struct DialSkinPage: View {
         let u = unit
         let showCaption = grid.density != .minimal
         return VStack(alignment: .leading, spacing: isRegular ? u * 0.32 : u * 0.35) {
-            DialColumnHeader(zh: l10n.t(descriptor.title), en: descriptor.code(for: .dial), baseUnit: isRegular ? u * 0.92 : u)
+            // 列不够宽时标题与代号用短写（设计板 05 的 6 列）
+            DialColumnHeader(
+                zh: descriptor.title(l10n, narrow: narrowColumns),
+                en: descriptor.code(for: .dial, narrow: narrowColumns),
+                baseUnit: isRegular ? u * 0.92 : u,
+                // 列太窄时不放徽标（设计板 05 的 6 列标题旁没有）
+                badge: narrowColumns ? nil : descriptor.badge(l10n, skin: .dial, regular: isRegular).map {
+                    WidgetBadge(text: $0.text, tint: $0.tint, skin: .dial, baseUnit: isRegular ? u * 0.92 : u)
+                }
+            )
                 .equatable()
             GeometryReader { geo in
                 dialStage(placement.widget, avail: geo.size)
@@ -1345,7 +1405,14 @@ struct DialSkinPage: View {
                 .equatable()
         case .network:
             if showLiveNet {
-                NetworkRateReadout(downBytesPerSec: s.netDownBytesPerSec, upBytesPerSec: s.netUpBytesPerSec, numberSize: num * 0.60, alignment: .center)
+                // 列太窄时只留下行读数，上行速率写在注解里（设计板 05 的 6 列）
+                NetworkRateReadout(
+                    downBytesPerSec: s.netDownBytesPerSec,
+                    upBytesPerSec: s.netUpBytesPerSec,
+                    numberSize: num * 0.60,
+                    alignment: .center,
+                    downloadOnly: narrowColumns
+                )
                     .equatable()
             } else {
                 Text(s.networkState.title(l10n))
@@ -1414,10 +1481,19 @@ struct DialSkinPage: View {
         CachedDateFormatters.entry(for: metrics.snapshot.date, lang: l10n.lang)
     }
 
+    /// 设计板写的是「有线以太网 · 实时双通道」：只说连接类型，不带接口名。
+    /// 列太窄时上行速率写进注解（设计板 05 的 6 列）
     private var netCaption: String {
         let s = metrics.snapshot
         if showLiveNet {
-            if let iface = s.networkInterface { return "\(s.networkState.title(l10n)) · \(iface)" }
+            if case .connected = s.networkState {
+                if narrowColumns {
+                    // 设计板 05 的 6 列：「有线 · ↑ 3.3 MB/s」，上行速率写在注解里
+                    let up = NetRateFormat.split(s.netUpBytesPerSec)
+                    return l10n.f(.netUploadFormat, s.networkState.shortLabel(l10n), up.value, up.unit)
+                }
+                return "\(s.networkState.kindTitle(l10n)) · \(l10n.t(.netLiveSuffix))"
+            }
             return s.networkState.title(l10n)
         }
         return s.inboundCounterStalled ? l10n.t(.networkCaptionUnavailable) : ""
@@ -1432,23 +1508,27 @@ struct DialSkinPage: View {
             return "\(e.monthDay) · \(e.weekday)"
         case .cpu:
             let cores = s.perCore.count > 1 ? s.perCore.count : 16
-            return l10n.f(.cpuCaption, cores)
+            // 列不够宽时写成「16 核平均负载」（设计板 05 的 6 列）
+            return narrowColumns ? l10n.f(.cpuCaptionMatrix, cores) : l10n.f(.cpuCaption, cores)
         case .memory:
             let ratio = s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0
             return l10n.f(.memoryCaption, Int((ratio * 100).rounded()))
         case .network:
             return netCaption
         case .disk:
-            return l10n.f(.diskCaption, Int(s.diskUsedGB), Int(s.diskTotalGB), s.diskName)
+            return l10n.f(.diskCaption, DiskCapacityText.usedTotal(usedGB: s.diskUsedGB, totalGB: s.diskTotalGB), s.diskName)
         case .gpu:
             let vram = MetricFormat.bytesShort(s.gpu.vramInUseBytes, available: s.gpu.isAvailable)
-            if grid.density == .full {
+            // 列不够宽时用紧凑注解（设计板 05 的 6 列写「显存 4.8 GB · 瓦片 24%」）
+            if grid.density == .full && !narrowColumns {
                 return l10n.f(.gpuCaption, Int(s.gpu.rendererPercent), Int(s.gpu.tilerPercent), vram)
             }
             return l10n.f(.gpuCaptionCompact, vram, Int(s.gpu.tilerPercent))
         case .battery:
             return batteryCaption(s.battery)
         case .thermalPower:
+            // 设计板 01（5 列）写「风扇 1650 RPM · 热压力正常」，设计板 05（6 列窄屏）只写「正常」
+            if narrowColumns { return "\(fanText(s)) · \(pressureShortText(s.thermal.pressure))" }
             return "\(fanText(s)) · \(pressureLongText(s.thermal.pressure))"
         case .power:
             if let peak = s.power.peak30s {
@@ -1542,9 +1622,11 @@ private struct DialColumnHeader: View, Equatable {
     let zh: String
     let en: String
     let baseUnit: CGFloat
+    /// 标题右侧的小徽标（v0.2 新增 / 合并 / 独立）；列太窄或不是新组件时为 nil
+    var badge: WidgetBadge? = nil
 
     static func == (lhs: DialColumnHeader, rhs: DialColumnHeader) -> Bool {
-        lhs.zh == rhs.zh && lhs.en == rhs.en && abs(lhs.baseUnit - rhs.baseUnit) < 0.25
+        lhs.zh == rhs.zh && lhs.en == rhs.en && abs(lhs.baseUnit - rhs.baseUnit) < 0.25 && lhs.badge == rhs.badge
     }
 
     var body: some View {
@@ -1555,18 +1637,28 @@ private struct DialColumnHeader: View, Equatable {
             Text(en)
                 .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
                 .foregroundColor(Theme.textMuted)
+            if let badge {
+                // 设计板 03：徽标贴在单元格右缘，和标题之间留空
+                Spacer(minLength: baseUnit * 0.4)
+                badge
+            }
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// 皮肤 A 顶部品牌条：Tri-bar 标志 + bardesk | 芯片型号 | 内存总量 | macOS 主版本 + 底部细分隔线
+/// 皮肤 A 顶部品牌条：Tri-bar 标志 + bardesk + 标签 | 芯片型号 | 内存总量 | 第三段 + 底部细分隔线
 struct SkinTopBar: View, Equatable {
     let baseUnit: CGFloat
+    /// 标志右侧的胶囊标签：宽屏是版本号与网格（设计板 03：v0.2.0 / 4×2 · 全量点亮），
+    /// 长条屏是布局与背景状态（设计板 05：自定义 6 列 · 动态极光背景（CA 60fps 轻量））
+    var chips: [String] = []
+    /// 右侧第三段：常规布局是系统版本（设计板 03），紧凑布局是当前布局名（设计板 05）
+    var trailing: String = HostHardwareInfo.osLabel
 
     static func == (lhs: SkinTopBar, rhs: SkinTopBar) -> Bool {
-        abs(lhs.baseUnit - rhs.baseUnit) < 0.25
+        abs(lhs.baseUnit - rhs.baseUnit) < 0.25 && lhs.trailing == rhs.trailing && lhs.chips == rhs.chips
     }
     var body: some View {
         VStack(spacing: baseUnit * 0.4) {
@@ -1575,13 +1667,16 @@ struct SkinTopBar: View, Equatable {
                 Text("bardesk")
                     .font(.system(size: max(18, baseUnit * 1.05), weight: .bold, design: .rounded))
                     .foregroundColor(Theme.text)
+                ForEach(chips, id: \.self) { chip in
+                    TopBarChip(text: chip, tint: Color(red: 0.56, green: 0.75, blue: 1.0), baseUnit: baseUnit)
+                }
                 Spacer()
                 HStack(spacing: baseUnit * 0.65) {
                     Text(HostHardwareInfo.chipBrand)
                     Rectangle().fill(Theme.text.opacity(0.28)).frame(width: 1, height: max(12, baseUnit * 0.72))
                     Text("\(HostHardwareInfo.memoryGB) GB")
                     Rectangle().fill(Theme.text.opacity(0.28)).frame(width: 1, height: max(12, baseUnit * 0.72))
-                    Text(HostHardwareInfo.osLabel)
+                    Text(trailing)
                 }
                 .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
                 .foregroundColor(Theme.textMuted)

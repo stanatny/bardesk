@@ -203,10 +203,15 @@ struct BackgroundMotionPolicyTests {
         #expect(LaunchOverrides.parseSlideshow("7m") == nil)
     }
 
-    @Test("主题枚举：12 套主题图，资源按 webp / png 两种编码查找")
+    @Test("主题枚举：素色、12 套内置主题图加自定义图片，资源按 webp / png 两种编码查找")
     func themeCatalog() {
-        #expect(BackgroundTheme.allCases.count == 13)
+        #expect(BackgroundTheme.allCases.count == 14)
         #expect(BackgroundTheme.addedInV02.count == 5)
+        // 菜单与画廊：没有自定义图片时不列「自定义图片」，选过之后才列出；自定义图片不参与轮播
+        #expect(!BackgroundTheme.pickerThemes(hasCustomImage: false).contains(.customImage))
+        #expect(BackgroundTheme.pickerThemes(hasCustomImage: true).last == .customImage)
+        #expect(!BackgroundTheme.imageThemes.contains(.customImage))
+        #expect(BackdropImageStore.resourceURL(for: BackgroundTheme.customImage.rawValue, regular: false) == nil)
         for theme in BackgroundTheme.addedInV02 {
             #expect(BackdropImageStore.resourceURL(for: theme.rawValue, regular: false) != nil, "missing strip for \(theme.rawValue)")
             #expect(BackdropImageStore.resourceURL(for: theme.rawValue, regular: true) != nil, "missing regular for \(theme.rawValue)")
@@ -249,6 +254,29 @@ struct BackgroundMotionPolicyTests {
 
 @Suite("背景引擎的适配档与调试覆盖")
 struct BackgroundProfileTests {
+    @Test("自定义图片与视频都是本地文件引用：编码往返、按类型共用，书签损坏时视为没有")
+    func localFileReferences() throws {
+        var profile = DisplayProfile()
+        profile.customImage = CustomImageSource(bookmark: Data([9, 9]), fileName: "photo.jpg")
+        profile.background = BackgroundTheme.customImage.rawValue
+        let decoded = try JSONDecoder().decode(DisplayProfile.self, from: JSONEncoder().encode(profile))
+        #expect(decoded.customImage?.fileName == "photo.jpg")
+        #expect(decoded.background == "custom-image")
+        // 背景是自定义图片但图片已丢失：没有可解码的文件地址，画面落到素色
+        #expect(BackdropImage.customImageURL(theme: "custom-image", source: decoded.customImage) == nil)
+        #expect(BackdropImage.customImageURL(theme: "nebula", source: decoded.customImage) == nil)
+        let broken = #"{"background":"custom-image","customImage":{"bookmark":"!!!","fileName":5}}"#
+        #expect(try JSONDecoder().decode(DisplayProfile.self, from: Data(broken.utf8)).customImage == nil)
+    }
+
+    @Test("存储容量写法：总量满 1000 GB 换成 TB，已用与总量各自换算")
+    func diskCapacityText() {
+        #expect(DiskCapacityText.usedTotal(usedGB: 780, totalGB: 1000) == "780 GB / 1 TB")
+        #expect(DiskCapacityText.usedTotal(usedGB: 404, totalGB: 994) == "404 GB / 994 GB")
+        #expect(DiskCapacityText.usedTotal(usedGB: 1200, totalGB: 1500) == "1.2 TB / 1.5 TB")
+        #expect(DiskCapacityText.usedTotal(usedGB: 0, totalGB: 2000) == "0 GB / 2 TB")
+    }
+
     @Test("旧档缺少背景引擎字段：默认轻量动态、标准流速与默认暗化")
     func legacyDefaults() throws {
         let legacy = #"{"layout":"compact","scale":1,"background":"nebula","skin":"dial"}"#
@@ -296,6 +324,43 @@ struct BackgroundProfileTests {
         #expect(profile.slideshow.interval == .onWake)
         #expect(LaunchOverrides(environment: ["BARDESK_THEME_SWITCH_AT": "4, 2, x, -1"]).themeSwitchAt == [2, 4])
         #expect(DisplayProfile() != profile)
+    }
+
+    @Test("暗化遮罩的中心透明度：默认强度下长条屏 30%、宽屏 34%，跟着强度系数走且封顶 85%")
+    func dimCenterOpacity() {
+        #expect(abs(BackdropView.dimCenterOpacity(regular: false, dimming: 1) - 0.30) < 1e-9)
+        #expect(abs(BackdropView.dimCenterOpacity(regular: true, dimming: 1) - 0.34) < 1e-9)
+        #expect(abs(BackdropView.dimCenterOpacity(regular: false, dimming: 0.5) - 0.15) < 1e-9)
+        #expect(abs(BackdropView.dimCenterOpacity(regular: true, dimming: 1.6) - 0.544) < 1e-9)
+        // 越界与非法值按 0.5–1.6 夹回
+        #expect(abs(BackdropView.dimCenterOpacity(regular: false, dimming: 9) - 0.48) < 1e-9)
+        #expect(abs(BackdropView.dimCenterOpacity(regular: false, dimming: .nan) - 0.30) < 1e-9)
+    }
+
+    @Test("组件标题旁的徽标：宽屏给新组件标 v0.2 NEW，长条屏标新增 / 合并 / 独立，v0.1 就有的组件不标")
+    func widgetBadges() {
+        let zh = L10nTable(lang: .zhHans)
+        func badge(_ id: WidgetID, _ skin: Skin, regular: Bool) -> (text: String, tint: WidgetBadge.Tint)? {
+            WidgetRegistry.descriptor(id).badge(zh, skin: skin, regular: regular)
+        }
+        // 测试进程没有 App 包，读不到版本时徽标照常显示；读得到且不是 0.2 就不标，下面的断言随之跳过
+        guard AppVersion.isSameMinor(as: "0.2") else { return }
+        #expect(badge(.gpu, .dial, regular: true)?.text == "v0.2 NEW")
+        #expect(badge(.battery, .matrix, regular: true)?.text == "NEW")
+        #expect(badge(.power, .dial, regular: true)?.tint == .accent)
+        #expect(badge(.clock, .dial, regular: true) == nil)
+        #expect(badge(.network, .matrix, regular: true) == nil)
+
+        #expect(badge(.gpu, .dial, regular: false)?.text == "新增")
+        #expect(badge(.gpu, .dial, regular: false)?.tint == .neutral)
+        #expect(badge(.thermalPower, .dial, regular: false)?.text == "合并 · 副屏")
+        #expect(badge(.thermalPower, .matrix, regular: false)?.text == "合并")
+        #expect(badge(.thermalPower, .dial, regular: false)?.tint == .merged)
+        #expect(badge(.power, .dial, regular: false)?.text == "独立 · 宽屏")
+        #expect(badge(.thermal, .matrix, regular: false)?.text == "独立")
+        #expect(badge(.thermal, .dial, regular: false)?.tint == .standalone)
+        #expect(badge(.cpu, .dial, regular: false) == nil)
+        #expect(badge(.disk, .matrix, regular: false) == nil)
     }
 }
 

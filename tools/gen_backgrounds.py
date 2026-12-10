@@ -45,12 +45,12 @@ THEMES = {
                     "on the right side, deep charcoal-black space, glowing magnetic arcs, fine ash particles, cinematic, dark and moody",
     "cyber-night": "Distant rain-soaked cyberpunk city skyline at night, neon magenta, cyan and violet glows concentrated "
                    "on the right side, heavy black atmospheric haze, soft bokeh reflections, empty dark sky, minimal",
-    # 这两套首版把亮部画在了画面中央（冰块 / 雾正落在文字区），改稿把亮部明确钉在最右侧 1/3
+    # 首版把白冰画在了画面中央（正落在文字区），改稿把亮部明确钉在最右侧 1/3。
+    # 之后试过「亮部收到最右 1/6」的第三版，结果把亮部推进了右下角，已弃用（见 rejected-v3）；
+    # 右下角小字的可读性改由 tools/encode_backgrounds.py 的渐变压暗保证。
     "arctic-glacier": "View from deep inside a pitch-dark glacier ice cave toward a small distant opening of pale blue ice "
                       "on the far right edge, the left two-thirds of the frame is almost pure black ancient ice with only faint "
                       "dim teal veins, bright ice and cold light confined to the rightmost third, faint frost particles, serene and minimal",
-    "amethyst-dust": "Amethyst crystal dust drifting through a dark violet nebula, lavender and deep purple starfield with fine "
-                     "glittering particles, soft glow concentrated on the right, mostly black cosmic background",
     "jade-mist": "Jade green mist and dark mountain ridges confined to the right third of the frame, the left two-thirds is "
                  "nearly black empty night with only a very faint dark-green haze, emerald and teal fog glowing softly on the "
                  "far right, deep black-green shadows, ink-wash atmosphere, minimal and serene",

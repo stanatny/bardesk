@@ -32,6 +32,7 @@ enum BardeskDefaults {
 /// | `BARDESK_MOTION_SPEED=2` / `BARDESK_DIMMING=0.8` | 动效流速 / 暗化遮罩强度 |
 /// | `BARDESK_SLIDESHOW=off\|15m\|30m\|1h\|wake` | 轮播间隔 |
 /// | `BARDESK_VIDEO=/path/clip.mp4` | 视频背景的源文件（不写入设置） |
+/// | `BARDESK_CUSTOM_IMAGE=/path/photo.jpg` | 自定义图片背景的源文件（不写入设置） |
 /// | `BARDESK_THEME_SWITCH_AT=2,4` | 启动后第 N 秒切到轮播序列的下一张（自截交叉淡化用） |
 /// | `BARDESK_MOTION_PARTS=bands,glow,motes` | 轻量动态只建指定的图层（逐层核对用） |
 /// | 以下 `BARDESK_UPDATE_*` 只用于演练更新流程（须运行打包后的 .app） | |
@@ -42,13 +43,14 @@ enum BardeskDefaults {
 /// | `BARDESK_UPDATE_FAULT=swap\|post-swap` | 让替换脚本在换包步骤注入失败，演练回滚 |
 /// | `BARDESK_UPDATE_REOPEN=exec` | 替换脚本直接运行新版的可执行文件（继承调试环境），而不是 `open` |
 /// | `BARDESK_DEFAULTS_SUITE=name` | 使用独立的 UserDefaults 套件，调试运行不读写用户真实设置 |
+/// | `BARDESK_APP_VERSION=0.2.0` | 顶栏标签与「新增」徽标按这个版本显示（直接运行构建产物时读不到 App 包里的版本号） |
 /// | `BARDESK_PINNED=0\|1` | 本次运行的置顶状态（不写入设置） |
 /// | `BARDESK_UNLOCKED=1` | 以「临时解锁」态启动（露出拖动 / 锁定操作条），仅配合 `BARDESK_SCREEN` |
 /// | `BARDESK_METRICS_PROBE=1\|2` | 无界面采集验收：为宽屏全量组件采样后写日志退出；`=2` 时中途切到经典 5 格，验证停用组件即停采样 |
 /// | `BARDESK_EXIT_AFTER=10` | 到点自动退出（配合自截，避免调试实例常驻） |
 /// | `BARDESK_L10N_PROBE=1`（`BARDESK_L10N_PROBE_DIR=/dir`） | 同一进程内中 → 英 → 中切换，打印菜单标题并截窗；须配合 `BARDESK_DEFAULTS_SUITE` |
 /// | `BARDESK_SELF_CAPTURE=/path.png` | 启动后自截真实窗口（`BARDESK_CAPTURE_DELAY` 秒后，默认 3） |
-/// | `BARDESK_PREFS_CAPTURE=/path.png`（`BARDESK_PREFS_TAB=widgets\|canvas\|general`） | 自截偏好设置页 |
+/// | `BARDESK_PREFS_CAPTURE=/path.png`（`BARDESK_PREFS_TAB=widgets\|canvas\|general`，`BARDESK_PREFS_SCROLL=bottom`） | 自截偏好设置页 |
 struct LaunchOverrides {
     let layout: LayoutMode?
     let scale: Double?
@@ -74,6 +76,7 @@ struct LaunchOverrides {
     let dimming: Double?
     let slideshowInterval: SlideshowInterval?
     let video: VideoBackdropSource?
+    let customImage: CustomImageSource?
     let themeSwitchAt: [Double]
 
     static let current = LaunchOverrides(environment: ProcessInfo.processInfo.environment)
@@ -114,6 +117,11 @@ struct LaunchOverrides {
             video = VideoBackdropSource.make(url: URL(fileURLWithPath: raw))
         } else {
             video = nil
+        }
+        if let raw = env["BARDESK_CUSTOM_IMAGE"], !raw.isEmpty {
+            customImage = LocalFileReference.make(url: URL(fileURLWithPath: raw))
+        } else {
+            customImage = nil
         }
         themeSwitchAt = (env["BARDESK_THEME_SWITCH_AT"] ?? "")
             .split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }.filter { $0.isFinite && $0 > 0 }.sorted()
@@ -210,6 +218,7 @@ extension DisplayProfile {
         if let dimming = overrides.dimming { next.backgroundDimming = DisplayProfile.clamp(dimming, fallback: 1.0, to: 0.5...1.6) }
         if let interval = overrides.slideshowInterval { next.slideshow.interval = interval }
         if let video = overrides.video { next.videoSource = video }
+        if let image = overrides.customImage { next.customImage = image }
         return next
     }
 }

@@ -126,11 +126,13 @@ struct DisplayProfile: Codable, Equatable {
     var backgroundDimming: Double = 1.0      // 暗化遮罩强度 0.5...1.6，1 = 默认
     var slideshow: SlideshowConfig = SlideshowConfig()
     var videoSource: VideoBackdropSource?
+    /// 自定义图片背景（`background == BackgroundTheme.customImage.rawValue` 时使用）
+    var customImage: CustomImageSource?
 
     private enum CodingKeys: String, CodingKey {
         case layout, scale, background, skin
         case enabledWidgets, forcedWidgets, widgetSpans, preset, gridColumns, gridRows, canvas
-        case backgroundMotion, motionSpeed, backgroundDimming, slideshow, videoSource
+        case backgroundMotion, motionSpeed, backgroundDimming, slideshow, videoSource, customImage
     }
 
     /// 把数值收进合法范围，并挡掉 NaN / 无穷
@@ -167,6 +169,7 @@ struct DisplayProfile: Codable, Equatable {
         backgroundDimming = Self.clamp(try? c.decodeIfPresent(Double.self, forKey: .backgroundDimming), fallback: 1.0, to: 0.5...1.6)
         slideshow = (try? c.decodeIfPresent(SlideshowConfig.self, forKey: .slideshow)) ?? SlideshowConfig()
         videoSource = try? c.decodeIfPresent(VideoBackdropSource.self, forKey: .videoSource)
+        customImage = try? c.decodeIfPresent(CustomImageSource.self, forKey: .customImage)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -187,6 +190,7 @@ struct DisplayProfile: Codable, Equatable {
         try c.encode(backgroundDimming, forKey: .backgroundDimming)
         try c.encode(slideshow, forKey: .slideshow)
         try c.encodeIfPresent(videoSource, forKey: .videoSource)
+        try c.encodeIfPresent(customImage, forKey: .customImage)
     }
 
     private static func decodeWidgetList(_ raw: [String]?) -> [WidgetID] {

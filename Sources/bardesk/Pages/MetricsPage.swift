@@ -20,6 +20,9 @@ struct MetricsPage: View {
     var backdropSpeed: Double = 1
     var backdropDimming: Double = 1
     var videoSource: VideoBackdropSource?
+    var customImage: CustomImageSource?
+    /// 当前布局预设的名称；皮肤 A 的紧凑布局把它写在顶栏（设计板 05 的「布局: 开发者 6 格」）
+    var presetTitle: String?
 
     var body: some View {
         ZStack {
@@ -29,7 +32,8 @@ struct MetricsPage: View {
                 dimming: backdropDimming,
                 motion: backdropMotion,
                 motionSpeed: backdropSpeed,
-                videoSource: videoSource
+                videoSource: videoSource,
+                customImage: customImage
             )
             .equatable()
             switch skin {
@@ -41,7 +45,10 @@ struct MetricsPage: View {
                     scale: scale,
                     size: size,
                     networkPreference: networkPreference,
-                    grid: grid
+                    grid: grid,
+                    presetTitle: presetTitle,
+                    backgroundTheme: background,
+                    backdropMotion: backdropMotion
                 )
             case .matrix:
                 MatrixSkinPage(
