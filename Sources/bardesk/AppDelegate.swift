@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let prefsState = PrefsState()
     private var updateWindow: NSWindow?
     private var aboutWindow: NSWindow?
+    /// 仅调试录制时持有；取样、编码与严格定时均在独立串行队列完成。
+    private var debugFrameRecorder: DebugFrameRecorder?
     private let updater = ReleaseUpdater.shared
     /// 菜单栏当前是否已显示更新提示，避免下载进度回调反复重建菜单
     private var menubarShowsUpdate = false
@@ -116,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        debugFrameRecorder?.cancel()
         HotkeyService.shared.unregister()
         metrics.stop()
         network.stop()
@@ -343,18 +346,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let check = NSMenuItem(title: t.t(.menuCheckUpdates), action: #selector(checkUpdatesAction), keyEquivalent: "")
         check.target = self
         menu.addItem(check)
-        let about = NSMenuItem(title: t.t(.menuAbout), action: #selector(openAbout), keyEquivalent: "")
-        about.target = self
-        menu.addItem(about)
         let prefs = NSMenuItem(title: t.t(.menuPreferences), action: #selector(openPreferences), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
 
-        let logs = NSMenuItem(title: t.t(.menuOpenLog), action: #selector(openLogs), keyEquivalent: "")
-        logs.target = self
-        menu.addItem(logs)
-
         menu.addItem(.separator())
+        let about = NSMenuItem(title: t.t(.menuAbout), action: #selector(openAbout), keyEquivalent: "")
+        about.target = self
+        menu.addItem(about)
         let quitItem = NSMenuItem(title: t.t(.menuQuit), action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -728,12 +727,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let directory = env["BARDESK_FRAME_CAPTURE_DIR"] {
             let count = min(240, max(2, Int(env["BARDESK_FRAME_CAPTURE_COUNT"] ?? "") ?? 33))
             let fps = min(24, max(1, Double(env["BARDESK_FRAME_CAPTURE_FPS"] ?? "") ?? 4))
-            for frame in 0..<count {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1 + Double(frame) / fps) { [weak self] in
-                    guard let self else { return }
-                    Self.capture(window: self.window, to: directory + String(format: "/frame-%03d.png", frame))
-                }
-            }
+            let windowNumber = UInt32(truncatingIfNeeded: window.windowNumber)
+            debugFrameRecorder?.cancel()
+            let recorder = DebugFrameRecorder(
+                windowNumber: windowNumber, directory: directory, frameCount: count,
+                framesPerSecond: fps
+            )
+            debugFrameRecorder = recorder
+            recorder.start()
         }
         if let out = env["BARDESK_ABOUT_CAPTURE"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
@@ -1038,7 +1039,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openAbout() {
         if aboutWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 380, height: 350),
+                contentRect: NSRect(x: 0, y: 0, width: 380, height: 380),
                 styleMask: [.titled, .closable], backing: .buffered, defer: false
             )
             window.contentView = NSHostingView(rootView: AboutView())
@@ -1089,7 +1090,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         prefsWindow?.makeKeyAndOrderFront(nil)
     }
 
-    @objc private func openLogs() { Log.reveal() }
 
     @objc private func quit() {
         Log.info("quit")

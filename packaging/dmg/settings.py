@@ -12,6 +12,7 @@ files = [os.path.abspath(app)]
 symlinks = {"Applications": "/Applications"}
 background = os.path.abspath(background)
 
+# 这是挂载后的卷图标；外层 .dmg 文件的 Finder 图标属于另一套元数据。
 icon = os.path.abspath(os.path.join(app, "Contents", "Resources", "AppIcon.icns"))
 icon_size = 128
 text_size = 14
@@ -21,5 +22,3 @@ icon_locations = {
     "bardesk.app": (165, 205),
     "Applications": (495, 205),
 }
-
-badge_icon = icon

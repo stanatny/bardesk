@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "asset": "ocean-whale",
+      "file": "Sources/bardesk/Resources/ocean-whale.png",
+      "generator": "OpenAI built-in image_gen",
+      "mode": "generate",
+      "transparent_background": true,
+      "width": 1930,
+      "height": 815,
+      "generated_at": "2026-12-10T10:22:20.329230+00:00",
+      "prompt": "Use case: photorealistic-natural. Asset type: transparent sprite cutout for a premium realistic deep-ocean dynamic wallpaper. Create ONE anatomically convincing humpback whale swimming horizontally toward the RIGHT, full entire body, isolated on a genuinely transparent background. Natural underwater cinematic realism, not an icon, not a cartoon. Broad rounded humpback head with subtle tubercles and ventral pleats, a low modest dorsal fin, very long gracefully curved pectoral flippers, and the distinctive broad horizontal two-lobed whale fluke visible in three-quarter perspective; must unmistakably be a whale rather than a shark. Calm slightly arched swimming posture. Dark desaturated slate-blue/gray skin with subdued lighter throat detail, realistic skin texture, soft cool cyan top-left underwater rim light, restrained contrast suitable for placing behind white dashboard text. Side view with a small three-quarter tilt so the flukes and near pectoral fin read clearly. Landscape composition, whale occupying most of the canvas width with generous transparent clearance around ALL flippers and tail; head to right, tail to left, no cropping. No water scene, no sea floor, no bubbles, no particles, no sunbeams, no shadow on a ground, no other animals, no border, no text, no logo, no watermark. Preserve true alpha transparency. The output will be composited into an existing underwater photograph and softly animated, so prioritize believable silhouette and material detail over dramatic lighting.",
+      "runtime": {
+        "long_edge_limit": 1024,
+        "compositing": "premultiplied RGBA8 with underwater tint",
+        "animation": "whole-body swimming with small tail deformation"
+      },
+      "sha256": "f972139873ce9778f3f633961d78b93251bd99b1db97158e7f3e713d7b48b04c"
+    }
+  ]
+}

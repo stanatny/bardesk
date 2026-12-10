@@ -46,10 +46,10 @@ enum L10nKey: String, CaseIterable {
     case menuSwitchSkin, menuQuickBackground
     case menuNextBackground, menuUpdateAvailable, menuCheckUpdates, menuCheckUpdatesFormat
     case menuUnlockWindow, menuLockWindow, menuBackgroundSettings, menuAbout
-    case aboutDescription, aboutVersion, aboutBuild, aboutProject
+    case aboutDescription, aboutVersion, aboutBuild, aboutProject, aboutDeveloper
     case backgroundType, backgroundDynamic, backgroundStill, dynamicAurora, dynamicCosmos, dynamicCorona, dynamicOcean
     case backgroundPausedHidden, backgroundDynamicPlaying, backgroundFrozenLowPower, backgroundFrozenReduceMotion, backgroundFrozenUnavailable, backgroundTypeSlideshowHint
-    case menuPreferences, menuOpenLog, menuQuit, menuCheckAuto, menuCheckManual
+    case menuPreferences, menuQuit, menuCheckAuto, menuCheckManual
     case prefsWindowTitle, pickerWindowTitle, pickerTitle, pickerBody, pickerMain, pickerRecommended, pickerPoints, pickerRetina, pickerChoose
     case skinDial, skinMatrix
     case themeSolid, themeAuroraSoft, themeAurora, themeSynthwave, themeChrome, themeNebula, themeAbyss, themeDatastream
@@ -147,6 +147,7 @@ struct L10nTable: Equatable {
         case .aboutVersion: return "版本 %@"
         case .aboutBuild: return "构建 %@"
         case .aboutProject: return "项目主页"
+        case .aboutDeveloper: return "由 %@ 独立开发"
         case .backgroundType: return "壁纸类型"
         case .backgroundDynamic: return "动态壁纸"
         case .backgroundStill: return "静态壁纸"
@@ -162,7 +163,6 @@ struct L10nTable: Equatable {
         case .backgroundTypeSlideshowHint: return "自动切换只使用当前类型的壁纸；动态和静态分别保存设置。"
 
         case .menuPreferences: return "组件布局…"
-        case .menuOpenLog: return "打开日志文件"
         case .menuQuit: return "退出 bardesk"
         case .prefsWindowTitle: return "组件布局"
         case .pickerWindowTitle: return "bardesk · 选择要覆盖的屏幕"
@@ -307,7 +307,7 @@ struct L10nTable: Equatable {
         case .networkStatusOnly: return "仅显示连接状态"
         case .netLiveSuffix: return "实时双通道"
         case .netUploadFormat: return "%@ · ↑ %@ %@"
-        case .languageLabel: return "界面语言 / Language"
+        case .languageLabel: return "界面语言"
         case .langSystem: return "跟随系统"
         case .hotkeySection: return "快捷键"
         case .hotkeyBossKey: return "回桌键（显示 / 隐藏）"
@@ -433,6 +433,7 @@ struct L10nTable: Equatable {
         case .aboutVersion: return "Version %@"
         case .aboutBuild: return "Build %@"
         case .aboutProject: return "Project website"
+        case .aboutDeveloper: return "Developed by %@"
         case .backgroundType: return "Wallpaper type"
         case .backgroundDynamic: return "Dynamic wallpapers"
         case .backgroundStill: return "Still wallpapers"
@@ -448,7 +449,6 @@ struct L10nTable: Equatable {
         case .backgroundTypeSlideshowHint: return "Auto-switch stays within this wallpaper type. Dynamic and still settings are saved separately."
 
         case .menuPreferences: return "Widget Layout…"
-        case .menuOpenLog: return "Open Log File"
         case .menuQuit: return "Quit bardesk"
         case .prefsWindowTitle: return "Widget Layout"
         case .pickerWindowTitle: return "bardesk · Choose the Screen to Cover"
@@ -593,7 +593,7 @@ struct L10nTable: Equatable {
         case .networkStatusOnly: return "Connection status only"
         case .netLiveSuffix: return "live up & down"
         case .netUploadFormat: return "%@ · ↑ %@ %@"
-        case .languageLabel: return "Language / 界面语言"
+        case .languageLabel: return "Language"
         case .langSystem: return "System"
         case .hotkeySection: return "Hotkey"
         case .hotkeyBossKey: return "Boss key (show / hide)"

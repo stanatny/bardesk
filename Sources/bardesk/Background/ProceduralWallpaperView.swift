@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import MetalKit
 import QuartzCore
 import SwiftUI
@@ -32,6 +33,9 @@ final class ProceduralWallpaperMetalView: MTKView {
   private var pipeline: MTLRenderPipelineState?
   /// 单次只持有当前场景的一张 1920×480 纹理，避免四组材质同时占用 GPU 内存。
   private var material: MTLTexture?
+  /// 鲸鱼只在深海场景中加载；其它场景仅绑定四字节的透明占位纹理。
+  private var oceanWhale: MTLTexture?
+  private var emptyDetail: MTLTexture?
   private var materialScene: DynamicWallpaper?
   private var scene: DynamicWallpaper = .aurora
   private var speed: Float = 1
@@ -41,6 +45,9 @@ final class ProceduralWallpaperMetalView: MTKView {
   private var needsFrozenFrame = true
   private var clock: Float = 0
   private var lastFrame: CFTimeInterval = 0
+  private let debugCadence = ProcessInfo.processInfo.environment["BARDESK_MOTION_DIAGNOSTICS"] == "1"
+  private var cadenceStarted: CFTimeInterval = 0
+  private var cadenceFrames = 0
   private let onUnavailable: (String) -> Void
 
   init(onUnavailable: @escaping (String) -> Void) {
@@ -60,6 +67,11 @@ final class ProceduralWallpaperMetalView: MTKView {
       return
     }
     queue = device.makeCommandQueue()
+    emptyDetail = Self.makeEmptyDetail(device: device)
+    guard emptyDetail != nil else {
+      fail("dynamic wallpaper detail placeholder failed")
+      return
+    }
     device.makeLibrary(source: Self.shaderSource, options: nil) { [weak self] library, error in
       DispatchQueue.main.async { [weak self] in
         self?.finishSetup(device: device, library: library, error: error)
@@ -117,6 +129,7 @@ final class ProceduralWallpaperMetalView: MTKView {
 
   /// 内置长条材质固定上限为 1920×480；其它窗口比例在着色器中按 cover 居中取样。
   private func loadMaterial(_ scene: DynamicWallpaper) {
+    if scene != .ocean { oceanWhale = nil }
     guard let device,
       let image = BackdropImageStore.image(
         theme: DynamicWallpaperMaterial.themeName(for: scene),
@@ -134,6 +147,7 @@ final class ProceduralWallpaperMetalView: MTKView {
           .generateMipmaps: false,
         ])
       materialScene = scene
+      oceanWhale = scene == .ocean ? loadOceanWhale(device: device) : nil
       needsFrozenFrame = true
       Log.info(
         "dynamic wallpaper material loaded scene=\(scene.rawValue) size=\(image.width)x\(image.height)"
@@ -141,6 +155,72 @@ final class ProceduralWallpaperMetalView: MTKView {
     } catch {
       fail("dynamic wallpaper material failed: \(error)")
     }
+  }
+
+  private static func makeEmptyDetail(device: MTLDevice) -> MTLTexture? {
+    let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+      pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
+    descriptor.usage = .shaderRead
+    descriptor.storageMode = .shared
+    guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+    let transparent: [UInt8] = [0, 0, 0, 0]
+    transparent.withUnsafeBytes { bytes in
+      texture.replace(
+        region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0,
+        withBytes: bytes.baseAddress!, bytesPerRow: 4)
+    }
+    texture.label = "empty wallpaper detail"
+    return texture
+  }
+
+  /// 统一上传预乘 alpha 的 RGBA8，着色器也按预乘 alpha 混合，避免透明边缘变黑。
+  /// 与主材质相同使用非 sRGB 纹理格式；最长边含透明护边不超过 1024 像素。
+  private func loadOceanWhale(device: MTLDevice) -> MTLTexture? {
+    guard let url = Resources.url(forResource: "ocean-whale", withExtension: "png"),
+      let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+      let image = CGImageSourceCreateThumbnailAtIndex(
+        source, 0,
+        [
+          kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceCreateThumbnailWithTransform: true,
+          kCGImageSourceThumbnailMaxPixelSize: 1020,
+        ] as CFDictionary)
+    else {
+      Log.warn("ocean whale texture unavailable; using transparent detail")
+      return nil
+    }
+    let width = image.width + 4
+    let height = image.height + 4
+    let bytesPerRow = width * 4
+    var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+    let decoded = pixels.withUnsafeMutableBytes { bytes -> Bool in
+      guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+        let context = CGContext(
+          data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+          bytesPerRow: bytesPerRow, space: colorSpace,
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
+      else { return false }
+      context.interpolationQuality = .high
+      context.draw(
+        image, in: CGRect(x: 2, y: 2, width: CGFloat(image.width), height: CGFloat(image.height)))
+      return true
+    }
+    let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+      pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
+    descriptor.usage = .shaderRead
+    descriptor.storageMode = .shared
+    guard decoded, let texture = device.makeTexture(descriptor: descriptor) else {
+      Log.warn("ocean whale texture upload failed; using transparent detail")
+      return nil
+    }
+    pixels.withUnsafeBytes { bytes in
+      texture.replace(
+        region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
+        withBytes: bytes.baseAddress!, bytesPerRow: bytesPerRow)
+    }
+    texture.label = "ocean whale premultiplied RGBA"
+    Log.info("ocean whale texture loaded size=\(width)x\(height) premultiplied=true")
+    return texture
   }
 
   private func applyPausedState() {
@@ -193,14 +273,15 @@ final class ProceduralWallpaperMetalView: MTKView {
     }
   }
 
-  /// 极光幕帘、星云气体、太阳日冕和深海折射各有独立的局部变形场。
-  /// 纹理只承载场景材质；星底与日冕暗盘尽量保持稳定，不给前景增加离散装饰。
+  /// 极光幕帘、银河平移、太阳日冕和深海折射使用独立的场景运动。
+  /// 新增天体与水下生物放在前景空隙，保持仪表和读数清楚。
   static let shaderSource = """
     #include <metal_stdlib>
     using namespace metal;
     struct Uniforms { float4 screen; };
     struct VertexOut { float4 position [[position]]; float2 uv; };
     constexpr sampler materialSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+    constexpr sampler detailSampler(coord::normalized, address::clamp_to_zero, filter::linear);
 
     vertex VertexOut wallpaper_vertex(uint vid [[vertex_id]]) {
         float2 p = float2((vid << 1) & 2, vid & 2);
@@ -271,27 +352,11 @@ final class ProceduralWallpaperMetalView: MTKView {
         return finishColor(color,uv);
     }
 
-    // 局部涡流与不同方向的气体流叠加，形成可辨认的翻涌；白色恒星单独保留原位。
+    // 银河保持星点与云带的相对位置，使用有余量的整体取景平移，不再扭曲气体。
     float3 cosmos(texture2d<float> image, float2 uv, float2 q, float materialAspect, float t) {
-        float3 base = sampleMaterial(image,q);
-        float2 p = float2(q.x * materialAspect,q.y);
-        float2 vortex = (q - float2(0.57,0.55)) * float2(materialAspect,1.0);
-        float turn = 0.22 * sin(t * 0.72) * exp(-dot(vortex,vortex) / 1.45);
-        float2 rotated = float2(vortex.x * cos(turn) - vortex.y * sin(turn),
-                                vortex.x * sin(turn) + vortex.y * cos(turn));
-        float2 flow = float2(fbm(p * 1.45 + float2(t * 0.34,-t * 0.24)),
-                             fbm(p * 1.62 + float2(-t * 0.27,t * 0.22) + 8.1)) - 0.47;
-        float2 warp = (rotated - vortex) / float2(materialAspect,1.0) + flow * float2(0.045,0.12);
-        float3 moving = sampleMaterial(image,deformedUV(q,warp));
-        float gas = smoothstep(0.010,0.10,max(saturation(base),saturation(moving)))
-                  * smoothstep(0.018,0.12,max(luminance(base),luminance(moving)));
-        float3 color = mix(base,moving,gas);
-        float pulse = 0.91 + 0.26 * sin(p.x * 2.4 - t * 0.85 + flow.y * 5.0 + p.y * 1.5);
-        color *= 1.0 + gas * (pulse - 1.0);
-        float star = smoothstep(0.28,0.72,luminance(base)) * (1.0 - smoothstep(0.07,0.22,saturation(base)));
-        float twinkle = 0.96 + 0.04 * sin(t * 0.60 + q.x * 32.0 + q.y * 49.0);
-        color = mix(color,base * twinkle,star);
-        return finishColor(color,uv);
+        float2 drift = float2(0.074 * sin(t * 0.042),-0.014 * sin(t * 0.032));
+        float2 at = (q - 0.5) * 0.84 + 0.5 + drift;
+        return finishColor(sampleMaterial(image,at),uv);
     }
 
     // 太阳暗盘保持原图几何；极坐标变形仅作用于盘外等离子与日冕光丝。
@@ -320,36 +385,125 @@ final class ProceduralWallpaperMetalView: MTKView {
         return finishColor(color,uv);
     }
 
-    // 折射随深度增强，顶部光束明确摆动并扫过水体；亮度集中在连续光束，不增加粒子群。
-    float3 ocean(texture2d<float> image, float2 uv, float2 q, float materialAspect, float t) {
+    // 小型行星的亮面朝向右侧太阳；彗星独立穿过标题下方的空隙，避免复制仪表盘圆形。
+    float3 spaceDetails(float3 color, float2 uv, float aspect, float t) {
+        float2 screen = float2(uv.x,1.0 - uv.y);
+        float2 planetCenter = float2(0.315 + 0.004 * sin(t * 0.045),0.190 + 0.006 * sin(t * 0.07));
+        float2 planet = (screen - planetCenter) * float2(aspect,1.0) / 0.077;
+        float radius = length(planet);
+        if (radius < 1.04) {
+            float edge = 1.0 - smoothstep(0.98,1.02,radius);
+            float3 normal = float3(planet,sqrt(max(0.0,1.0 - dot(planet,planet))));
+            float diffuse = max(0.0,dot(normal,normalize(float3(0.89,-0.28,0.35))));
+            float longitude = atan2(normal.x,max(0.01,normal.z));
+            float clouds = fbm(float2(longitude * 2.2 + t * 0.035,normal.y * 4.5));
+            float bands = 0.5 + 0.5 * sin(normal.y * 12.0 + clouds * 3.5);
+            float3 surface = mix(float3(0.055,0.085,0.12),float3(0.17,0.23,0.29),bands * 0.55 + clouds * 0.35);
+            float3 sphere = surface * (0.13 + 1.35 * diffuse);
+            float atmosphere = pow(max(0.0,1.0 - normal.z),3.0) * pow(diffuse,0.6);
+            sphere += float3(0.10,0.20,0.31) * atmosphere * 0.90;
+            color = mix(color,sphere,edge);
+        }
+        float phase = fract(t / 38.0 + 0.28);
+        float2 head = float2(-0.18 + phase * 0.90,0.17 + phase * 0.12);
+        float2 direction = normalize(float2(0.90 * aspect,0.12));
+        float2 delta = (screen - head) * float2(aspect,1.0);
+        float behind = -dot(delta,direction);
+        float across = abs(dot(delta,float2(-direction.y,direction.x)));
+        float gate = smoothstep(0.0,0.08,phase) * (1.0 - smoothstep(0.90,1.0,phase));
+        float width = 0.0028 + 0.011 * clamp(behind / 0.27,0.0,1.0);
+        float tail = exp(-across * across / (width * width)) * exp(-max(0.0,behind) * 11.0)
+                   * smoothstep(-0.004,0.010,behind) * (1.0 - smoothstep(0.22,0.29,behind));
+        float core = exp(-dot(delta,delta) / 0.000027);
+        color += (float3(0.144,0.252,0.336) * tail + float3(0.56,0.714,0.812) * core) * gate;
+        return clamp(color,0.0,1.0);
+    }
+
+    float cross2(float2 a, float2 b) { return a.x * b.y - a.y * b.x; }
+    float triangleMask(float2 p, float2 a, float2 b, float2 c, float feather) {
+        float winding = sign(cross2(b - a,c - a));
+        float ab = cross2(b - a,p - a) * winding / max(0.0001,length(b - a));
+        float bc = cross2(c - b,p - b) * winding / max(0.0001,length(c - b));
+        float ca = cross2(a - c,p - c) * winding / max(0.0001,length(a - c));
+        return smoothstep(-feather,feather,min(ab,min(bc,ca)));
+    }
+    float ellipseMask(float2 p, float2 center, float2 radii, float feather) {
+        float distance = (length((p - center) / radii) - 1.0) * min(radii.x,radii.y);
+        return 1.0 - smoothstep(-feather,feather,distance);
+    }
+
+    float fishMask(float2 p, float feather) {
+        float body = ellipseMask(p,float2(0.0),float2(0.024,0.008),feather);
+        float tail = triangleMask(p,float2(-0.018,0.0),float2(-0.037,-0.012),float2(-0.037,0.012),feather);
+        return max(body,tail);
+    }
+
+    float3 marineLife(float3 color, texture2d<float> whale, float2 uv, float aspect, float t) {
+        float2 screen = float2(uv.x,1.0 - uv.y);
+        float schoolPhase = fract(t / 185.0 + 0.36);
+        float2 school = float2(-0.20 + schoolPhase * 1.40,0.735);
+        if (abs(screen.y - school.y) < 0.075 && abs(screen.x - school.x) < 0.22) {
+            for (int i = 0; i < 7; i++) {
+                float f = float(i);
+                float2 center = float2(school.x * aspect + (f - 3.0) * 0.075,
+                                       school.y + 0.018 * sin(f * 1.9) + 0.008 * sin(t * 1.1 + f));
+                float size = 0.72 + 0.28 * hash21(float2(f,4.1));
+                float2 local = (screen * float2(aspect,1.0) - center) / size;
+                local.y += 0.0025 * sin(t * 4.2 + f * 1.7 + local.x * 42.0);
+                float mask = fishMask(local,0.0020 / size);
+                color = mix(color,float3(0.014,0.069,0.082),mask * 0.72);
+            }
+        }
+        // 身体保持摄影材质的轮廓，仅尾部有小幅摆动；整只鲸鱼缓慢游过水体。
+        float whalePhase = fract(t / 150.0 + 0.46);
+        float2 center = float2(-0.22 + whalePhase * 1.44,0.320 + 0.008 * sin(t * 0.32));
+        float assetAspect = float(whale.get_width()) / max(1.0,float(whale.get_height()));
+        float2 spriteSize = float2(0.84,0.84 / assetAspect);
+        float2 at = (screen - center) * float2(aspect,1.0) / spriteSize + 0.5;
+        float tail = 1.0 - smoothstep(0.20,0.52,at.x);
+        at.y += 0.020 * sin(t * 1.45 + at.x * 3.0) * tail;
+        if (all(at >= 0.0) && all(at <= 1.0)) {
+            float4 animal = whale.sample(detailSampler,at);
+            float opacity = 0.86;
+            float3 underwater = animal.rgb * float3(0.48,0.72,0.82)
+                              + float3(0.015,0.065,0.078) * animal.a * 0.17;
+            color = color * (1.0 - animal.a * opacity) + underwater * opacity;
+        }
+        return color;
+    }
+
+    // 光束改为三条宽柔体积光，原材质顶部的细条纹横向柔化；水下生物使用独立深度层。
+    float3 ocean(texture2d<float> image, texture2d<float> whale, float2 uv, float2 q, float materialAspect, float viewportAspect, float t) {
         float2 p = float2(q.x * materialAspect,q.y);
         float wave = sin(p.x * 2.15 - t * 0.84 + 0.65 * sin(p.y * 4.2 + t * 0.49));
         float counter = sin(p.x * 4.1 + p.y * 3.2 + t * 0.72);
-        float sway = 0.043 * sin(t * 0.58 + q.y * 1.5);
-        float2 refraction = float2(0.015 * wave + sway,0.030 * counter) * (0.24 + 0.76 * q.y);
+        float sway = 0.029 * sin(t * 0.58 + q.y * 1.5);
+        float2 refraction = float2(0.011 * wave + sway,0.022 * counter) * (0.24 + 0.76 * q.y);
         float2 at = deformedUV(q,refraction);
-        float2 texel = 1.0 / float2(image.get_width(),image.get_height());
         float3 center = sampleMaterial(image,at);
-        float3 softened = (center * 2.0 + sampleMaterial(image,at + float2(texel.x * 1.4,0))
-                          + sampleMaterial(image,at - float2(texel.x * 1.4,0))
-                          + sampleMaterial(image,at + float2(0,texel.y * 1.4))
-                          + sampleMaterial(image,at - float2(0,texel.y * 1.4))) / 6.0;
-        float microLight = smoothstep(0.12,0.45,luminance(center));
-        float3 color = mix(center,softened,0.24 + 0.22 * microLight);
-        float2 beam = (q - float2(0.50 + 0.045 * sin(t * 0.58),-0.08)) * float2(materialAspect,1.0);
-        float angle = atan2(beam.x,max(beam.y,0.015));
-        float rays = sin(angle * 28.0 - t * 0.90 + 0.65 * sin(t * 0.44 + angle * 4.0));
-        float top = 1.0 - smoothstep(0.10,0.92,q.y);
-        float brightness = 0.87 + 0.34 * rays * top;
-        color *= brightness;
-        float shaft = pow(0.5 + 0.5 * rays,4.0) * top;
-        color += float3(0.008,0.060,0.075) * shaft;
-        color *= 0.94 - 0.10 * microLight;
+        float3 diffuse = (center * 2.0 + sampleMaterial(image,at + float2(0.018,0.004))
+                          + sampleMaterial(image,at - float2(0.018,0.004))
+                          + sampleMaterial(image,at + float2(0.040,-0.004))
+                          + sampleMaterial(image,at - float2(0.040,-0.004))) / 6.0;
+        float top = 1.0 - smoothstep(0.04,0.42,q.y);
+        float3 color = mix(center,diffuse,top * 0.82);
+        float depth = q.y + 0.12;
+        float centerA = 2.0 - 1.10 * depth + 0.030 * sin(t * 0.43);
+        float centerB = 2.0 + 0.10 * depth + 0.045 * sin(t * 0.34 + 1.1);
+        float centerC = 2.0 + 1.40 * depth + 0.035 * sin(t * 0.48 + 3.0);
+        float shaftA = exp(-pow((p.x - centerA) / (0.085 + 0.16 * q.y),2.0));
+        float shaftB = exp(-pow((p.x - centerB) / (0.10 + 0.19 * q.y),2.0));
+        float shaftC = exp(-pow((p.x - centerC) / (0.075 + 0.17 * q.y),2.0));
+        float shafts = (0.48 * shaftA + 0.66 * shaftB + 0.40 * shaftC) * exp(-q.y * 1.65);
+        color *= 0.86 + 0.10 * sin(p.x * 1.8 - t * 0.55 + q.y * 1.1);
+        color += float3(0.009,0.061,0.077) * shafts;
+        color = marineLife(color,whale,uv,viewportAspect,t);
         return finishColor(color,uv);
     }
 
     fragment float4 wallpaper_fragment(VertexOut in [[stage_in]], constant Uniforms &u [[buffer(0)]],
-                                        texture2d<float> image [[texture(0)]]) {
+                                        texture2d<float> image [[texture(0)]],
+                                        texture2d<float> whale [[texture(1)]]) {
         float viewportAspect = u.screen.x / max(1.0,u.screen.y);
         float materialAspect = float(image.get_width()) / max(1.0,float(image.get_height()));
         float2 q = coverUV(in.uv,viewportAspect,materialAspect);
@@ -361,9 +515,9 @@ final class ProceduralWallpaperMetalView: MTKView {
             // 将暗盘中心放在画幅右缘附近，不与前景圆形仪表竞争。
             float coverScaleX = min(1.0,viewportAspect / materialAspect);
             q.x -= 0.47 * coverScaleX - 0.231;
-            color = corona(image,in.uv,q,materialAspect,t);
+            color = spaceDetails(corona(image,in.uv,q,materialAspect,t),in.uv,viewportAspect,t);
         }
-        else if (scene == 3) color = ocean(image,in.uv,q,materialAspect,t);
+        else if (scene == 3) color = ocean(image,whale,in.uv,q,materialAspect,viewportAspect,t);
         else color = aurora(image,in.uv,q,materialAspect,t);
         return float4(color,1.0);
     }
@@ -374,7 +528,7 @@ extension ProceduralWallpaperMetalView: MTKViewDelegate {
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
   func draw(in view: MTKView) {
-    guard canRender, let pipeline, let queue, let material, let drawable = currentDrawable,
+    guard canRender, let pipeline, let queue, let material, let emptyDetail, let drawable = currentDrawable,
       let pass = currentRenderPassDescriptor, let command = queue.makeCommandBuffer(),
       let encoder = command.makeRenderCommandEncoder(descriptor: pass)
     else { return }
@@ -388,11 +542,21 @@ extension ProceduralWallpaperMetalView: MTKViewDelegate {
     encoder.setRenderPipelineState(pipeline)
     encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
     encoder.setFragmentTexture(material, index: 0)
+    encoder.setFragmentTexture(oceanWhale ?? emptyDetail, index: 1)
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     encoder.endEncoding()
     command.present(drawable)
     command.commit()
     needsFrozenFrame = false
+    if debugCadence {
+      cadenceFrames += 1
+      if cadenceStarted == 0 { cadenceStarted = now }
+      if now - cadenceStarted >= 1 {
+        Log.info("dynamic draw cadence frames=\(cadenceFrames) elapsed=\(String(format: "%.3f", now - cadenceStarted)) clock=\(String(format: "%.3f", clock)) visible=\(window?.occlusionState.contains(.visible) == true) paused=\(isPaused)")
+        cadenceStarted = now
+        cadenceFrames = 0
+      }
+    }
   }
 }
 
@@ -420,6 +584,7 @@ struct DynamicWallpaperPoster: View {
       ZStack {
         Color(red: 0.008, green: 0.012, blue: 0.03)
         BackdropImage(theme: DynamicWallpaperMaterial.themeName(for: scene), regular: false)
+          .scaleEffect(scene == .cosmos ? 1 / 0.84 : 1)
           .offset(x: shift * geometry.size.width)
       }
       .clipped()

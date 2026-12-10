@@ -33,10 +33,12 @@
 | `scripts/make-app.sh` | `swift build -c release` → 组装 `build/bardesk.app`（Info.plist、资源包、AppIcon.icns）→ ad-hoc 签名 | Command Line Tools（`codesign`） |
 | `scripts/package.sh` | `ditto` 打 zip + sha256 → `dist/` | make-app |
 | `scripts/package-dmg.sh` | `dmgbuild` 生成带窗口布局的 DMG + sha256 → `dist/` | make-app；`dmgbuild`（`uvx --from dmgbuild` 自动获取，或已安装的 `dmgbuild`） |
+| `scripts/verify-package-icons.py` | 解开 ZIP / 只读挂载 DMG，核对图标声明、ICNS 实际解码及卷的自定义图标标记 | Python 3、`sips`、`ditto`、`hdiutil` |
 | `scripts/install.sh` | 本机安装到 `/Applications` 并启动（不是发版步骤） | make-app |
 
 硬性规则：
 - **AppIcon.icns 必须存在**。`make-app.sh` 先在构建出的资源包里找，找不到用 `Sources/bardesk/Resources/AppIcon.icns` 兜底，仍缺则直接失败——不允许再出现"无图标的 CI 包"。
+- ZIP 与 DMG 生成后都运行 `verify-package-icons.py`，失败时不生成新的校验和。检查实际分发包里的 `CFBundleIconFile` 和可解码的 ICNS；DMG 还检查 `.VolumeIcon.icns` 与卷根目录的 custom-icon Finder 标记。可直接传 `.app` 做本地核对。已有挂载只复用、不卸载；脚本自行挂载的卷在结束时卸载。
 - zip 用 `ditto -c -k --sequesterRsrc --keepParent`，不要用 `zip -r`（会丢 bundle 结构与签名）。
 - 签名固定为 ad-hoc（`codesign --sign -`），不使用任何证书；这是有意的，见第 5 节。
 - 版本号只从 git tag 读取；未打 tag 的构建沿用最近一个 tag 的版本号（一个 tag 都没有时是 `0.0.0`），仅限本地使用。不回退到写死的旧版本号：那样更新器会把开发构建当成可以「升级」到更老的正式版。
@@ -46,6 +48,14 @@
 - 布局配置：`packaging/dmg/settings.py`（dmgbuild 格式），背景图：`packaging/dmg/background.png`（660×400）。
 - 窗口 660×400，图标 128 px；`bardesk.app` 在左（165, 205），`Applications` 快捷方式在右（495, 205），背景含箭头与提示文字。
 - 布局通过直接写 `.DS_Store` 实现，**不依赖 Finder 自动化**，因此能在 CI runner 上运行。改布局只改 settings.py 和背景图，不要手工调 Finder。
+
+### 3.1 三处图标的区别
+
+- **应用图标**：`bardesk.app/Contents/Resources/AppIcon.icns`，由 `CFBundleIconFile` 声明；安装窗口里的应用与安装后的应用使用它。
+- **挂载卷图标**：DMG 内的 `.VolumeIcon.icns` 与卷的 custom-icon Finder 标记；由 `settings.py` 的 `icon` 设置，挂载后显示品牌图标。
+- **下载文件图标**：尚未挂载的 `.dmg` 文件在 Finder 中使用系统磁盘映像图标。给文件设置的自定义图标依赖资源叉和扩展属性，直接从 GitHub Releases 下载 DMG 不保留这类本机元数据，不能用本机贴图标的截图声称下载端已经修复。当前继续直接分发 DMG 与应用 ZIP，不额外套一层 ZIP。
+
+2026-12-10 已回收核对 `v0.2.0-alpha.2` 发布实包：应用图标、卷图标及 Finder 标记均完整，系统可正常解码；外层 DMG 文件显示系统图标。`dmgbuild` 的 `icon` / `badge_icon` 均针对挂载卷，见 [dmgbuild 设置文档](https://dmgbuild.readthedocs.io/en/stable/settings/)。
 
 ## 4. 自动发版流程（GitHub Actions）
 
