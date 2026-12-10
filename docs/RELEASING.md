@@ -101,7 +101,7 @@
 5. 回收校验：`gh release download vX.Y.Z` → `shasum -a 256 -c *.sha256` → `hdiutil attach` 检查 `bardesk.app/Contents/Resources/AppIcon.icns`、`Contents/Info.plist` 版本号、`codesign -dv` 为 ad-hoc。
 6. 推广前任一失败都停止成为 Latest，修正后重新验收。全部通过后按第 1.2 节推广正式版并验证真实 Alpha 的更新入口；已正式发出的 tag 不重用，后续修复递增版本。
 
-当前状态：`v0.2.0` 按 D-046 准备正式发布，先修正菜单定位；尚未发布或推广。稳定基线仍为 `v0.1.2`（Latest）；`v0.2.0-alpha.1`、`v0.2.0-alpha.2` 为已发布的 Pre-release。`v0.2.0-alpha.3` 与 `v0.2.0-alpha.4` 已在开发分支发布为 Pre-release，Alpha.4 提交为 `aea6f351`，回收校验通过；正式版仍从 `main` 打 tag。
+当前状态：`v0.2.0` 已按 D-046 从 `main` 正式发布为 Latest，tag 指向 `bf9896dc`。CI 48549218415、四资产回收校验、实际启动和真实 Alpha.4 联网升级均通过，见 [发布记录](发布记录-v0.2.0.md)。`v0.1.2` 为上一稳定版；Alpha.1 至 Alpha.4 保留为历史 Pre-release。
 
 ## 7. 变更本文的时机
 
