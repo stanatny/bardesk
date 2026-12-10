@@ -1,10 +1,10 @@
 ## What's new
 
-- Separate Dynamic and Still wallpaper galleries, with independent sequential/shuffle rotation and per-display settings.
-- Four dynamic wallpapers: flowing aurora, drifting galaxy, solar corona with a planet and comet, and deep ocean with an articulated swimming whale and fish.
-- Adjustable static-wallpaper transitions from 0 to 10 seconds, including instant switching. Crossfades preserve brightness, and rapid selections retain the latest requested image.
-- A dedicated Custom widget layout editor that keeps disabled widgets available to add back, supports ordering and grid sizing, and saves empty layouts.
-- Shorter menus, instant English/Simplified Chinese switching, a standalone About window credited to Stan Shan, and package icon validation.
+- Merge Power & Temp and Temp & Fan into **Thermals & Power**, with temperature zones, fan speed, live power and thermal pressure. Existing layouts migrate automatically without duplicate tiles.
+- Rename the dedicated 30-second power chart to **Power History**. The widget catalog now has nine distinct entries, and disabled widgets remain available to add back.
+- Add **Auto-switch** at the top of both Dynamic and Still wallpaper menus, separated from fixed wallpaper choices.
+- Picking a fixed wallpaper pauses rotation for that type. Re-enabling Auto-switch restores its saved interval, order and selection; first use defaults to 15 minutes. Dynamic and Still settings remain independent.
+- Keep the four dynamic scenes, adjustable still-image crossfades, Custom layout editor and About window from Alpha.3.
 
 ## Install
 
@@ -17,7 +17,7 @@ Alpha releases are installed manually. The in-app updater only offers stable rel
 Verify the download with the matching `.sha256` file:
 
 ```sh
-shasum -a 256 -c bardesk-0.2.0-alpha.3-macOS-arm64.dmg.sha256
+shasum -a 256 -c bardesk-0.2.0-alpha.4-macOS-arm64.dmg.sha256
 ```
 
 ## Alpha testing
