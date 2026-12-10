@@ -11,5 +11,5 @@ Both releases are Pre-releases. Alpha builds receive Alpha updates only; stable 
 The macOS arm64 DMG is also available for manual installation. Requires Apple Silicon and macOS 14 or later. The app uses ad-hoc signing; if macOS blocks first launch, allow it in **System Settings → Privacy & Security → Open Anyway**.
 
 ```sh
-shasum -a 256 -c bardesk-0.2.1-alpha.2-macOS-arm64.dmg.sha256
+shasum -a 256 -c bardesk-0.2.1-alpha.3-macOS-arm64.dmg.sha256
 ```

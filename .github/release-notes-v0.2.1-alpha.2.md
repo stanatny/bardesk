@@ -17,3 +17,7 @@ Download the macOS arm64 DMG and drag bardesk.app into Applications. Requires Ap
 ```sh
 shasum -a 256 -c bardesk-0.2.1-alpha.2-macOS-arm64.dmg.sha256
 ```
+
+## Build provenance
+
+The hosted macOS runner could not be acquired and its job ended before any build step. This acceptance baseline was built locally with the same project packaging scripts, then downloaded from this Release and verified for checksums, version, source revision, arm64 architecture, icons and strict ad-hoc signing. The incomplete hosted job must not be rerun over these published assets.

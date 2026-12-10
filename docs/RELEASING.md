@@ -24,7 +24,7 @@
 - 新通道客户端会在公开 Alpha Release 的 ZIP 与同名校验和上传齐全后发现它，`--latest=false` 不会阻止 Alpha 通道检查。当前兼容发布流程应先完成本地预演，再上传候选资产；回收验收前不交付下载链接，但不能把「尚未交付链接」视为客户端不可见。正式候选使用无 Alpha 后缀的 tag 并暂标 Pre-release，按第 1.2 节处理。
 - **发 Alpha 的步骤**：确认开发分支构建与测试通过 → 本地预演 `./scripts/package.sh && ./scripts/package-dmg.sh` → `git tag -a v0.2.0-alpha.N -m "bardesk v0.2.0-alpha.N — <一句话>" && git push origin v0.2.0-alpha.N` → 立即建立 Pre-release 条目（上述兼容路径）→ 等 Actions → 按第 6 节第 5 步回收校验，并确认 Pre-release 标记。
 - **发出去过的 Alpha 不重用序号**：修好后发下一个序号；要撤回就按第 6 节删除 Release 与 tag。构建失败、没有产生 Release 的 tag 可以删除后重打同一个序号。
-- **Release 页面的说明用英文**：Alpha 使用当次的 `.github/release-notes-<版本>.md`（双包为 `release-notes-v0.2.1-alpha.1.md` 与 `release-notes-v0.2.1-alpha.2.md`）；正式版使用当次维护的英文说明，本次为 `.github/release-notes-v0.2.0.md`。当前 CI 会先生成提交说明，回收验收后写入最终版本。
+- **Release 页面的说明用英文**：Alpha 使用当次的 `.github/release-notes-<版本>.md`（本轮为 `.1` 原始基线、`.2` 更新器修复基线与 `.3` 合并组件目标包）；正式版使用当次维护的英文说明，本次为 `.github/release-notes-v0.2.0.md`。当前 CI 会先生成提交说明，回收验收后写入最终版本。
 - **打 tag 之前先在本地预演**（第 6 节第 2 步），并从预演包里启动一次。工作流的改动生效之后，还可以用手动触发（`workflow_dispatch`）在 runner 上做一次只构建不发布的预检；**生效之前不要手动触发**，旧的流程会直接拿分支名去建 Release（2026-12-10 误触发过一次，已及时取消，发布那一步没有执行）。
 
 ### 1.2 正式版本与推广为 Latest
@@ -112,6 +112,12 @@ D-049 最初要求同源码双包；D-050 改为第二包包含组件合并；�
 
 这些规则从 v0.2.1-alpha.1 开始适用。已发布的 v0.2.0 与 Alpha.1–4 继续按第 5.1 节运行。
 
+### 5.3 v0.2.1-alpha.2 起的备用目录
+
+主 API 请求失败时，完整改用同一仓库 `update-feed` 分支的公开目录，不混用两源的分页结果。客户端先读取 `https://github.com/stanatny/bardesk/commits/update-feed.atom` 的最新提交，再请求该提交固定路径的 `releases.json`，避免直接读取分支 raw URL 的旧缓存。目录只登记已回收验收的发布资产；同通道筛选、用户确认及安装校验继续生效。
+
+HTTP 403 与已证实的限流分别提示；备用源也失败时保留主请求原因并允许重试。用户截图本身不能证明限流。具体实验与维护入口见 [HTTP 403 与备用目录](更新检查HTTP403与备用目录.md)。Alpha.1 不含该修复，若其 API 持续失败，先手动安装 Alpha.2。
+
 ## 6. 发版步骤（维护者）
 
 1. 确认候选提交构建、回归和真实启动通过，菜单栏与仪表盘显示正常；正式候选经明确授权合入 `main`。预演从解包副本启动，不为发版覆盖维护者日常安装。
@@ -122,6 +128,19 @@ D-049 最初要求同源码双包；D-050 改为第二包包含组件合并；�
 6. 推广前任一失败都停止成为 Latest，修正后重新验收。全部通过后按第 1.2 节推广正式版，并从上一可更新正式版验证升级；新通道客户端还要验证 Alpha 与正式版互不跨通道。真实 Alpha.4 升级至 v0.2.0 仅保留为旧客户端的历史证据。已正式发出的 tag 不重用，后续修复递增版本。
 
 当前状态：`v0.2.0` 已按 D-046 从 `main` 正式发布为 Latest，tag 指向 `bf9896dc`。CI 48549218415、四资产回收校验、实际启动和真实 Alpha.4 联网升级均通过，见 [发布记录](发布记录-v0.2.0.md)。`v0.1.2` 为上一稳定版；Alpha.1 至 Alpha.4 保留为历史 Pre-release。
+
+### 6.1 资产报告与目录维护
+
+先下载四份公开资产到工程 `.local/<本轮版本>/download/`，再将其上级目录作为 `OUTDIR` 执行验证。`OUTDIR` 此时只能含正常的 `download/` 目录，不得含旧报告、已回收应用或符号链接。版本和源码提交须来自实际 tag。下面的变量值按本轮候选设置：
+
+```sh
+python3 scripts/verify-release-assets.py "$VERSION" "$OUTDIR" "$SOURCE_COMMIT"
+python3 scripts/publish-update-feed.py --alpha "$ALPHA_TAG" --alpha-verification "$ALPHA_REPORT" --stable-verification "$STABLE_REPORT"
+```
+
+第二条默认仅生成本地候选，不写分支。检查报告与候选后，加 `--publish` 才向独立 `update-feed` 分支提交、推送；新正式版必须提供其验证报告，未变动的已验证正式资产可复用目录记录。脚本核对远端资产摘要与 tag 修订，拒绝降级和强制覆盖。发布后核对 Atom 提交与固定 JSON，再用实际发布包验证正常和 API 失败两条更新路径。
+
+本轮 Alpha.2 的托管作业因 Runner 容量不足在任何步骤前结束，按 D-052 使用精确 tag 的本地包首次上传，并完成公开回收校验；Alpha.3 使用成功的 CI 包。该次例外不改变日常 CI 规则。不得重跑 Alpha.2 的旧上传工作流覆盖已发布资产，详见 [两阶段发布记录](发布记录-v0.2.1-Alpha双包.md)。
 
 ## 7. 变更本文的时机
 

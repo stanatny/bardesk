@@ -74,7 +74,8 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 - 背景动效只走两条路：Core Animation 图层动画（`CABasicAnimation` 无限循环）或 Metal。不要用 `TimelineView` 或 SwiftUI 隐式动画驱动持续动效；静态切换的可配置交叉淡化（默认 1.2 秒）是偶发动画，可以走 SwiftUI。
 - 实际生效的档位由 `BackgroundPolicy.effectiveMotion` 决定（低电量、减弱动态效果），规则是纯函数，改动要同步 `BackgroundAndUpdateTests`。
 - 动效层一律 `hitTest` 返回 `nil`，不抢仪表盘的点击。
-- 更新器不引入任何三方框架，不发系统通知。开发分支的新通道规则尚未发布：当前安装包为 Alpha 时只接收 tag 为 Alpha 且 GitHub 标记为 Pre-release 的版本；正式版只接收无 SemVer 预发布标识且 GitHub 未标 Pre-release 的版本，两者都排除草稿。默认请求 `/releases?per_page=100` 并读取下一页，再按同通道的最高语义版本选择；最新版缺 ZIP 或同名校验和时明确失败。已发布 v0.2.0 与 Alpha.1–4 的 `/releases/latest` 行为保留为历史事实，详见 `docs/RELEASING.md` 5.1–5.2 节。
+- 更新器不引入任何三方框架，不发系统通知。v0.2.1 Alpha.1 起已按安装包版本严格分通道：Alpha 只接收 Alpha tag 且 GitHub 标记为 Pre-release 的版本；正式版只接收无 SemVer 预发布标识且未标 Pre-release 的版本，两者都排除草稿。默认读取 `/releases?per_page=100` 的完整分页目录，选择同通道最高语义版本；最新版缺 ZIP 或同名校验和时明确失败。v0.2.0 及 v0.2.0-alpha.1–4 的 `/releases/latest` 行为仅作为历史事实保留。
+- v0.2.1-alpha.2 / Alpha.3 已包含备用目录：主目录整体失败后，先从固定仓库的公开提交 Atom 校验最新 40 位提交标识，再读取该提交的不可变 Raw HTTPS `releases.json`；不依赖会缓存旧数据的分支 Raw 地址，不跟随 Atom 中的任意链接，不要求用户填写 token。两个来源都失败时保留主请求原因；普通 403 不能直接归因为限流。备用目录只登记回收验收通过的正式版与 Alpha；调试 API 覆盖默认禁用生产备用源，除非显式配置。详见 `docs/RELEASING.md` 5.1–5.3 节和 `docs/更新检查HTTP403与备用目录.md`。
 - 校验顺序不能省：同通道与版本过滤 → ZIP / 校验和配对 → SHA-256 → 解压 → 包标识 → 版本号 → `codesign --verify` → 签名身份与运行中的 app 一致 → 位置可写。替换脚本里的路径全部走参数，不拼进脚本文本。手动检查立即展示检查中、已是最新、可更新或失败；下载与安装须由用户确认。自动检查保持启动 10 秒后及每 6 小时一次，后台检查不主动弹窗。
 - 当前签名策略是 ad-hoc（见 `docs/RELEASING.md`），所以更新的真实性依赖 HTTPS 与 GitHub 账号安全；签名身份比对只到 identifier、team identifier 与签名类型。改成 Developer ID 后要收紧到 team identifier。
 - 演练更新流程必须运行打包后的 `.app`，带独立的 `BARDESK_DEFAULTS_SUITE`、`BARDESK_SCREEN` 与 `BARDESK_UPDATE_REOPEN=exec`（让重启后的版本继承调试环境，不碰用户真实设置，也不常驻）。入口 `./scripts/update-drill.sh`，核对 `python3 scripts/verify-update-drill.py build/update-drill`。
