@@ -71,7 +71,7 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 - D-039 的 Dynamic / Still 分类继续生效；D-040 的动态目录为极光 / 星云 / 日冕 / 深海四组。内置艺术纹理经 Metal 24fps 绘制；极光保留已认可版本，深海和日冕采用材质动画与场景元素。D-041 按用户要求将银河改为自然平移，不再做局部旋涡；这一例外只适用于银河。D-042 要求鲸鱼有局部泳姿；静态壁纸过渡时长按屏配置，旧值默认 1.2 秒。旧光球移除，旧 `dynamic-orbs` 与未发布的 `dynamic-horizon` 标识迁到日冕。静态不创建动态引擎；两类分别保存选择与轮播配置，自动切换只取当前类型目录。低电量与减弱动态效果冻结当前场景，隐藏时连场景切换触发的单帧绘制也禁止。
 
-- 背景动效只走两条路：Core Animation 图层动画（`CABasicAnimation` 无限循环）或 Metal。不要用 `TimelineView` 或 SwiftUI 隐式动画驱动持续动效；主题切换的 1.2 秒交叉淡化是偶发动画，可以走 SwiftUI。
+- 背景动效只走两条路：Core Animation 图层动画（`CABasicAnimation` 无限循环）或 Metal。不要用 `TimelineView` 或 SwiftUI 隐式动画驱动持续动效；静态切换的可配置交叉淡化（默认 1.2 秒）是偶发动画，可以走 SwiftUI。
 - 实际生效的档位由 `BackgroundPolicy.effectiveMotion` 决定（低电量、减弱动态效果），规则是纯函数，改动要同步 `BackgroundAndUpdateTests`。
 - 动效层一律 `hitTest` 返回 `nil`，不抢仪表盘的点击。
 - 更新器不引入任何三方框架，不发系统通知。校验顺序不能省：正式版过滤 → SHA-256 → 包标识 → 版本号 → `codesign --verify` → 签名身份与运行中的 app 一致 → 位置可写。替换脚本里的路径全部走参数，不拼进脚本文本。
@@ -89,4 +89,4 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 - CI 固定用 `macos-latest` + `astral-sh/setup-uv` + `uvx --from dmgbuild`；不要改回 `macos-14` 或 `pip3 install`。
 - 发版前必须按 RELEASING.md 第 6 节预演并回收校验；发版只由维护者打 tag 触发，Agent 不得自行打 tag 发版，除非用户明确要求。
 - D-040 的当次交付顺序：先在原飞书话题内联展示四组真实效果图，等待单硕明确确认；确认后按既有发版预演规则发布下一个 Alpha，交付 Releases 下载链接。视觉确认前不打新 tag、不建 Release；当次不发送文件或安装包附件。确认后的条件授权不包含合并 `main`。
-- 测试用的 Alpha 是预发布版本（`v<正式版本号>-alpha.<序号>`，规则见 `docs/RELEASING.md` 第 1.1 节）：打在开发分支上，Release 必须带 Pre-release 标记。工作流的自动标记与「手动触发只构建」都要等带 `workflow` 权限的令牌推送后才生效；生效之前，手动触发的运行会直接发布，不能当预检用，Release 建好后要用 `gh release edit --prerelease` 手动标记。
+- 测试用的 Alpha 是预发布版本（`v<正式版本号>-alpha.<序号>`，规则见 `docs/RELEASING.md` 第 1.1 节）：打在开发分支上，Release 必须带 Pre-release 标记。当前旧工作流不会自动标记预发布，手动触发也会发布。按 RELEASING.md 1.1 节先建立公开 Pre-release 条目，再让 CI 补齐附件；不能让 Alpha 临时成为稳定版，也不能把手动触发当只构建预检。

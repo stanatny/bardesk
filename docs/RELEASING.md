@@ -19,9 +19,9 @@
 - **版本号**：`v<下一个正式版本号>-alpha.<序号>`，序号从 1 起递增，例如 `v0.2.0-alpha.1`、`v0.2.0-alpha.2`。这是 SemVer 2.0.0 的预发布版本，大小关系是 `0.2.0-alpha.2 < 0.2.0-alpha.10 < 0.2.0`。
 - **三处一致照样适用**：tag、`CFBundleShortVersionString`、产物文件名都带 `-alpha.<序号>`，例如 `bardesk-0.2.0-alpha.1-macOS-arm64.dmg`。
 - **打在开发分支上**（现在是 `feat/v0.2.0`），不合入 `main`。正式版仍然只从 `main` 打 tag。
-- **Release 必须标记为 Pre-release。** 工作流的改动（tag 带连字符就自动加 `--prerelease`，并以 `.github/release-notes-prerelease.md` 作为说明）已经写好，但要等带 `workflow` 权限的令牌把它推上去才生效（2026-12-10：本机的令牌没有这个权限，GitHub 拒绝了那次推送）。**生效之前**，Actions 建好 Release 后要立刻执行 `gh release edit <tag> --prerelease --notes-file .github/release-notes-prerelease.md`，并在页面上确认带「Pre-release」标签。
+- **Release 从首次公开起就必须是 Pre-release。** 当前工作流仍使用普通 `gh release create`，本机令牌没有 `workflow` 权限。兼容路径：本地预演通过并推送 annotated tag 后，在 CI 构建期间立即用 `gh release create <tag> --verify-tag --prerelease --latest=false --target feat/v0.2.0 --notes-file <构建中说明>` 建立公开预发布条目；旧 CI 创建同名公开 Release 会失败，随后走既有附件上传分支。附件齐全且回收校验通过后，用 `gh release edit <tag> --prerelease --latest=false --notes-file .github/release-notes-prerelease.md` 设置最终英文说明。交付链接只在验证完成后发出，核对 `/releases/latest` 仍指向稳定版。不依赖同名草稿的 CLI 行为。
 - **更新器不会提示任何预发布版**：它只看 `/releases/latest`（GitHub 只返回最新的非预发布版），并过滤 `prerelease == true`。所以装着正式版的用户不会被推到 Alpha；装着 Alpha 的机器在各个 Alpha 之间要手动下载安装，等正式版发布后会正常收到更新提示。
-- **发 Alpha 的步骤**：确认开发分支构建与测试通过 → 本地预演 `./scripts/package.sh && ./scripts/package-dmg.sh` → `git tag -a v0.2.0-alpha.N -m "bardesk v0.2.0-alpha.N — <一句话>" && git push origin v0.2.0-alpha.N` → 等 Actions → 按第 6 节第 5 步回收校验，并确认 Pre-release 标记。
+- **发 Alpha 的步骤**：确认开发分支构建与测试通过 → 本地预演 `./scripts/package.sh && ./scripts/package-dmg.sh` → `git tag -a v0.2.0-alpha.N -m "bardesk v0.2.0-alpha.N — <一句话>" && git push origin v0.2.0-alpha.N` → 立即建立 Pre-release 条目（上述兼容路径）→ 等 Actions → 按第 6 节第 5 步回收校验，并确认 Pre-release 标记。
 - **发出去过的 Alpha 不重用序号**：修好后发下一个序号；要撤回就按第 6 节删除 Release 与 tag。构建失败、没有产生 Release 的 tag 可以删除后重打同一个序号。
 - **Release 页面的说明用英文**：`.github/release-notes-prerelease.md` 是英文模板（单硕 2026-12-10 要求 Release 页面统一英文）；正式版的说明仍由 GitHub 从提交自动生成（英文）。
 - **打 tag 之前先在本地预演**（第 6 节第 2 步），并从预演包里启动一次。工作流的改动生效之后，还可以用手动触发（`workflow_dispatch`）在 runner 上做一次只构建不发布的预检；**生效之前不要手动触发**，旧的流程会直接拿分支名去建 Release（2026-12-10 误触发过一次，已及时取消，发布那一步没有执行）。
@@ -63,7 +63,7 @@
 
 步骤：checkout → `swift --version` → `astral-sh/setup-uv@v5` 安装 uv → `uvx --from dmgbuild dmgbuild --version` 预热 → `./scripts/package.sh` + `./scripts/package-dmg.sh` → `gh release create` 上传 `dist/*.zip *.dmg *.sha256`（tag 已存在 Release 时改为 upload --clobber）。
 
-**预发布的自动标记还没生效。** 工作流里「tag 带连字符就加 `--prerelease`」和「手动触发只构建」的改动已写好，但本机的令牌没有 `workflow` 权限，没有推上去（2026-12-10）。生效之前按第 1.1 节手动标记，并且不要手动触发。
+**当前工作流不会自动标记预发布，手动触发也会执行发布。** 本机令牌没有 `workflow` 权限，暂不修改该文件；Alpha 按第 1.1 节先建立公开 Pre-release 条目，再让工作流补齐附件。不要用手动触发当只构建预检。
 
 已踩过并已固化的 runner 约束（不要改回去）：
 - runner 用 `macos-latest`。`macos-14` 已不可用（报 "configuration 'macos-14-arm64-us-default' is not supported"）。
@@ -92,7 +92,7 @@
 5. 回收校验：`gh release download vX.Y.Z` → `shasum -a 256 -c *.sha256` → `hdiutil attach` 检查 `bardesk.app/Contents/Resources/AppIcon.icns`、`Contents/Info.plist` 版本号、`codesign -dv` 为 ad-hoc。
 6. 以上任一失败：删除 Release 与 tag（`gh release delete` + `git push :refs/tags/...`），修复后重新打同一版本号；不要发一个"已知有缺陷"的版本号再去补。
 
-当前状态：`v0.2.0-alpha.1` 打在 `feat/v0.2.0`（测试用预发布，已发布并标记 Pre-release，见第 1.1 节）；`v0.1.2` 打在 `dev`（预发布质量，但 Release 没有标记 Pre-release）。正式版从 `main` 打 tag。
+当前状态：稳定基线为 `v0.1.2`（Latest）；`v0.2.0-alpha.1`、`v0.2.0-alpha.2` 为已发布的 Pre-release。下一版为开发分支上的 `v0.2.0-alpha.3`，正式版仍从 `main` 打 tag。
 
 ## 7. 变更本文的时机
 
