@@ -93,6 +93,7 @@ enum L10nKey: String, CaseIterable {
     case updateFoundFormat, updateOpenButton
     case updateClose, updateRetry, updateErrorTitle, updateLatestTitle, updateLatestAlpha, updateLatestStable
     case updateChannelAlpha, updateChannelStable, updateChannelUnknown, updateInstallPrompt, updateNotesEmpty
+    case updateFailAccessDenied, updateFailRateLimited, updateFailRateLimitedRetry
     case updateFailChecksum, updateFailArchive, updateFailBundle, updateFailVersion, updateFailSignature, updateFailNoAsset, updateFailNetwork, updateFailGeneric
     case targetScreen, layoutPresets, gridColumns, gridRows, autoValue, widgetWidth, widthOneCell, widthTwoCells
     case widgetOrderHint, batteryAutoHidden, showBatteryAnyway, resetScreen
@@ -420,6 +421,9 @@ struct L10nTable: Equatable {
         case .updateFailVersion: return "更新包里的版本号与发布版本不一致。"
         case .updateFailSignature: return "更新包没有通过代码签名校验，已放弃安装。"
         case .updateFailNoAsset: return "这次发布没有附带可用的更新包（zip 与校验和）。"
+        case .updateFailAccessDenied: return "GitHub 拒绝了更新请求。请稍后重试，或检查网络与代理设置。"
+        case .updateFailRateLimited: return "GitHub 暂时限制了更新检查次数。请稍后重试。"
+        case .updateFailRateLimitedRetry: return "GitHub 暂时限制了更新检查次数。请约 %@ 分钟后重试。"
         case .updateFailNetwork: return "网络错误：%@"
         case .updateFailGeneric: return "更新没有完成：%@"
         }
@@ -724,6 +728,9 @@ struct L10nTable: Equatable {
         case .updateFailVersion: return "The version inside the update doesn't match the release."
         case .updateFailSignature: return "The update failed code signature verification, so it was not installed."
         case .updateFailNoAsset: return "This release has no usable update package (zip and checksum)."
+        case .updateFailAccessDenied: return "GitHub rejected the update request. Try again later or check your network and proxy settings."
+        case .updateFailRateLimited: return "GitHub temporarily limited update checks. Try again later."
+        case .updateFailRateLimitedRetry: return "GitHub temporarily limited update checks. Try again in about %@ minutes."
         case .updateFailNetwork: return "Network error: %@"
         case .updateFailGeneric: return "The update didn't finish: %@"
         }

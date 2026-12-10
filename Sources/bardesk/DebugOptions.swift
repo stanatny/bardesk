@@ -41,6 +41,7 @@ enum BardeskDefaults {
 /// | `BARDESK_MOTION_PARTS=bands,glow,motes` | 轻量动态只建指定的图层（逐层核对用） |
 /// | 以下 `BARDESK_UPDATE_*` 只用于演练更新流程（须运行打包后的 .app） | |
 /// | `BARDESK_UPDATE_API_URL=http://…/releases.json` | 替换发布目录接口地址；兼容单条演练响应 |
+/// | `BARDESK_UPDATE_FEED_URL=http://…/feed.json` | 指定 API 失败时的备用目录；覆盖 API 地址时默认不使用线上备用源，空值禁用备用源 |
 /// | `BARDESK_UPDATE_NOW=1` | 启动 1 秒后就检查（正式流程是 10 秒） |
 /// | `BARDESK_UPDATE_MANUAL=1` | 启动 1 秒后经手动入口检查并展示结果 |
 /// | `BARDESK_UPDATE_RESULT_CAPTURE_DIR=/path` | 只对真实可见的更新窗口自截各检查状态，不自动开窗 |

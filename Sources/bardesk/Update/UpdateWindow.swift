@@ -218,6 +218,12 @@ extension UpdateFailure {
         case .versionMismatch: return table.t(.updateFailVersion)
         case .signatureInvalid: return table.t(.updateFailSignature)
         case .noCompatibleAsset: return table.t(.updateFailNoAsset)
+        case .accessDenied: return table.t(.updateFailAccessDenied)
+        case .rateLimited:
+            if let seconds = Double(detail), seconds.isFinite, seconds > 0 {
+                return table.f(.updateFailRateLimitedRetry, String(Int(ceil(min(seconds, 86_400) / 60))))
+            }
+            return table.t(.updateFailRateLimited)
         case .network: return table.f(.updateFailNetwork, detail)
         case .badResponse, .notWritable, .installer: return table.f(.updateFailGeneric, detail)
         }

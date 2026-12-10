@@ -5,6 +5,8 @@ import Foundation
 /// 更新流程中的失败原因。原始值写入日志；界面文案由 `UpdateFailure` 的扩展另行映射。
 enum UpdateFailure: String {
     case network
+    case accessDenied
+    case rateLimited
     case badResponse
     case noCompatibleAsset
     case missingChecksum

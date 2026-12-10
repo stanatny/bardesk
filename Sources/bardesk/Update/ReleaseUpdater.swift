@@ -54,6 +54,8 @@ final class ReleaseUpdater: NSObject, ObservableObject {
     static let shared = ReleaseUpdater()
 
     static let defaultAPIURL = URL(string: "https://api.github.com/repos/stanatny/bardesk/releases?per_page=100")!
+    static let defaultFeedURL = ReleaseCatalogue.publishedFeedURL
+    static let defaultFeedReferenceURL = ReleaseCatalogue.publishedFeedReferenceURL
     static let initialDelay: TimeInterval = 10
     static let repeatInterval: TimeInterval = 6 * 60 * 60
 
@@ -69,6 +71,7 @@ final class ReleaseUpdater: NSObject, ObservableObject {
     private var scheduleGeneration = 0
 
     let apiURL: URL
+    let fallbackURL: URL?
     /// 当前运行的版本；直接运行构建产物（没有 Info.plist）时为 nil，此时跳过检查
     let currentVersion: SemVer?
 
@@ -99,15 +102,17 @@ final class ReleaseUpdater: NSObject, ObservableObject {
         self.init(
             apiURL: env["BARDESK_UPDATE_API_URL"].flatMap(URL.init(string:)) ?? Self.defaultAPIURL,
             currentVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(SemVer.init),
+            fallbackURL: Self.configuredFallbackURL(environment: env),
             environment: env
         )
     }
 
     /// 注入版本与目录读取器，回归测试不访问真实 GitHub 或用户设置。
-    init(apiURL: URL, currentVersion: SemVer?, environment env: [String: String] = [:],
+    init(apiURL: URL, currentVersion: SemVer?, fallbackURL: URL? = nil, environment env: [String: String] = [:],
          releaseLoader: ((URL) async throws -> [ReleaseInfo])? = nil,
          canInstall: @escaping () -> Bool = { UpdateInstaller.isInstallableLocation(UpdateInstaller.runningAppBundle()) }) {
         self.apiURL = apiURL
+        self.fallbackURL = fallbackURL
         self.currentVersion = currentVersion
         self.releaseLoader = releaseLoader
         self.canInstall = canInstall
@@ -124,6 +129,14 @@ final class ReleaseUpdater: NSObject, ObservableObject {
         configuration.waitsForConnectivity = false
         super.init()
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+    }
+
+    /// 本地 API 演练默认不碰线上备用源；显式提供备用地址时才同时演练。
+    static func configuredFallbackURL(environment: [String: String]) -> URL? {
+        if let override = environment["BARDESK_UPDATE_FEED_URL"] {
+            return override.isEmpty ? nil : URL(string: override)
+        }
+        return environment["BARDESK_UPDATE_API_URL"] == nil ? defaultFeedURL : nil
     }
 
     /// 启动后的静默检查：`initialDelay` 秒后一次，之后每 6 小时一次
@@ -220,16 +233,23 @@ final class ReleaseUpdater: NSObject, ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let releases: [ReleaseInfo]
-                if let releaseLoader = self.releaseLoader {
-                    releases = try await releaseLoader(self.apiURL)
-                } else {
-                    releases = try await ReleaseCatalogue.fetch(from: self.apiURL, current: currentVersion) {
+                let loaded = try await ReleaseCatalogue.load(primaryURL: self.apiURL, fallbackURL: self.fallbackURL) { url in
+                    if let releaseLoader = self.releaseLoader {
+                        return try await releaseLoader(url)
+                    }
+                    if url == Self.defaultFeedURL {
+                        return try await ReleaseCatalogue.fetchPublishedFeed(from: url, referenceURL: Self.defaultFeedReferenceURL,
+                                                                             current: currentVersion) {
+                            try await self.session.data(for: $0)
+                        }
+                    }
+                    return try await ReleaseCatalogue.fetch(from: url, current: currentVersion) {
                         try await self.session.data(for: $0)
                     }
                 }
                 guard generation == self.checkGeneration else { return }
-                self.finishCheck(releases: releases, shown: shown, current: currentVersion)
+                if loaded.usedFallback { Log.info("update catalogue loaded from fallback host=\(self.fallbackURL?.host ?? "-")") }
+                self.finishCheck(releases: loaded.releases, shown: shown, current: currentVersion)
             } catch {
                 guard generation == self.checkGeneration else { return }
                 self.checkInFlight = false
