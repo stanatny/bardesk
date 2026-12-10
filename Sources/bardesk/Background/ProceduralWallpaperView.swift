@@ -242,39 +242,51 @@ final class ProceduralWallpaperMetalView: MTKView {
     float3 sampleMaterial(texture2d<float> image, float2 uv) {
         return image.sample(materialSampler, clamp(uv,float2(0.001),float2(0.999))).rgb;
     }
+    // 大幅局部形变在材质边缘归零，避免越界取样把边缘星点拉成线。
+    float2 deformedUV(float2 q, float2 displacement) {
+        float2 edge = smoothstep(float2(0.0),float2(0.12,0.24),q)
+                    * smoothstep(float2(0.0),float2(0.12,0.24),1.0 - q);
+        return q + displacement * edge.x * edge.y;
+    }
     float3 finishColor(float3 color, float2 uv) {
         float vignette = 1.0 - 0.16 * dot(uv - 0.5, uv - 0.5);
         return clamp(color * vignette, 0.0, 1.0);
     }
 
-    // 极光只在有色幕帘中变形和传播亮度，暗星底仍采样原位。
+    // 幕帘在数秒内完成可辨认的起伏；原位与变形后的有色区域共同决定边界，避免双重遮罩把运动削弱。
     float3 aurora(texture2d<float> image, float2 uv, float2 q, float materialAspect, float t) {
         float3 base = sampleMaterial(image,q);
-        float curtain = smoothstep(0.018,0.16,saturation(base)) * smoothstep(0.025,0.17,luminance(base));
         float2 p = float2(q.x * materialAspect,q.y);
-        float wave = sin(p.x * 2.25 + t * 0.42 + 0.45 * sin(p.y * 3.2 - t * 0.19));
-        float fiber = sin(p.x * 8.5 - t * 0.66 + p.y * 2.0);
-        float2 deformation = float2(0.0037 * sin(p.y * 4.0 + t * 0.31),
-                                    0.024 * wave + 0.0065 * fiber);
-        float3 flowing = sampleMaterial(image,q + deformation * curtain);
-        float radiance = 0.96 + 0.16 * sin(p.x * 3.3 - t * 0.52 + p.y * 1.1);
-        float3 color = mix(base,flowing,curtain * 0.94);
+        float wave = sin(p.x * 2.25 + t * 0.86 + 0.65 * sin(p.y * 3.2 - t * 0.43));
+        float fiber = sin(p.x * 8.5 - t * 1.18 + p.y * 2.0);
+        float2 deformation = float2(0.016 * sin(p.y * 4.0 + t * 0.68) + 0.004 * fiber,
+                                    0.092 * wave + 0.022 * fiber);
+        float3 flowing = sampleMaterial(image,deformedUV(q,deformation));
+        float curtain = smoothstep(0.012,0.12,max(saturation(base),saturation(flowing)))
+                      * smoothstep(0.018,0.12,max(luminance(base),luminance(flowing)));
+        float radiance = 0.91 + 0.31 * sin(p.x * 3.3 - t * 1.02 + p.y * 1.1);
+        float3 color = mix(base,flowing,curtain);
         color *= 1.0 + curtain * (radiance - 1.0);
-        color += float3(0.004,0.018,0.021) * curtain * (0.5 + 0.5 * fiber) * 0.42;
+        color += float3(0.004,0.018,0.021) * curtain * (0.5 + 0.5 * fiber);
         return finishColor(color,uv);
     }
 
-    // 星云气体在非均匀速度场中翻涌；白色恒星保持原位，只加很轻的深度闪烁。
+    // 局部涡流与不同方向的气体流叠加，形成可辨认的翻涌；白色恒星单独保留原位。
     float3 cosmos(texture2d<float> image, float2 uv, float2 q, float materialAspect, float t) {
         float3 base = sampleMaterial(image,q);
         float2 p = float2(q.x * materialAspect,q.y);
-        float gas = smoothstep(0.015,0.13,saturation(base)) * smoothstep(0.025,0.18,luminance(base));
-        float2 flow = float2(fbm(p * 1.45 + float2(t * 0.085,-t * 0.06)),
-                             fbm(p * 1.62 + float2(-t * 0.068,t * 0.055) + 8.1)) - 0.47;
-        float2 warp = flow * float2(0.026,0.078);
-        float3 moving = sampleMaterial(image,q + warp * gas);
-        float3 color = mix(base,moving,gas * 0.94);
-        float pulse = 0.92 + 0.15 * fbm(p * 2.0 + float2(t * 0.11,t * 0.05));
+        float2 vortex = (q - float2(0.57,0.55)) * float2(materialAspect,1.0);
+        float turn = 0.22 * sin(t * 0.72) * exp(-dot(vortex,vortex) / 1.45);
+        float2 rotated = float2(vortex.x * cos(turn) - vortex.y * sin(turn),
+                                vortex.x * sin(turn) + vortex.y * cos(turn));
+        float2 flow = float2(fbm(p * 1.45 + float2(t * 0.34,-t * 0.24)),
+                             fbm(p * 1.62 + float2(-t * 0.27,t * 0.22) + 8.1)) - 0.47;
+        float2 warp = (rotated - vortex) / float2(materialAspect,1.0) + flow * float2(0.045,0.12);
+        float3 moving = sampleMaterial(image,deformedUV(q,warp));
+        float gas = smoothstep(0.010,0.10,max(saturation(base),saturation(moving)))
+                  * smoothstep(0.018,0.12,max(luminance(base),luminance(moving)));
+        float3 color = mix(base,moving,gas);
+        float pulse = 0.91 + 0.26 * sin(p.x * 2.4 - t * 0.85 + flow.y * 5.0 + p.y * 1.5);
         color *= 1.0 + gas * (pulse - 1.0);
         float star = smoothstep(0.28,0.72,luminance(base)) * (1.0 - smoothstep(0.07,0.22,saturation(base)));
         float twinkle = 0.96 + 0.04 * sin(t * 0.60 + q.x * 32.0 + q.y * 49.0);
@@ -308,13 +320,14 @@ final class ProceduralWallpaperMetalView: MTKView {
         return finishColor(color,uv);
     }
 
-    // 深海材质内部做波面折射，顶部光束缓慢变动；不增加新的粒子群。
+    // 折射随深度增强，顶部光束明确摆动并扫过水体；亮度集中在连续光束，不增加粒子群。
     float3 ocean(texture2d<float> image, float2 uv, float2 q, float materialAspect, float t) {
         float2 p = float2(q.x * materialAspect,q.y);
-        float wave = sin(p.x * 2.15 - t * 0.46 + 0.55 * sin(p.y * 4.2 + t * 0.22));
-        float counter = sin(p.x * 4.1 + p.y * 3.2 + t * 0.31);
-        float2 refraction = float2(0.0055 * wave,0.009 * counter) * (0.42 + 0.58 * q.y);
-        float2 at = q + refraction;
+        float wave = sin(p.x * 2.15 - t * 0.84 + 0.65 * sin(p.y * 4.2 + t * 0.49));
+        float counter = sin(p.x * 4.1 + p.y * 3.2 + t * 0.72);
+        float sway = 0.043 * sin(t * 0.58 + q.y * 1.5);
+        float2 refraction = float2(0.015 * wave + sway,0.030 * counter) * (0.24 + 0.76 * q.y);
+        float2 at = deformedUV(q,refraction);
         float2 texel = 1.0 / float2(image.get_width(),image.get_height());
         float3 center = sampleMaterial(image,at);
         float3 softened = (center * 2.0 + sampleMaterial(image,at + float2(texel.x * 1.4,0))
@@ -323,12 +336,14 @@ final class ProceduralWallpaperMetalView: MTKView {
                           + sampleMaterial(image,at - float2(0,texel.y * 1.4))) / 6.0;
         float microLight = smoothstep(0.12,0.45,luminance(center));
         float3 color = mix(center,softened,0.24 + 0.22 * microLight);
-        float2 beam = (q - float2(0.50,-0.045)) * float2(materialAspect,1.0);
+        float2 beam = (q - float2(0.50 + 0.045 * sin(t * 0.58),-0.08)) * float2(materialAspect,1.0);
         float angle = atan2(beam.x,max(beam.y,0.015));
-        float rays = sin(angle * 28.0 - t * 0.38 + 0.30 * sin(t * 0.17 + q.x * 4.0));
-        float top = 1.0 - smoothstep(0.08,0.70,q.y);
-        float brightness = 0.94 + 0.13 * rays * top;
+        float rays = sin(angle * 28.0 - t * 0.90 + 0.65 * sin(t * 0.44 + angle * 4.0));
+        float top = 1.0 - smoothstep(0.10,0.92,q.y);
+        float brightness = 0.87 + 0.34 * rays * top;
         color *= brightness;
+        float shaft = pow(0.5 + 0.5 * rays,4.0) * top;
+        color += float3(0.008,0.060,0.075) * shaft;
         color *= 0.94 - 0.10 * microLight;
         return finishColor(color,uv);
     }
