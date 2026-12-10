@@ -23,10 +23,39 @@ enum WallpaperKind: String, Codable, CaseIterable, Identifiable {
 /// 内置动态壁纸：独立渲染的场景，不与静态图片主题共用标识。
 enum DynamicWallpaper: String, Codable, CaseIterable, Identifiable, Hashable {
     case aurora = "dynamic-aurora"
-    case orbs = "dynamic-orbs"
     case cosmos = "dynamic-cosmos"
+    case corona = "dynamic-corona"
+    case ocean = "dynamic-ocean"
 
     var id: String { rawValue }
+
+    /// 旧光球与未发布的地平线方案迁入日冕，保留已有动态选择。
+    static func resolve(_ rawValue: String) -> DynamicWallpaper? {
+        switch rawValue {
+        case "dynamic-orbs", "dynamic-horizon": return .corona
+        default: return Self(rawValue: rawValue)
+        }
+    }
+
+    /// 迁移并去重旧动态标识；外来标识保留给分类过滤，避免空列表误变成全选。
+    static func migratedIDs(_ values: [String]) -> [String] {
+        var seen = Set<String>()
+        return values.map { resolve($0)?.rawValue ?? $0 }.filter { seen.insert($0).inserted }
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        guard let wallpaper = Self.resolve(raw) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "unknown dynamic wallpaper")
+        }
+        self = wallpaper
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// 定时轮播间隔：关闭 / 固定间隔 / 自定义秒数 / 每次唤醒
@@ -241,7 +270,7 @@ enum BackgroundPolicy {
 
     /// 动态轮播只接受内置动态场景，静态主题或自定义文件不会混进序列。
     static func dynamicWallpapers(selected: [String]) -> [DynamicWallpaper] {
-        let picked = Set(selected)
+        let picked = Set(DynamicWallpaper.migratedIDs(selected))
         return picked.isEmpty ? DynamicWallpaper.allCases : DynamicWallpaper.allCases.filter { picked.contains($0.rawValue) }
     }
 

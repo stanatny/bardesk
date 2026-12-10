@@ -183,6 +183,7 @@ struct DisplayProfile: Codable, Equatable {
             ?? (backgroundMotion == .still ? .still : .dynamic)
         dynamicWallpaper = (try? c.decodeIfPresent(DynamicWallpaper.self, forKey: .dynamicWallpaper)) ?? .aurora
         dynamicSlideshow = (try? c.decodeIfPresent(SlideshowConfig.self, forKey: .dynamicSlideshow)) ?? SlideshowConfig()
+        dynamicSlideshow.themes = DynamicWallpaper.migratedIDs(dynamicSlideshow.themes)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -216,7 +217,10 @@ struct DisplayProfile: Codable, Equatable {
         get { wallpaperKind == .still ? slideshow : dynamicSlideshow }
         set {
             if wallpaperKind == .still { slideshow = newValue }
-            else { dynamicSlideshow = newValue }
+            else {
+                dynamicSlideshow = newValue
+                dynamicSlideshow.themes = DynamicWallpaper.migratedIDs(newValue.themes)
+            }
         }
     }
 
@@ -225,7 +229,7 @@ struct DisplayProfile: Codable, Equatable {
         get { wallpaperKind == .still ? background : dynamicWallpaper.rawValue }
         set {
             if wallpaperKind == .still { background = newValue }
-            else if let scene = DynamicWallpaper(rawValue: newValue) { dynamicWallpaper = scene }
+            else if let scene = DynamicWallpaper.resolve(newValue) { dynamicWallpaper = scene }
         }
     }
 

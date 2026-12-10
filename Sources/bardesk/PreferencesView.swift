@@ -764,26 +764,24 @@ private struct CanvasBackgroundTab: View {
 
     /// 动态图库是独立的程序化场景，不给静态照片叠加位移或缩放。
     private var dynamicThemeCards: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
-            ForEach(DynamicWallpaper.allCases) { scene in
-                ThemeCard(
-                    title: scene.title(l10n),
-                    selected: !profile.usesVideoWallpaper && profile.dynamicWallpaper == scene
-                ) {
-                    profiles.update(for: targetID) {
-                        $0.wallpaperKind = .dynamic
-                        $0.dynamicWallpaper = scene
-                        $0.backgroundMotion = .subtle
+        VStack(alignment: .leading, spacing: 12) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                ForEach(DynamicWallpaper.allCases) { scene in
+                    ThemeCard(
+                        title: scene.title(l10n),
+                        selected: !profile.usesVideoWallpaper && profile.dynamicWallpaper == scene
+                    ) {
+                        profiles.update(for: targetID) {
+                            $0.wallpaperKind = .dynamic
+                            $0.dynamicWallpaper = scene
+                            $0.backgroundMotion = .subtle
+                        }
+                    } content: {
+                        DynamicWallpaperPoster(scene: scene)
                     }
-                } content: {
-                    DynamicWallpaperPoster(scene: scene)
                 }
             }
-            ThemeCard(
-                title: l10n.t(.customVideoTitle),
-                selected: profile.usesVideoWallpaper,
-                dashed: profile.videoSource == nil
-            ) {
+            Button {
                 if profile.videoSource != nil {
                     profiles.update(for: targetID) {
                         $0.backgroundMotion = .video
@@ -792,9 +790,10 @@ private struct CanvasBackgroundTab: View {
                 } else {
                     ui.pickingCustomMedia = true
                 }
-            } content: {
-                mediaPlaceholder(symbol: "film")
+            } label: {
+                Label(l10n.t(.customVideoTitle), systemImage: "film")
             }
+            .tint(profile.usesVideoWallpaper ? .accentColor : .secondary)
         }
         .padding(.vertical, 2)
     }

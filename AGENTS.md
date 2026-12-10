@@ -69,7 +69,7 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 ## 背景引擎与静默更新（v0.2.0）
 
-- D-039 起，壁纸按 Dynamic / Still 分类。动态是独立的 Metal 24fps 场景（极光 / 光球 / 星云）或用户视频，静态不创建动态引擎；两类分别保存选择和轮播配置，自动切换只能取当前类型目录。低电量与减弱动态效果冻结当前场景；隐藏时连场景切换触发的单帧绘制也禁止。旧 CA 叠加与图片漂移不再是当前默认效果。
+- D-039 的 Dynamic / Still 分类继续生效；D-040 的动态目录为极光 / 星云 / 日冕 / 深海四组。内置艺术纹理经 Metal 24fps 局部形变、光照与材质变化生成动态画面，不能用整张图的平移缩放代替。旧光球移除，旧 `dynamic-orbs` 与未发布的 `dynamic-horizon` 标识迁到日冕。静态不创建动态引擎；两类分别保存选择与轮播配置，自动切换只取当前类型目录。低电量与减弱动态效果冻结当前场景，隐藏时连场景切换触发的单帧绘制也禁止。
 
 - 背景动效只走两条路：Core Animation 图层动画（`CABasicAnimation` 无限循环）或 Metal。不要用 `TimelineView` 或 SwiftUI 隐式动画驱动持续动效；主题切换的 1.2 秒交叉淡化是偶发动画，可以走 SwiftUI。
 - 实际生效的档位由 `BackgroundPolicy.effectiveMotion` 决定（低电量、减弱动态效果），规则是纯函数，改动要同步 `BackgroundAndUpdateTests`。
@@ -88,4 +88,5 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 - 规则唯一事实源是 `docs/RELEASING.md`：版本号从 git tag 读取；`make-app.sh` 缺 AppIcon.icns 必须失败；zip 用 `ditto`；签名固定 ad-hoc；DMG 布局在 `packaging/dmg/`，不依赖 Finder 自动化。
 - CI 固定用 `macos-latest` + `astral-sh/setup-uv` + `uvx --from dmgbuild`；不要改回 `macos-14` 或 `pip3 install`。
 - 发版前必须按 RELEASING.md 第 6 节预演并回收校验；发版只由维护者打 tag 触发，Agent 不得自行打 tag 发版，除非用户明确要求。
+- D-040 的当次交付顺序：先在原飞书话题内联展示四组真实效果图，等待单硕明确确认；确认后按既有发版预演规则发布下一个 Alpha，交付 Releases 下载链接。视觉确认前不打新 tag、不建 Release；当次不发送文件或安装包附件。确认后的条件授权不包含合并 `main`。
 - 测试用的 Alpha 是预发布版本（`v<正式版本号>-alpha.<序号>`，规则见 `docs/RELEASING.md` 第 1.1 节）：打在开发分支上，Release 必须带 Pre-release 标记。工作流的自动标记与「手动触发只构建」都要等带 `workflow` 权限的令牌推送后才生效；生效之前，手动触发的运行会直接发布，不能当预检用，Release 建好后要用 `gh release edit --prerelease` 手动标记。

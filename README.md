@@ -13,7 +13,7 @@ Turn any display — an ultra-wide strip monitor under your main screen, or the 
   - **Skin A · Dial** — 12-hour 3-hand analog clock (smooth Core Animation sweep + 24-hour outer day-progress ring), radial per-core CPU gauge, isometric memory stack, concentric disk arcs, dual-curve network chart.
   - **Skin B · Matrix** — dot-matrix clock with 24-hour ruler, 14-row LED CPU bars, DIMM-tray memory cells, 100-cell disk grid, 30-bar network chart.
 - **Skins and backgrounds are independent.** Solid color or any of 12 bundled themes — Nebula, Aurora, Soft Aurora, Synthwave, Chrome Flow, Abyss, Datastream, Solar Corona, Cyber Night, Arctic Glacier, Amethyst Dust, Jade Mist — picked from a thumbnail gallery, or an image of your own; saved per display.
-- **Separate dynamic and still wallpapers.** Dynamic has three independently rendered scenes: Flowing Aurora, Floating Orbs and Cosmic Nebula, plus local video playback. Still has the bundled photo themes, solid color and your own image. Each type remembers its own selection and rotation settings per display. Auto-switch stays within the selected type, with sequential or shuffle order and 15 / 30 / 60 minute, wake or custom 10-second–24-hour intervals. Dynamic scenes freeze under low power or Reduce Motion and pause while hidden or asleep.
+- **Separate dynamic and still wallpapers.** Dynamic has four backgrounds: Flowing Aurora, Cosmic Nebula, Solar Corona and Ocean Glow, plus local video playback. Bundled artwork supplies their texture; local deformation, light and material changes create the animation. The four-background set is under visual review. Still has the bundled photo themes, solid color and your own image. Each type remembers its own selection and rotation settings per display. Auto-switch stays within the selected type, with sequential or shuffle order and 15 / 30 / 60 minute, wake or custom 10-second–24-hour intervals. Dynamic scenes freeze under low power or Reduce Motion and pause while hidden or asleep.
 - **Pinned on top.** The dashboard covers the whole display, including the menu bar and Dock, and stays above other apps. Toggle "Stay on top" off to use it as a normal window.
 - **Global hotkey.** `⌥ Esc` (configurable) shows or hides the dashboard from any app.
 - **Live metrics, low footprint.** Clock, per-core CPU, unified memory, network status and throughput, disk, GPU, battery, system power, power + temperature, temperature + fan — ten widgets in all. Enable only what you need and only those are sampled. Load-colored elements turn green → yellow → red at 60 % / 85 %.
@@ -101,18 +101,19 @@ Unit tests use Swift Testing and likewise need only the Command Line Tools: `./s
 ## How it works
 
 - **App shell** — AppKit lifecycle with a menu-bar item; the dashboard is a borderless `NSWindow` locked to the target display's frame and raised above the menu bar when pinned.
-- **Rendering** — SwiftUI shapes and paths only (no `Canvas`, no web views); the few continuous animations use Core Animation layers. Static grids are pre-rendered as equatable backdrops so the 1 Hz metric tick only redraws what changed.
+- **Rendering** — SwiftUI shapes and paths for the dashboard (no `Canvas`, no web views), Core Animation for dial motion, and Metal for dynamic wallpaper materials. Static grids are pre-rendered as equatable backdrops so the 1 Hz metric tick only redraws what changed.
 - **Metrics** — per-core CPU via `host_processor_info`, memory via `host_statistics64`, disk via `URLResourceValues`, network state via `NWPathMonitor`, traffic via IFMIB sysctl. All sampling runs on a background queue.
 - **Per-display profile** — layout, scale, skin and background are stored per `CGDirectDisplayID`, with a name + resolution fallback so the profile survives display re-enumeration after sleep.
 
-Performance targets for the static layout on the reference machine (M4 Max, 1920×480 1× panel): idle CPU ≤ 1 %, memory footprint ≤ 80 MB. Short 20-second checks on a Mac mini (M6), with a visible 1920×480 canvas and five widgets, measured 1.7–2.3% CPU and 47–51 MB for the independent dynamic scenes. The full 10-minute and target-M4-Max checks are still pending.
+Performance targets for the static layout on the reference machine (M4 Max, 1920×480 1× panel): idle CPU ≤ 1 %, memory footprint ≤ 80 MB. The four-background material animation needs fresh resource measurements. The full 10-minute and target-M4-Max checks are still pending; historical three-scene results are in the Alpha feedback record.
 
 ## Documentation
 
 - [Design & requirements](docs/视觉设计方案-v2.md) — skins, layouts, network states, acceptance criteria (Chinese)
 - [Product requirements & interaction](docs/需求与交互设计.md) (Chinese)
 - [Technical research notes](docs/技术调研底稿.md) (Chinese)
-- [Alpha feedback implementation](docs/实现记录-v0.2-Alpha反馈.md) — menu, Custom layouts and animated backgrounds (Chinese)
+- [Alpha feedback implementation](docs/实现记录-v0.2-Alpha反馈.md) — menu, Custom layouts and the earlier animated-background baseline (Chinese)
+- [Four-background visual review](docs/动态壁纸四组效果确认.md) — current material-animation directions and the screenshot-first Alpha release gate (Chinese)
 - [Agent/contributor guide](AGENTS.md) — build constraints, rendering rules, logging
 - [Packaging & release rules](docs/RELEASING.md) — versioning, DMG/zip scripts, GitHub Actions workflow (Chinese)
 

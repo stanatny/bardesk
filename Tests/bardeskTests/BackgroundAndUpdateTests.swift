@@ -275,15 +275,46 @@ struct BackgroundMotionPolicyTests {
         let still = BackgroundPolicy.wallpaperIDs(kind: .still, selected: [])
         let dynamic = BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: [])
         #expect(still == BackgroundTheme.imageThemes.map(\.rawValue))
-        #expect(dynamic == DynamicWallpaper.allCases.map(\.rawValue))
+        #expect(dynamic == ["dynamic-aurora", "dynamic-cosmos", "dynamic-corona", "dynamic-ocean"])
+        #expect(DynamicWallpaper.allCases.count == 4)
         #expect(Set(still).isDisjoint(with: Set(dynamic)))
         let mixed = ["aurora", "nebula", "dynamic-aurora", "dynamic-orbs", "unknown", "solid"]
         #expect(BackgroundPolicy.wallpaperIDs(kind: .still, selected: mixed) == ["aurora", "nebula"])
-        #expect(BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: mixed) == ["dynamic-aurora", "dynamic-orbs"])
+        #expect(BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: mixed) == ["dynamic-aurora", "dynamic-corona"])
         #expect(BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: ["nebula"]).isEmpty)
         #expect(BackgroundPolicy.wallpaperIDs(kind: .still, selected: ["dynamic-orbs"]).isEmpty)
-        #expect(BackgroundPolicy.nextDynamicWallpaper(after: .aurora, in: DynamicWallpaper.allCases) == .orbs)
-        #expect(BackgroundPolicy.nextDynamicWallpaper(after: .cosmos, in: DynamicWallpaper.allCases) == .aurora)
+        #expect(BackgroundPolicy.nextDynamicWallpaper(after: .aurora, in: DynamicWallpaper.allCases) == .cosmos)
+        #expect(BackgroundPolicy.nextDynamicWallpaper(after: .cosmos, in: DynamicWallpaper.allCases) == .corona)
+        #expect(BackgroundPolicy.nextDynamicWallpaper(after: .ocean, in: DynamicWallpaper.allCases) == .aurora)
+    }
+
+    @Test("旧光球及地平线选择与动态轮播子集迁移到日冕，保留静态一侧和时间")
+    func retiredWallpapersMigrateToCorona() throws {
+        let json = #"{"wallpaperKind":"dynamic","dynamicWallpaper":"dynamic-orbs","background":"nebula","slideshow":{"interval":"hourly","themes":["nebula"]},"dynamicSlideshow":{"interval":"custom","themes":["dynamic-orbs","dynamic-cosmos","dynamic-horizon","dynamic-corona","nebula"],"order":"shuffle","customSeconds":45}}"#
+        let profile = try JSONDecoder().decode(DisplayProfile.self, from: Data(json.utf8))
+        #expect(profile.dynamicWallpaper == .corona)
+        #expect(profile.activeWallpaperID == "dynamic-corona")
+        #expect(profile.dynamicSlideshow.themes == ["dynamic-corona", "dynamic-cosmos", "nebula"])
+        #expect(profile.dynamicSlideshow.seconds == 45 && profile.dynamicSlideshow.order == .shuffle)
+        #expect(profile.background == "nebula" && profile.slideshow.interval == .hourly)
+        #expect(BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: profile.dynamicSlideshow.themes) == ["dynamic-cosmos", "dynamic-corona"])
+        #expect(BackgroundPolicy.wallpaperIDs(kind: .still, selected: ["dynamic-orbs"]).isEmpty)
+        #expect(try JSONDecoder().decode(DisplayProfile.self, from: JSONEncoder().encode(profile)) == profile)
+    }
+
+    @Test("动态壁纸旧标识可解析，新编码只写新标识；未知项不误触发全选")
+    func dynamicWallpaperIdentifierCompatibility() throws {
+        let old = try JSONDecoder().decode(DynamicWallpaper.self, from: Data(#""dynamic-orbs""#.utf8))
+        #expect(old == .corona)
+        #expect(String(decoding: try JSONEncoder().encode(old), as: UTF8.self) == #""dynamic-corona""#)
+        #expect(DynamicWallpaper.resolve("dynamic-orbs") == .corona)
+        #expect(DynamicWallpaper.resolve("dynamic-horizon") == .corona)
+        let oldHorizon = try JSONDecoder().decode(DynamicWallpaper.self, from: Data(#""dynamic-horizon""#.utf8))
+        #expect(oldHorizon == .corona)
+        #expect(DynamicWallpaper.resolve("dynamic-ocean") == .ocean)
+        #expect(DynamicWallpaper.resolve("unknown") == nil)
+        #expect(BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: ["dynamic-orbs", "dynamic-orbs"]) == ["dynamic-corona"])
+        #expect(BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: ["unknown", "nebula"]).isEmpty)
     }
 
     @Test("动态随机轮播一轮覆盖场景，切换分类后只从新目录抽取")
@@ -332,7 +363,7 @@ struct BackgroundMotionPolicyTests {
         #expect(profile.background == "nebula" && profile.slideshow.themes == ["nebula"])
         #expect(profile.activeSlideshow.interval == .off)
         profile.activeWallpaperID = "dynamic-cosmos"
-        profile.activeSlideshow = SlideshowConfig(interval: .custom, themes: ["dynamic-cosmos", "dynamic-orbs"], order: .shuffle, customSeconds: 25)
+        profile.activeSlideshow = SlideshowConfig(interval: .custom, themes: ["dynamic-cosmos", "dynamic-corona"], order: .shuffle, customSeconds: 25)
         let savedDynamic = profile.activeSlideshow
         profile.wallpaperKind = .still
         #expect(profile.activeWallpaperID == "nebula")

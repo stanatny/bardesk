@@ -3,8 +3,8 @@ import MetalKit
 import QuartzCore
 import SwiftUI
 
-/// 独立的动态壁纸：每个像素均由场景着色器生成，下面不垫主题照片。
-/// 24fps、半分辨率渲染；暂停后保留当前帧，冷启动暂停时也会绘制一帧。
+/// 动态壁纸把内置高质量纹理作为场景材质，在材质内部做流动、折射和等离子变化。
+/// 24fps、半分辨率渲染；不是图片整体平移或缩放，暂停后保留当前帧。
 struct ProceduralWallpaperView: NSViewRepresentable {
   let scene: DynamicWallpaper
   let speed: Double
@@ -30,6 +30,9 @@ final class ProceduralWallpaperMetalView: MTKView {
 
   private var queue: MTLCommandQueue?
   private var pipeline: MTLRenderPipelineState?
+  /// 单次只持有当前场景的一张 1920×480 纹理，避免四组材质同时占用 GPU 内存。
+  private var material: MTLTexture?
+  private var materialScene: DynamicWallpaper?
   private var scene: DynamicWallpaper = .aurora
   private var speed: Float = 1
   private var canRender = true
@@ -100,6 +103,7 @@ final class ProceduralWallpaperMetalView: MTKView {
 
   func update(scene: DynamicWallpaper, speed: Double, paused: Bool, renderingAllowed: Bool) {
     canRender = renderingAllowed
+    if materialScene != scene { loadMaterial(scene) }
     if self.scene != scene {
       self.scene = scene
       clock = 0
@@ -109,6 +113,34 @@ final class ProceduralWallpaperMetalView: MTKView {
     self.speed = Float(min(3, max(0.25, speed.isFinite ? speed : 1)))
     wantsPause = paused
     applyPausedState()
+  }
+
+  /// 内置长条材质固定上限为 1920×480；其它窗口比例在着色器中按 cover 居中取样。
+  private func loadMaterial(_ scene: DynamicWallpaper) {
+    guard let device,
+      let image = BackdropImageStore.image(
+        theme: DynamicWallpaperMaterial.themeName(for: scene),
+        viewport: CGSize(width: 1920, height: 480), scale: 1, regular: false)
+    else {
+      fail("dynamic wallpaper material missing: \(scene.rawValue)")
+      return
+    }
+    do {
+      material = try MTKTextureLoader(device: device).newTexture(
+        cgImage: image,
+        options: [
+          .SRGB: false,
+          .origin: MTKTextureLoader.Origin.topLeft.rawValue,
+          .generateMipmaps: false,
+        ])
+      materialScene = scene
+      needsFrozenFrame = true
+      Log.info(
+        "dynamic wallpaper material loaded scene=\(scene.rawValue) size=\(image.width)x\(image.height)"
+      )
+    } catch {
+      fail("dynamic wallpaper material failed: \(error)")
+    }
   }
 
   private func applyPausedState() {
@@ -155,18 +187,20 @@ final class ProceduralWallpaperMetalView: MTKView {
   private var sceneIndex: Float {
     switch scene {
     case .aurora: return 0
-    case .orbs: return 1
-    case .cosmos: return 2
+    case .cosmos: return 1
+    case .corona: return 2
+    case .ocean: return 3
     }
   }
 
-  /// 三套独立场景：域扭曲丝带、带折射高光的浮动球体、流动星云与多层星点。
-  /// 所有形态随时间变化，既不采样主题图片，也不使用图片平移或缩放。
+  /// 极光幕帘、星云气体、太阳日冕和深海折射各有独立的局部变形场。
+  /// 纹理只承载场景材质；星底与日冕暗盘尽量保持稳定，不给前景增加离散装饰。
   static let shaderSource = """
     #include <metal_stdlib>
     using namespace metal;
     struct Uniforms { float4 screen; };
     struct VertexOut { float4 position [[position]]; float2 uv; };
+    constexpr sampler materialSampler(coord::normalized, address::clamp_to_edge, filter::linear);
 
     vertex VertexOut wallpaper_vertex(uint vid [[vertex_id]]) {
         float2 p = float2((vid << 1) & 2, vid & 2);
@@ -196,108 +230,127 @@ final class ProceduralWallpaperMetalView: MTKView {
         }
         return n;
     }
+    float luminance(float3 color) { return dot(color, float3(0.2126,0.7152,0.0722)); }
+    float saturation(float3 color) { return max(max(color.r,color.g),color.b) - min(min(color.r,color.g),color.b); }
+    float2 coverUV(float2 uv, float viewportAspect, float materialAspect) {
+        float2 topDown = float2(uv.x, 1.0 - uv.y);
+        float2 scale = viewportAspect < materialAspect
+                     ? float2(viewportAspect / materialAspect, 1.0)
+                     : float2(1.0, materialAspect / viewportAspect);
+        return (topDown - 0.5) * scale + 0.5;
+    }
+    float3 sampleMaterial(texture2d<float> image, float2 uv) {
+        return image.sample(materialSampler, clamp(uv,float2(0.001),float2(0.999))).rgb;
+    }
     float3 finishColor(float3 color, float2 uv) {
-        float vignette = 1.0 - 0.32 * dot(uv - 0.5, uv - 0.5);
-        return (1.0 - exp(-max(color, 0.0) * 1.12)) * vignette;
+        float vignette = 1.0 - 0.16 * dot(uv - 0.5, uv - 0.5);
+        return clamp(color * vignette, 0.0, 1.0);
     }
 
-    float3 aurora(float2 uv, float aspect, float t) {
-        float2 p = float2(uv.x * aspect, uv.y);
-        float n = fbm(p * 0.95 + float2(t * 0.105, -t * 0.08));
-        float warp = 0.14 * sin(uv.x * 6.0 + t * 0.43)
-                   + 0.065 * sin(uv.x * 13.0 - t * 0.34) + 0.29 * (n - 0.46);
-        float y = uv.y + warp;
-        float3 color = float3(0.006, 0.014, 0.031);
-        float3 tones[3] = { float3(0.02, 0.95, 0.62), float3(0.04, 0.43, 1.0), float3(0.65, 0.15, 0.92) };
-        for (int k = 0; k < 3; k++) {
-            float f = float(k);
-            float center = 0.25 + 0.23 * f + 0.055 * sin(uv.x * 5.0 + f * 2.1 + t * 0.31);
-            float width = 0.060 + 0.024 * sin(uv.x * 8.0 - t * 0.5 + f);
-            float d = (y - center) / width;
-            float silk = exp(-d * d * 0.72);
-            float edge = exp(-pow((abs(y - center) - width * 0.58) / 0.012, 2.0));
-            float light = 0.66 + 0.34 * sin(uv.x * 9.0 - t * 0.72 + f * 1.9);
-            float3 hue = mix(tones[k], tones[(k + 1) % 3], 0.34 + 0.28 * sin(uv.x * 3.0 + t * 0.2));
-            color += hue * (silk * 1.18 + edge * 0.16) * light;
-            color += tones[k] * exp(-d * d * 0.10) * 0.09;
-        }
-        color *= 0.78 + 0.22 * smoothstep(0.0, 1.0, uv.x);
-        return finishColor(color, uv);
+    // 极光只在有色幕帘中变形和传播亮度，暗星底仍采样原位。
+    float3 aurora(texture2d<float> image, float2 uv, float2 q, float materialAspect, float t) {
+        float3 base = sampleMaterial(image,q);
+        float curtain = smoothstep(0.018,0.16,saturation(base)) * smoothstep(0.025,0.17,luminance(base));
+        float2 p = float2(q.x * materialAspect,q.y);
+        float wave = sin(p.x * 2.25 + t * 0.42 + 0.45 * sin(p.y * 3.2 - t * 0.19));
+        float fiber = sin(p.x * 8.5 - t * 0.66 + p.y * 2.0);
+        float2 deformation = float2(0.0037 * sin(p.y * 4.0 + t * 0.31),
+                                    0.024 * wave + 0.0065 * fiber);
+        float3 flowing = sampleMaterial(image,q + deformation * curtain);
+        float radiance = 0.96 + 0.16 * sin(p.x * 3.3 - t * 0.52 + p.y * 1.1);
+        float3 color = mix(base,flowing,curtain * 0.94);
+        color *= 1.0 + curtain * (radiance - 1.0);
+        color += float3(0.004,0.018,0.021) * curtain * (0.5 + 0.5 * fiber) * 0.42;
+        return finishColor(color,uv);
     }
 
-    float3 orbs(float2 uv, float aspect, float t) {
-        float2 p = float2(uv.x * aspect, uv.y);
-        float3 color = float3(0.006, 0.009, 0.025);
-        float3 tones[6] = { float3(0.03,0.8,0.82), float3(0.22,0.35,1.0), float3(0.9,0.22,0.56),
-                            float3(0.14,0.86,0.63), float3(0.74,0.34,1.0), float3(0.08,0.52,1.0) };
-        for (int k = 0; k < 6; k++) {
-            float f = float(k), phase = f * 2.39996;
-            float2 c = float2((0.11 + 0.158 * f + 0.055 * sin(t * 0.29 + phase)) * aspect,
-                             0.49 + 0.26 * sin(t * 0.22 + phase));
-            float radius = 0.21 + 0.10 * (0.5 + 0.5 * sin(phase * 2.7));
-            float2 q = (p - c) / radius;
-            float d = length(q);
-            float3 tint = mix(tones[k], tones[(k + 1) % 6], 0.24 + 0.20 * sin(t * 0.17 + phase));
-            color += tint * exp(-d * d * 1.65) * 0.085;
-            if (d < 1.08) {
-                float surface = 1.0 - smoothstep(0.975, 1.025, d);
-                float z = sqrt(max(0.0, 1.0 - min(d * d, 1.0)));
-                float3 normal = normalize(float3(q, z));
-                float fresnel = pow(1.0 - z, 2.5);
-                float refraction = 0.5 + 0.5 * sin(q.x * 3.8 + q.y * 2.4 + z * 6.0 + t * 0.45 + phase);
-                float highlight = pow(max(0.0, dot(normal, normalize(float3(-0.45,0.65,1.0)))), 35.0);
-                float rim = exp(-pow((d - 0.935) / 0.034, 2.0));
-                float3 glass = tint * (0.08 + 0.28 * refraction + 0.60 * fresnel);
-                glass += mix(tint, float3(0.9,0.98,1.0), 0.64) * rim * 0.65;
-                glass += float3(0.75,0.92,1.0) * highlight * 1.4;
-                color += glass * surface;
-            }
-        }
-        return finishColor(color, uv);
+    // 星云气体在非均匀速度场中翻涌；白色恒星保持原位，只加很轻的深度闪烁。
+    float3 cosmos(texture2d<float> image, float2 uv, float2 q, float materialAspect, float t) {
+        float3 base = sampleMaterial(image,q);
+        float2 p = float2(q.x * materialAspect,q.y);
+        float gas = smoothstep(0.015,0.13,saturation(base)) * smoothstep(0.025,0.18,luminance(base));
+        float2 flow = float2(fbm(p * 1.45 + float2(t * 0.085,-t * 0.06)),
+                             fbm(p * 1.62 + float2(-t * 0.068,t * 0.055) + 8.1)) - 0.47;
+        float2 warp = flow * float2(0.026,0.078);
+        float3 moving = sampleMaterial(image,q + warp * gas);
+        float3 color = mix(base,moving,gas * 0.94);
+        float pulse = 0.92 + 0.15 * fbm(p * 2.0 + float2(t * 0.11,t * 0.05));
+        color *= 1.0 + gas * (pulse - 1.0);
+        float star = smoothstep(0.28,0.72,luminance(base)) * (1.0 - smoothstep(0.07,0.22,saturation(base)));
+        float twinkle = 0.96 + 0.04 * sin(t * 0.60 + q.x * 32.0 + q.y * 49.0);
+        color = mix(color,base * twinkle,star);
+        return finishColor(color,uv);
     }
 
-    float starLayer(float2 p, float t, float density, float threshold, float drift) {
-        float2 grid = (p + float2(t * drift, t * drift * 0.38)) * density;
-        float2 cell = floor(grid), local = fract(grid);
-        float rnd = hash21(cell);
-        float2 offset = float2(hash21(cell + 8.3), hash21(cell + 41.1)) * 0.60 + 0.20;
-        float radius = length(local - offset);
-        float star = exp(-radius * radius * 165.0) * step(threshold, rnd);
-        float twinkle = 0.58 + 0.42 * sin(t * (0.7 + rnd) + rnd * 71.0);
-        return star * twinkle;
-    }
-    float3 cosmos(float2 uv, float aspect, float t) {
-        float2 p = float2(uv.x * aspect, uv.y);
-        float2 drift = float2(t * 0.045, -t * 0.028);
-        float2 bend = float2(fbm(p * 1.15 + drift), fbm(p * 1.15 - drift + 6.73));
-        float cloud = fbm(p * 2.1 + bend * 1.9 + drift);
-        float filaments = fbm(p * 4.2 - bend * 1.4 - drift * 1.2);
-        float axis = uv.y - (0.44 + 0.17 * sin(uv.x * 4.0 + t * 0.13));
-        float band = exp(-axis * axis * 7.0);
-        float gas = smoothstep(0.30, 0.83, cloud) * band;
-        float knots = pow(max(0.0, filaments), 3.5) * gas;
-        float3 deepBlue = float3(0.07,0.20,0.70);
-        float3 violet = float3(0.54,0.14,0.73);
-        float3 rose = float3(0.96,0.29,0.52);
-        float3 color = float3(0.006,0.008,0.025);
-        color += mix(deepBlue, violet, smoothstep(0.22,0.83, bend.x)) * gas * 1.65;
-        color += mix(violet, rose, bend.y) * knots * 2.3;
-        float stars = starLayer(p, t, 48.0, 0.986, 0.009)
-                    + starLayer(p, t, 25.0, 0.991, -0.014) * 1.3;
-        color += float3(0.64,0.79,1.0) * stars;
-        return finishColor(color, uv);
+    // 太阳暗盘保持原图几何；极坐标变形仅作用于盘外等离子与日冕光丝。
+    float3 corona(texture2d<float> image, float2 uv, float2 q, float materialAspect, float t) {
+        float3 base = sampleMaterial(image,q);
+        float2 center = float2(0.731,0.531);
+        float2 p = (q - center) * float2(materialAspect,1.0);
+        float radius = length(p);
+        float angle = atan2(p.y,p.x);
+        float plasma = smoothstep(0.302,0.333,radius) * (1.0 - smoothstep(0.86,1.42,radius));
+        float turbulence = fbm(float2(angle * 3.2 + t * 0.16,radius * 9.0 - t * 0.19));
+        float rotate = 0.027 * t + 0.033 * sin(angle * 4.0 - t * 0.41 + radius * 6.0);
+        float targetAngle = angle + plasma * rotate;
+        float targetRadius = radius + plasma * (0.016 * sin(angle * 10.0 - t * 0.81)
+                                                + 0.020 * (turbulence - 0.45));
+        float2 materialUV = center + float2(cos(targetAngle),sin(targetAngle)) * targetRadius / float2(materialAspect,1.0);
+        float3 moving = sampleMaterial(image,materialUV);
+        float3 color = mix(base,moving,plasma);
+        float heat = (0.88 + 0.16 * turbulence + 0.10 * sin(angle * 7.0 - t * 0.56));
+        color *= 1.0 + plasma * (heat - 1.0);
+        // 原图右侧耀斑局部压亮，保留丝状纹理而不把网络/存储读数洗白。
+        float2 flare = (q - float2(0.804,0.448)) * float2(materialAspect,1.0);
+        float localFlare = exp(-dot(flare,flare) / 0.060);
+        float highlight = smoothstep(0.34,0.90,luminance(color));
+        color /= 1.0 + localFlare * highlight * 0.58;
+        return finishColor(color,uv);
     }
 
-    fragment float4 wallpaper_fragment(VertexOut in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {
-        float2 uv = in.uv;
-        float aspect = u.screen.x / max(1.0, u.screen.y);
+    // 深海材质内部做波面折射，顶部光束缓慢变动；不增加新的粒子群。
+    float3 ocean(texture2d<float> image, float2 uv, float2 q, float materialAspect, float t) {
+        float2 p = float2(q.x * materialAspect,q.y);
+        float wave = sin(p.x * 2.15 - t * 0.46 + 0.55 * sin(p.y * 4.2 + t * 0.22));
+        float counter = sin(p.x * 4.1 + p.y * 3.2 + t * 0.31);
+        float2 refraction = float2(0.0055 * wave,0.009 * counter) * (0.42 + 0.58 * q.y);
+        float2 at = q + refraction;
+        float2 texel = 1.0 / float2(image.get_width(),image.get_height());
+        float3 center = sampleMaterial(image,at);
+        float3 softened = (center * 2.0 + sampleMaterial(image,at + float2(texel.x * 1.4,0))
+                          + sampleMaterial(image,at - float2(texel.x * 1.4,0))
+                          + sampleMaterial(image,at + float2(0,texel.y * 1.4))
+                          + sampleMaterial(image,at - float2(0,texel.y * 1.4))) / 6.0;
+        float microLight = smoothstep(0.12,0.45,luminance(center));
+        float3 color = mix(center,softened,0.24 + 0.22 * microLight);
+        float2 beam = (q - float2(0.50,-0.045)) * float2(materialAspect,1.0);
+        float angle = atan2(beam.x,max(beam.y,0.015));
+        float rays = sin(angle * 28.0 - t * 0.38 + 0.30 * sin(t * 0.17 + q.x * 4.0));
+        float top = 1.0 - smoothstep(0.08,0.70,q.y);
+        float brightness = 0.94 + 0.13 * rays * top;
+        color *= brightness;
+        color *= 0.94 - 0.10 * microLight;
+        return finishColor(color,uv);
+    }
+
+    fragment float4 wallpaper_fragment(VertexOut in [[stage_in]], constant Uniforms &u [[buffer(0)]],
+                                        texture2d<float> image [[texture(0)]]) {
+        float viewportAspect = u.screen.x / max(1.0,u.screen.y);
+        float materialAspect = float(image.get_width()) / max(1.0,float(image.get_height()));
+        float2 q = coverUV(in.uv,viewportAspect,materialAspect);
         float t = u.screen.z;
         int scene = int(u.screen.w + 0.5);
         float3 color;
-        if (scene == 1) color = orbs(uv, aspect, t);
-        else if (scene == 2) color = cosmos(uv, aspect, t);
-        else color = aurora(uv, aspect, t);
-        return float4(color, 1.0);
+        if (scene == 1) color = cosmos(image,in.uv,q,materialAspect,t);
+        else if (scene == 2) {
+            // 将暗盘中心放在画幅右缘附近，不与前景圆形仪表竞争。
+            float coverScaleX = min(1.0,viewportAspect / materialAspect);
+            q.x -= 0.47 * coverScaleX - 0.231;
+            color = corona(image,in.uv,q,materialAspect,t);
+        }
+        else if (scene == 3) color = ocean(image,in.uv,q,materialAspect,t);
+        else color = aurora(image,in.uv,q,materialAspect,t);
+        return float4(color,1.0);
     }
     """
 }
@@ -306,7 +359,7 @@ extension ProceduralWallpaperMetalView: MTKViewDelegate {
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
   func draw(in view: MTKView) {
-    guard canRender, let pipeline, let queue, let drawable = currentDrawable,
+    guard canRender, let pipeline, let queue, let material, let drawable = currentDrawable,
       let pass = currentRenderPassDescriptor, let command = queue.makeCommandBuffer(),
       let encoder = command.makeRenderCommandEncoder(descriptor: pass)
     else { return }
@@ -319,6 +372,7 @@ extension ProceduralWallpaperMetalView: MTKViewDelegate {
       screen: SIMD4(Float(drawableSize.width), Float(drawableSize.height), clock, sceneIndex))
     encoder.setRenderPipelineState(pipeline)
     encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+    encoder.setFragmentTexture(material, index: 0)
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     encoder.endEncoding()
     command.present(drawable)
@@ -327,78 +381,33 @@ extension ProceduralWallpaperMetalView: MTKViewDelegate {
   }
 }
 
-/// 动态场景的静态海报：用于图库缩略图、离屏渲染和无 Metal 设备的同场景回退。
-/// 它只描绘对应动态壁纸的构图；不会读取静态照片图库。
+/// 动态场景使用的材质来源。预览与运行态共用同一张纹理，避免缩略图失真。
+private enum DynamicWallpaperMaterial {
+  static func themeName(for scene: DynamicWallpaper) -> String {
+    switch scene {
+    case .aurora: return BackgroundTheme.aurora.rawValue
+    case .cosmos: return BackgroundTheme.nebula.rawValue
+    case .corona: return BackgroundTheme.solarCorona.rawValue
+    case .ocean: return BackgroundTheme.abyss.rawValue
+    }
+  }
+}
+
+/// 静态海报使用运行时相同的源材质；图库卡片与无 Metal 回退保持真实构图。
 struct DynamicWallpaperPoster: View {
   let scene: DynamicWallpaper
 
   var body: some View {
-    GeometryReader { geo in
-      let w = geo.size.width
-      let h = geo.size.height
+    GeometryReader { geometry in
+      let aspect = geometry.size.width / max(1, geometry.size.height)
+      let coverScaleX = min(1, aspect / 4)
+      let shift = scene == .corona ? 0.47 - 0.231 / max(0.01, coverScaleX) : 0
       ZStack {
         Color(red: 0.008, green: 0.012, blue: 0.03)
-        switch scene {
-        case .aurora:
-          ForEach(0..<3, id: \.self) { i in
-            Capsule()
-              .fill(
-                LinearGradient(colors: ribbonColors(i), startPoint: .leading, endPoint: .trailing)
-              )
-              .frame(width: w * 1.35, height: h * 0.25)
-              .rotationEffect(.degrees(-11 + Double(i) * 5))
-              .blur(radius: max(2, h * 0.035))
-              .offset(x: w * 0.08, y: h * (-0.26 + Double(i) * 0.25))
-          }
-        case .orbs:
-          ForEach(0..<6, id: \.self) { i in
-            let diameter = h * (0.42 + Double(i % 3) * 0.09)
-            Circle()
-              .fill(
-                RadialGradient(
-                  colors: [
-                    .white.opacity(0.55), orbColor(i).opacity(0.12), orbColor(i).opacity(0.65),
-                  ],
-                  center: .topLeading, startRadius: 0, endRadius: diameter * 0.60)
-              )
-              .overlay(Circle().stroke(orbColor(i).opacity(0.85), lineWidth: max(0.6, h * 0.003)))
-              .frame(width: diameter, height: diameter)
-              .position(
-                x: w * (0.11 + Double(i) * 0.158), y: h * (0.49 + 0.26 * sin(Double(i) * 2.39996)))
-          }
-        case .cosmos:
-          Ellipse()
-            .fill(
-              LinearGradient(
-                colors: [.blue, .purple, .pink], startPoint: .leading, endPoint: .trailing)
-            )
-            .frame(width: w * 1.15, height: h * 0.65)
-            .rotationEffect(.degrees(-14))
-            .blur(radius: max(5, h * 0.13))
-            .opacity(0.65)
-          ForEach(0..<34, id: \.self) { i in
-            Circle().fill(Color.white.opacity(0.25 + Double(i % 4) * 0.18))
-              .frame(width: max(1, h * 0.004), height: max(1, h * 0.004))
-              .position(
-                x: w * fract(Double(i) * 0.618034 + 0.12), y: h * fract(Double(i) * 0.414214 + 0.26)
-              )
-          }
-        }
+        BackdropImage(theme: DynamicWallpaperMaterial.themeName(for: scene), regular: false)
+          .offset(x: shift * geometry.size.width)
       }
-      .frame(width: w, height: h)
       .clipped()
     }
-  }
-
-  private func fract(_ value: Double) -> Double { value - floor(value) }
-  private func ribbonColors(_ i: Int) -> [Color] {
-    switch i {
-    case 0: return [Color(red: 0.01, green: 0.18, blue: 0.17), .mint, .cyan, .blue]
-    case 1: return [.blue, .cyan, .indigo, .purple]
-    default: return [.indigo, .purple, .pink.opacity(0.6)]
-    }
-  }
-  private func orbColor(_ i: Int) -> Color {
-    [.cyan, .blue, .pink, .mint, .purple, .blue][i % 6]
   }
 }

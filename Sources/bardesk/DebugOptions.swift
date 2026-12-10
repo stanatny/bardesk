@@ -29,7 +29,7 @@ enum BardeskDefaults {
 /// | `BARDESK_PREVIEW_DATA=1` | 注入固定样例数据（含电池充电模拟态） |
 /// | `BARDESK_LANG=en\|zhHans` | 界面语言 |
 /// | `BARDESK_SCREEN=0\|main` | 直接绑定目标屏，不弹选屏面板、不写入绑定 |
-/// | `BARDESK_WALLPAPER_KIND=still\|dynamic` / `BARDESK_DYNAMIC_WALLPAPER=aurora\|orbs\|cosmos` | 壁纸类型与动态场景 |
+/// | `BARDESK_WALLPAPER_KIND=still\|dynamic` / `BARDESK_DYNAMIC_WALLPAPER=aurora\|cosmos\|corona\|ocean` | 壁纸类型与动态场景 |
 /// | `BARDESK_MOTION=still\|subtle\|shader\|video` | 背景动效档位（不写入设置） |
 /// | `BARDESK_MOTION_SPEED=2` / `BARDESK_DIMMING=0.8` | 动效流速 / 暗化遮罩强度 |
 /// | `BARDESK_SLIDESHOW=off\|15m\|30m\|1h\|custom\|wake` | 轮播间隔 |
@@ -120,7 +120,7 @@ struct LaunchOverrides {
             networkPreference = nil
         }
         wallpaperKind = env["BARDESK_WALLPAPER_KIND"].flatMap(WallpaperKind.init(rawValue:))
-        dynamicWallpaper = env["BARDESK_DYNAMIC_WALLPAPER"].flatMap { DynamicWallpaper(rawValue: $0) ?? DynamicWallpaper(rawValue: "dynamic-" + $0) }
+        dynamicWallpaper = env["BARDESK_DYNAMIC_WALLPAPER"].flatMap { DynamicWallpaper.resolve($0) ?? DynamicWallpaper.resolve("dynamic-" + $0) }
         motion = env["BARDESK_MOTION"].flatMap(BackgroundMotion.init(rawValue:))
         motionSpeed = env["BARDESK_MOTION_SPEED"].flatMap(Double.init)
         dimming = env["BARDESK_DIMMING"].flatMap(Double.init)

@@ -47,7 +47,7 @@ enum L10nKey: String, CaseIterable {
     case menuNextBackground, menuUpdateAvailable, menuCheckUpdates, menuCheckUpdatesFormat
     case menuUnlockWindow, menuLockWindow, menuBackgroundSettings, menuAbout
     case aboutDescription, aboutVersion, aboutBuild, aboutProject
-    case backgroundType, backgroundDynamic, backgroundStill, dynamicAurora, dynamicOrbs, dynamicCosmos
+    case backgroundType, backgroundDynamic, backgroundStill, dynamicAurora, dynamicCosmos, dynamicCorona, dynamicOcean
     case backgroundPausedHidden, backgroundDynamicPlaying, backgroundFrozenLowPower, backgroundFrozenReduceMotion, backgroundFrozenUnavailable, backgroundTypeSlideshowHint
     case menuPreferences, menuOpenLog, menuQuit, menuCheckAuto, menuCheckManual
     case prefsWindowTitle, pickerWindowTitle, pickerTitle, pickerBody, pickerMain, pickerRecommended, pickerPoints, pickerRetina, pickerChoose
@@ -151,7 +151,8 @@ struct L10nTable: Equatable {
         case .backgroundDynamic: return "动态壁纸"
         case .backgroundStill: return "静态壁纸"
         case .dynamicAurora: return "流动极光"
-        case .dynamicOrbs: return "悬浮光球"
+        case .dynamicCorona: return "日冕风暴"
+        case .dynamicOcean: return "深海流光"
         case .dynamicCosmos: return "宇宙星云"
         case .backgroundPausedHidden: return "仪表盘隐藏：暂停动画"
         case .backgroundDynamicPlaying: return "正在播放"
@@ -436,7 +437,8 @@ struct L10nTable: Equatable {
         case .backgroundDynamic: return "Dynamic wallpapers"
         case .backgroundStill: return "Still wallpapers"
         case .dynamicAurora: return "Flowing Aurora"
-        case .dynamicOrbs: return "Floating Orbs"
+        case .dynamicCorona: return "Solar Corona"
+        case .dynamicOcean: return "Ocean Glow"
         case .dynamicCosmos: return "Cosmic Nebula"
         case .backgroundPausedHidden: return "Dashboard hidden: animation paused"
         case .backgroundDynamicPlaying: return "Playing"
@@ -842,7 +844,8 @@ extension DynamicWallpaper {
     func title(_ t: L10nTable) -> String {
         switch self {
         case .aurora: return t.t(.dynamicAurora)
-        case .orbs: return t.t(.dynamicOrbs)
+        case .corona: return t.t(.dynamicCorona)
+        case .ocean: return t.t(.dynamicOcean)
         case .cosmos: return t.t(.dynamicCosmos)
         }
     }

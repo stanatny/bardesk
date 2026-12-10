@@ -996,7 +996,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func switchDynamicWallpaper(_ sender: NSMenuItem) {
-        guard let scene = (sender.representedObject as? String).flatMap(DynamicWallpaper.init(rawValue:)),
+        guard let scene = (sender.representedObject as? String).flatMap(DynamicWallpaper.resolve),
               let id = binder.target?.displayID else { return }
         profiles.update(for: id) {
             $0.wallpaperKind = .dynamic
