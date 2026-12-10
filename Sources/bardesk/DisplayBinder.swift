@@ -21,7 +21,7 @@ enum LayoutPreset: String, CaseIterable, Identifiable, Codable {
         case .lite4: return [.clock, .cpu, .memory, .network]
         case .classic5: return [.clock, .cpu, .memory, .network, .disk]
         case .dev6: return [.clock, .cpu, .gpu, .memory, .thermalPower, .network]
-        case .wide4x2: return [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .power, .thermal]
+        case .wide4x2: return [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .power, .thermalPower]
         }
     }
 }
@@ -115,11 +115,19 @@ struct DisplayProfile: Codable, Equatable {
     var dynamicWallpaper: DynamicWallpaper = .aurora
     var skin: Skin = .dial           // 旧配置缺少该字段时默认 A「刻度台」
     // v0.2.0 新增；旧档缺少这些字段时按默认组件与自动网格处理
-    var enabledWidgets: [WidgetID] = []        // 未进入自定义时，空列表沿用旧档的默认组件规则
+    var enabledWidgets: [WidgetID] = [] {      // 未进入自定义时，空列表沿用旧档的默认组件规则
+        didSet { enabledWidgets = WidgetID.canonicalList(enabledWidgets) }
+    }
     var customLayout: Bool = false            // 区分「未配置」与用户明确关闭全部组件
-    var widgetOrder: [WidgetID] = []          // 编辑目录的完整顺序；停用组件保留原位置
-    var forcedWidgets: Set<WidgetID> = []      // 用户明确要求显示的组件（如台式机上仍显示电池）
-    var widgetSpans: [WidgetID: Int] = [:]     // 占用列宽（1 或 2），缺省 1
+    var widgetOrder: [WidgetID] = [] {         // 编辑目录的完整顺序；停用组件保留原位置
+        didSet { widgetOrder = WidgetID.canonicalList(widgetOrder) }
+    }
+    var forcedWidgets: Set<WidgetID> = [] {    // 用户明确要求显示的组件（如台式机上仍显示电池）
+        didSet { forcedWidgets = Set(forcedWidgets.map(\.canonical)) }
+    }
+    var widgetSpans: [WidgetID: Int] = [:] {    // 占用列宽（1 或 2），缺省 1
+        didSet { widgetSpans = WidgetID.canonicalSpans(widgetSpans) }
+    }
     var preset: LayoutPreset? = nil            // 最近应用的预设；手动改动后变为 nil（自定义）
     var gridColumns: Int = 0                   // 0 = 自动
     var gridRows: Int = 0                      // 0 = 自动
@@ -163,7 +171,7 @@ struct DisplayProfile: Codable, Equatable {
         if let rawSpans = try? c.decodeIfPresent([String: Int].self, forKey: .widgetSpans) {
             widgetSpans = rawSpans.reduce(into: [:]) { result, entry in
                 if let id = WidgetID(rawValue: entry.key), entry.value == 2 {
-                    result[id] = 2
+                    result[id.canonical] = 2
                 }
             }
         }
@@ -240,14 +248,13 @@ struct DisplayProfile: Codable, Equatable {
 
     private static func decodeWidgetList(_ raw: [String]?) -> [WidgetID] {
         guard let raw else { return [] }
-        var seen = Set<WidgetID>()
-        return raw.compactMap { WidgetID(rawValue: $0) }.filter { seen.insert($0).inserted }
+        return WidgetID.canonicalList(raw.compactMap { WidgetID(rawValue: $0) })
     }
 
     /// 默认组件：窄副屏经典 5 格；宽屏 4×2 全量
     static func defaultWidgets(for layout: LayoutMode) -> [WidgetID] {
         layout == .regular
-            ? [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .power, .thermal]
+            ? [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .power, .thermalPower]
             : [.clock, .cpu, .memory, .network, .disk]
     }
 
@@ -304,6 +311,7 @@ struct DisplayProfile: Codable, Equatable {
     /// 开启组件：按编辑目录恢复原位；电池视为用户明确要求显示（台式机上不再自动隐藏）；
     /// 手动改动后布局预设记为自定义
     mutating func enableWidget(_ id: WidgetID, layout: LayoutMode) {
+        let id = id.canonical
         widgetOrder = editableWidgets(layout: layout)
         let active = Set(explicitWidgets(layout: layout) + [id])
         enabledWidgets = widgetOrder.filter { active.contains($0) }
@@ -317,6 +325,7 @@ struct DisplayProfile: Codable, Equatable {
     /// 关闭组件（对应数据源随即停止采样）；允许全部关闭，保留背景与完整编辑目录。
     @discardableResult
     mutating func disableWidget(_ id: WidgetID, layout: LayoutMode) -> Bool {
+        let id = id.canonical
         var list = explicitWidgets(layout: layout)
         guard list.contains(id) else { return false }
         widgetOrder = editableWidgets(layout: layout)

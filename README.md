@@ -16,7 +16,7 @@ Turn any display — an ultra-wide strip monitor under your main screen, or the 
 - **Separate dynamic and still wallpapers.** Dynamic has four backgrounds: Flowing Aurora, Cosmic Nebula, Solar Corona and Ocean Glow, plus local video playback. Bundled artwork supplies their texture; local deformation, light and material changes create the animation. The four-background set is under visual review. Still has the bundled photo themes, solid color and your own image. Each type remembers its own selection and rotation settings per display. Auto-switch stays within the selected type, with sequential or shuffle order and 15 / 30 / 60 minute, wake or custom 10-second–24-hour intervals. Dynamic scenes freeze under low power or Reduce Motion and pause while hidden or asleep.
 - **Pinned on top.** The dashboard covers the whole display, including the menu bar and Dock, and stays above other apps. Toggle "Stay on top" off to use it as a normal window.
 - **Global hotkey.** `⌥ Esc` (configurable) shows or hides the dashboard from any app.
-- **Live metrics, low footprint.** Clock, per-core CPU, unified memory, network status and throughput, disk, GPU, battery, system power, power + temperature, temperature + fan — ten widgets in all. Enable only what you need and only those are sampled. Load-colored elements turn green → yellow → red at 60 % / 85 %.
+- **Live metrics, low footprint.** Clock, per-core CPU, unified memory, network status and throughput, disk, GPU, battery, thermals + power, and power history — nine widgets in all. The combined thermal tile includes fan speed and temperature zones; the history tile shows a 30-second power trend. Enable only what you need and only those are sampled. Load-colored elements turn green → yellow → red at 60 % / 85 %.
 - **Silent updates.** bardesk checks GitHub Releases in the background and never posts system notifications: a small dot on the menu bar icon and a highlighted menu item appear when a new version is ready. The download is verified against its checksum and code signature, swapped in atomically, and rolled back automatically if the swap fails.
 - **Native, lightweight build.** Pure Swift (SwiftUI + AppKit), Swift Package, no Xcode project, no third-party runtime dependencies. Runs on Apple Silicon Macs with macOS 14 or later.
 
@@ -52,14 +52,14 @@ On first launch bardesk asks which display to cover (hover a row to flash that s
 Everything lives in the menu bar icon:
 
 - **Show / hide** — `⌥ Esc`
-- **Switch skin** — Dial or Matrix
-- **Background** — separate Dynamic and Still menus; *Motion & Auto-switch…* opens the galleries, video import and rotation settings
+- **Skin** — Dial or Matrix
+- **Background** — separate Dynamic and Still menus, each with *Auto-switch* above the fixed wallpapers. Picking a wallpaper pauses that type's rotation; enabling Auto-switch restores its saved interval, order and selection. *Motion & Auto-switch…* opens the galleries, video import and rotation settings
 - **Screen** — move the dashboard to another display, or *Choose display again…*
 - **Stay on top** — cover the menu bar and other apps, or behave like a normal window
 - **Language / 界面语言** — System, 简体中文 or English, applied immediately
 - **Check for update** — version information is in *About bardesk…*
 - **Widget Layout…** — `⌘ ,`, opens widget presets, Custom mode, widget toggles, order, column spans, grid and scaling. Background & Screen holds canvas and motion settings; General holds language, stay on top, launch at login, refresh interval, network mode, hotkey and software updates
-- **Open log file** — `~/Library/Logs/bardesk/bardesk.log`
+- **About bardesk** — app icon, version, build and developer information
 - **Quit**
 
 ![Skin A on a regular display](docs/assets/readme/skin-a-regular.png)
@@ -68,7 +68,7 @@ Everything lives in the menu bar icon:
 
 **Strip layout (1920×480 and other ultra-wide panels)** — one row (or several) of equal cells. Four presets — Lite (4), Classic (5), Developer (6) and Wide 4×2 — plus an explicit Custom mode. Choose Custom to edit the current layout, enable any widget, drag enabled widgets into order, let one span two columns, or set the column and row counts by hand. Every available widget stays in the editor after it is disabled, so it can be added back. Turning off every widget keeps an empty Custom layout, including after restart.
 
-**Regular layout (standard displays)** — large clock header with day/week progress, then a grid that can hold all ten widgets.
+**Regular layout (standard displays)** — large clock header with day/week progress, then a grid that can hold all nine widgets.
 
 **Custom canvas** — instead of covering the whole display, dock a window of a given size to any of nine anchor points, with an offset and a corner radius. Unlock it to drag or resize, lock it again, and the position is remembered per display.
 

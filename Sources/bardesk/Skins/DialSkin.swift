@@ -1249,6 +1249,7 @@ struct DialSkinPage: View {
             GeometryReader { geo in
                 dialStage(placement.widget, avail: geo.size)
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
+                    .help(placement.widget.canonical == .thermalPower ? ThermalMetrics.zoneSummary(metrics.snapshot.thermal.channels) : "")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             dialReadout(placement.widget)
@@ -1286,7 +1287,7 @@ struct DialSkinPage: View {
     @ViewBuilder
     private func dialStage(_ id: WidgetID, avail: CGSize) -> some View {
         let s = metrics.snapshot
-        switch id {
+        switch id.canonical {
         case .clock:
             let e = entry()
             DialClock(
@@ -1378,7 +1379,7 @@ struct DialSkinPage: View {
     private func dialReadout(_ id: WidgetID) -> some View {
         let s = metrics.snapshot
         let num = numSize
-        switch id {
+        switch id.canonical {
         case .clock:
             let e = entry()
             Readout(value: String(format: "%02d:%02d", e.hour, e.minute), unit: "", color: Color(red: 0.87, green: 0.94, blue: 1.0), numberSize: num * 1.08, alignment: .center)
@@ -1488,7 +1489,7 @@ struct DialSkinPage: View {
     /// 单元格副文案
     private func dialCaption(_ id: WidgetID) -> String {
         let s = metrics.snapshot
-        switch id {
+        switch id.canonical {
         case .clock:
             let e = entry()
             return "\(e.monthDay) · \(e.weekday)"
@@ -1513,8 +1514,13 @@ struct DialSkinPage: View {
         case .battery:
             return batteryCaption(s.battery)
         case .thermalPower:
-            // 设计板 01（5 列）写「风扇 1650 RPM · 热压力正常」，设计板 05（6 列窄屏）只写「正常」
-            if narrowColumns { return "\(fanText(s)) · \(pressureShortText(s.thermal.pressure))" }
+            // 主表已显示温度、功耗、风扇与热压力，底部补充芯片分区。
+            if !s.thermal.channels.isEmpty {
+                return ThermalMetrics.zoneSummary(s.thermal.channels, limit: narrowColumns || grid.columns >= 5 ? 3 : 5)
+            }
+            if let peak = s.thermal.socPeakCelsius {
+                return l10n.f(.thermalCaption, Int(peak.rounded()), fanText(s))
+            }
             return "\(fanText(s)) · \(pressureLongText(s.thermal.pressure))"
         case .power:
             if let peak = s.power.peak30s {

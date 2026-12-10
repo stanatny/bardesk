@@ -45,7 +45,7 @@ enum L10nKey: String, CaseIterable {
     case menuSkin, menuBackground, menuScreens, menuLayout, menuReselectScreen, menuKeepOnTop
     case menuSwitchSkin, menuQuickBackground
     case menuNextBackground, menuUpdateAvailable, menuCheckUpdates, menuCheckUpdatesFormat
-    case menuUnlockWindow, menuLockWindow, menuBackgroundSettings, menuAbout
+    case menuUnlockWindow, menuLockWindow, menuBackgroundSettings, menuAbout, menuAutoSwitch
     case aboutDescription, aboutVersion, aboutBuild, aboutProject, aboutDeveloper
     case backgroundType, backgroundDynamic, backgroundStill, dynamicAurora, dynamicCosmos, dynamicCorona, dynamicOcean
     case backgroundPausedHidden, backgroundDynamicPlaying, backgroundFrozenLowPower, backgroundFrozenReduceMotion, backgroundFrozenUnavailable, backgroundTypeSlideshowHint
@@ -212,8 +212,8 @@ struct L10nTable: Equatable {
         case .diskTitle: return "存储"
         case .gpuTitle: return "图形处理器"
         case .batteryTitle: return "电池"
-        case .thermalPowerTitle: return "功耗与温度"
-        case .powerTitle: return "整机功耗"
+        case .thermalPowerTitle: return "温控与功耗"
+        case .powerTitle: return "功耗走势"
         case .thermalTitle: return "温度与风扇"
         case .gpuShortTitle: return "图形"
         case .thermalPowerShortTitle: return "温控功耗"
@@ -224,7 +224,7 @@ struct L10nTable: Equatable {
         case .diskSummary: return "启动卷占用"
         case .gpuSummary: return "渲染负载 + 瓦片管线 + 显存"
         case .batterySummary: return "电量、充放电功率与健康度"
-        case .thermalPowerSummary: return "窄副屏合并为 1 格"
+        case .thermalPowerSummary: return "温度分区、风扇与实时功耗"
         case .powerSummary: return "整机功耗与 30 秒走势"
         case .thermalSummary: return "SoC 温度分区与风扇转速"
         case .cpuCaption: return "平均负载 · %d 核心"
@@ -356,6 +356,7 @@ struct L10nTable: Equatable {
         case .guardSection: return "动态节能护栏"
         case .guardBody: return "老板键隐藏 / 锁屏自动静帧；低电量自动切静态"
         case .slideshowSection: return "自动切换背景"
+        case .menuAutoSwitch: return "自动切换"
         case .slideshowOrder: return "切换顺序"
         case .slideshowSequential: return "顺序"
         case .slideshowShuffle: return "随机"
@@ -501,11 +502,11 @@ struct L10nTable: Equatable {
         case .diskTitle: return "Storage"
         case .gpuTitle: return "GPU"
         case .batteryTitle: return "Battery"
-        case .thermalPowerTitle: return "Power & Temp"
-        case .powerTitle: return "System Power"
+        case .thermalPowerTitle: return "Thermals & Power"
+        case .powerTitle: return "Power History"
         case .thermalTitle: return "Temp & Fan"
         case .gpuShortTitle: return "GPU"
-        case .thermalPowerShortTitle: return "Power & temp"
+        case .thermalPowerShortTitle: return "Thermals"
         case .clockSummary: return "12-hour three-hand dial with a 24-hour day ring"
         case .cpuSummary: return "live load of every core"
         case .memorySummary: return "unified memory usage"
@@ -513,7 +514,7 @@ struct L10nTable: Equatable {
         case .diskSummary: return "startup volume usage"
         case .gpuSummary: return "render + tiler utilization and VRAM"
         case .batterySummary: return "charge, power draw and battery health"
-        case .thermalPowerSummary: return "combined tile for narrow strips"
+        case .thermalPowerSummary: return "temperature zones, fan and live power"
         case .powerSummary: return "system power with a 30-second trend"
         case .thermalSummary: return "SoC temperature zones and fan speed"
         case .cpuCaption: return "avg load · %d cores"
@@ -645,6 +646,7 @@ struct L10nTable: Equatable {
         case .guardSection: return "Power guardrails"
         case .guardBody: return "Hidden or locked: rendering pauses. On low power: falls back to still."
         case .slideshowSection: return "Auto-switch backgrounds"
+        case .menuAutoSwitch: return "Auto-switch"
         case .slideshowOrder: return "Order"
         case .slideshowSequential: return "Sequential"
         case .slideshowShuffle: return "Shuffle"

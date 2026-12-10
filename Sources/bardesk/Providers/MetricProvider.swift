@@ -79,6 +79,11 @@ struct ThermalMetrics: Equatable {
     var source: ThermalSource = .none
     var pressure: ThermalPressure = .unknown
     var channels: [ThermalChannel] = []   // 按温度降序，最多 5 路
+
+    /// 温控组件底部的紧凑分区读数；完整列表仍可在组件提示中查看。
+    static func zoneSummary(_ channels: [ThermalChannel], limit: Int = 5) -> String {
+        channels.prefix(max(0, limit)).map { "\($0.id) \(Int($0.celsius.rounded()))°" }.joined(separator: " · ")
+    }
 }
 
 /// 功耗历史：按时间戳保存最近采样，对外给出「最近 30 秒、每格 1 秒」的等宽序列

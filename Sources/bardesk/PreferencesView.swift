@@ -372,7 +372,6 @@ private struct WidgetRow: View {
         .disk: Color(red: 1.000, green: 0.831, blue: 0.612),
         .battery: Color(red: 0.737, green: 0.957, blue: 0.522),
         .power: Color(red: 1.000, green: 0.831, blue: 0.471),
-        .thermal: Color(red: 0.494, green: 0.910, blue: 1.000),
     ]
 
     var body: some View {
@@ -735,8 +734,7 @@ private struct CanvasBackgroundTab: View {
             ForEach([BackgroundTheme.solid] + BackgroundTheme.imageThemes, id: \.self) { theme in
                 ThemeCard(title: theme.title(l10n), selected: profile.background == theme.rawValue) {
                     profiles.update(for: targetID) {
-                        $0.wallpaperKind = .still
-                        $0.background = theme.rawValue
+                        $0.selectStillWallpaper(theme)
                     }
                 } content: {
                     cardArt(for: theme)
@@ -772,9 +770,7 @@ private struct CanvasBackgroundTab: View {
                         selected: !profile.usesVideoWallpaper && profile.dynamicWallpaper == scene
                     ) {
                         profiles.update(for: targetID) {
-                            $0.wallpaperKind = .dynamic
-                            $0.dynamicWallpaper = scene
-                            $0.backgroundMotion = .subtle
+                            $0.selectDynamicWallpaper(scene)
                         }
                     } content: {
                         DynamicWallpaperPoster(scene: scene)
@@ -1063,9 +1059,8 @@ private struct CanvasBackgroundTab: View {
                 profile.backgroundMotion = .video
                 profile.dynamicSlideshow.interval = .off
             } else {
-                profile.wallpaperKind = .still
                 profile.customImage = reference
-                profile.background = BackgroundTheme.customImage.rawValue
+                profile.selectStillWallpaper(.customImage)
             }
         }
         Log.info("custom background set kind=\(isVideo ? "video" : "image") file=\(reference.fileName)")

@@ -10,11 +10,30 @@ enum WidgetID: String, CaseIterable, Codable, Identifiable, Hashable {
     case disk
     case gpu
     case battery
-    case thermalPower   // 功耗与温度合并态（窄副屏推荐）
+    case thermalPower   // 温控与功耗的统一组件
     case power          // 整机功耗独立态（宽屏推荐）
-    case thermal        // 温度与风扇独立态（宽屏推荐）
+    case thermal        // 旧配置兼容 ID；运行时归并到 thermalPower
 
     var id: String { rawValue }
+
+    /// 旧温控组件保留解码能力，但不再作为可选目录项重复出现。
+    static let allCases: [WidgetID] = [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .thermalPower, .power]
+
+    var canonical: WidgetID { self == .thermal ? .thermalPower : self }
+
+    /// 合并别名时保留第一次出现的位置。
+    static func canonicalList(_ widgets: [WidgetID]) -> [WidgetID] {
+        var seen = Set<WidgetID>()
+        return widgets.map(\.canonical).filter { seen.insert($0).inserted }
+    }
+
+    /// 旧组件与新组件都设置列宽时保留较宽的一项。
+    static func canonicalSpans(_ spans: [WidgetID: Int]) -> [WidgetID: Int] {
+        spans.reduce(into: [:]) { result, entry in
+            let id = entry.key.canonical
+            if entry.value == 2 { result[id] = 2 }
+        }
+    }
 }
 
 /// 组件描述：声明固定 id、中英文标题与代号、依赖的数据源与默认列宽；
@@ -66,8 +85,6 @@ enum WidgetRegistry {
                          compactTitle: .thermalPowerShortTitle, codeDialCompact: "TDP"),
         WidgetDescriptor(id: .power, title: .powerTitle, summary: .powerSummary,
                          codeDial: "POWER", codeMatrix: "PWR", metrics: [.power], defaultSpan: 1, codeDialCompact: "PWR"),
-        WidgetDescriptor(id: .thermal, title: .thermalTitle, summary: .thermalSummary,
-                         codeDial: "THERMAL", codeMatrix: "THM", metrics: [.thermal, .fan], defaultSpan: 1, codeDialCompact: "THM"),
     ]
 
     static let byID: [WidgetID: WidgetDescriptor] = {
@@ -75,7 +92,7 @@ enum WidgetRegistry {
     }()
 
     static func descriptor(_ id: WidgetID) -> WidgetDescriptor {
-        byID[id] ?? all[0]
+        byID[id.canonical] ?? all[0]
     }
 
     /// 一组组件共同需要的数据源

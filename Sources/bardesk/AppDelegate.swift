@@ -252,22 +252,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let bgMenu = NSMenu()
         let dynamicItem = NSMenuItem(title: WallpaperKind.dynamic.title(t), action: nil, keyEquivalent: "")
         let dynamicMenu = NSMenu()
+        addAutoSwitchItem(to: dynamicMenu, kind: .dynamic, profile: currentProfile)
         for scene in DynamicWallpaper.allCases {
             let item = NSMenuItem(title: scene.title(t), action: #selector(switchDynamicWallpaper(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = scene.rawValue
-            item.state = currentProfile.wallpaperKind == .dynamic && !currentProfile.usesVideoWallpaper && currentProfile.dynamicWallpaper == scene ? .on : .off
+            item.state = currentProfile.wallpaperKind == .dynamic && !currentProfile.usesVideoWallpaper && !currentProfile.isAutoSwitching(.dynamic) && currentProfile.dynamicWallpaper == scene ? .on : .off
             dynamicMenu.addItem(item)
         }
         dynamicItem.submenu = dynamicMenu
         bgMenu.addItem(dynamicItem)
         let stillItem = NSMenuItem(title: WallpaperKind.still.title(t), action: nil, keyEquivalent: "")
         let stillMenu = NSMenu()
+        addAutoSwitchItem(to: stillMenu, kind: .still, profile: currentProfile)
         for theme in BackgroundTheme.pickerThemes(hasCustomImage: currentProfile.customImage != nil) {
             let item = NSMenuItem(title: theme.title(t), action: #selector(switchBackground(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = theme.rawValue
-            item.state = currentProfile.wallpaperKind == .still && theme.rawValue == currentProfile.background ? .on : .off
+            item.state = currentProfile.wallpaperKind == .still && !currentProfile.isAutoSwitching(.still) && theme.rawValue == currentProfile.background ? .on : .off
             stillMenu.addItem(item)
         }
         stillItem.submenu = stillMenu
@@ -361,6 +363,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.menu = menu
     }
 
+    private func addAutoSwitchItem(to menu: NSMenu, kind: WallpaperKind, profile: DisplayProfile) {
+        let item = NSMenuItem(title: l10n.t(.menuAutoSwitch), action: #selector(toggleBackgroundAutoSwitch(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = kind.rawValue
+        item.state = profile.isAutoSwitching(kind) ? .on : .off
+        item.isEnabled = binder.target != nil
+        menu.addItem(item)
+        menu.addItem(.separator())
+    }
+
     private func applyMenubarIcon(for appearance: NSAppearance) {
         let name = appearance.bestMatch(from: [.darkAqua, .aqua])
         guard name != menubarIconAppearance, let button = statusItem.button else { return }
@@ -382,6 +394,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.image = NSImage(systemSymbolName: "rectangle.bottomthird.inset.filled", accessibilityDescription: "bardesk")
             Log.warn("menubar icon resource missing, using symbol fallback")
         }
+    }
+
+    /// 按标题查找任意层级的子菜单，供调试截图定位。
+    private static func findSubmenu(titled title: String, in menu: NSMenu?) -> NSMenu? {
+        for item in menu?.items ?? [] {
+            if item.title == title, let submenu = item.submenu { return submenu }
+            if let submenu = findSubmenu(titled: title, in: item.submenu) { return submenu }
+        }
+        return nil
     }
 
     /// 视图树里的第一个滚动视图（偏好页自截前滚动用）
@@ -761,7 +782,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let menu: NSMenu
                 if target == "root" {
                     menu = self.statusItem.menu ?? NSMenu()
-                } else if let submenu = self.statusItem.menu?.items.first(where: { $0.title == target })?.submenu {
+                } else if let submenu = Self.findSubmenu(titled: target, in: self.statusItem.menu) {
                     menu = submenu
                 } else {
                     Log.warn("menu capture: no submenu titled \(target)")
@@ -992,19 +1013,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func switchBackground(_ sender: NSMenuItem) {
         guard let theme = (sender.representedObject as? String).flatMap(BackgroundTheme.init(rawValue:)),
               let id = binder.target?.displayID else { return }
-        profiles.update(for: id) { $0.wallpaperKind = .still; $0.background = theme.rawValue }
+        profiles.update(for: id) { $0.selectStillWallpaper(theme) }
         Log.info("background -> \(theme.rawValue) for display \(id)")
     }
 
     @objc private func switchDynamicWallpaper(_ sender: NSMenuItem) {
         guard let scene = (sender.representedObject as? String).flatMap(DynamicWallpaper.resolve),
               let id = binder.target?.displayID else { return }
-        profiles.update(for: id) {
-            $0.wallpaperKind = .dynamic
-            $0.dynamicWallpaper = scene
-            $0.backgroundMotion = .subtle
-        }
+        profiles.update(for: id) { $0.selectDynamicWallpaper(scene) }
         Log.info("dynamic wallpaper -> \(scene.rawValue) for display \(id)")
+    }
+
+    @objc private func toggleBackgroundAutoSwitch(_ sender: NSMenuItem) {
+        guard let kind = (sender.representedObject as? String).flatMap(WallpaperKind.init(rawValue:)),
+              let id = binder.target?.displayID else { return }
+        profiles.update(for: id) { $0.toggleAutoSwitch(kind) }
+        Log.info("background auto-switch toggled kind=\(kind.rawValue) for display \(id)")
     }
 
     @objc private func applyPreset(_ sender: NSMenuItem) {

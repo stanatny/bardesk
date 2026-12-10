@@ -932,6 +932,7 @@ struct MatrixSkinPage: View {
             GeometryReader { geo in
                 matrixStage(placement.widget, avail: geo.size)
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
+                    .help(placement.widget.canonical == .thermalPower ? ThermalMetrics.zoneSummary(metrics.snapshot.thermal.channels) : "")
             }
             .frame(maxWidth: .infinity)
             .frame(height: stageHeight)
@@ -970,7 +971,7 @@ struct MatrixSkinPage: View {
     @ViewBuilder
     private func matrixStage(_ id: WidgetID, avail: CGSize) -> some View {
         let s = metrics.snapshot
-        switch id {
+        switch id.canonical {
         case .clock:
             let e = entry()
             MatrixClock(hour: e.hour, minute: e.minute, color: MatrixPalette.clockWhite)
@@ -1075,7 +1076,7 @@ struct MatrixSkinPage: View {
     private func matrixReadout(_ id: WidgetID) -> some View {
         let s = metrics.snapshot
         let num = numSize
-        switch id {
+        switch id.canonical {
         case .clock:
             let e = entry()
             // 长条屏：舞台里已经是点阵时钟，读数区放 24 小时标尺（v0.1.2 的排法），不再把时间写第二遍
@@ -1183,7 +1184,7 @@ struct MatrixSkinPage: View {
     /// 标题顶部 2 px 语义色条
     private func ruleColor(_ id: WidgetID) -> Color {
         let s = metrics.snapshot
-        switch id {
+        switch id.canonical {
         case .clock:
             return MatrixPalette.clockWhite
         case .cpu:
@@ -1265,7 +1266,7 @@ struct MatrixSkinPage: View {
     /// 单元格注解
     private func matrixCaption(_ id: WidgetID) -> String {
         let s = metrics.snapshot
-        switch id {
+        switch id.canonical {
         case .clock:
             let e = entry()
             return "\(e.monthDay) · \(e.weekday)"
@@ -1298,6 +1299,13 @@ struct MatrixSkinPage: View {
         case .battery:
             return batteryCaption(s.battery)
         case .thermalPower:
+            // 三排监控条保留实时读数，底部补充原温控组件的芯片分区。
+            if !s.thermal.channels.isEmpty {
+                return ThermalMetrics.zoneSummary(s.thermal.channels, limit: narrowColumns || grid.columns >= 5 ? 3 : 5)
+            }
+            if let peak = s.thermal.socPeakCelsius {
+                return l10n.f(.thermalCaption, Int(peak.rounded()), fanText(s))
+            }
             return fanText(s)
         case .power:
             if let peak = s.power.peak30s {

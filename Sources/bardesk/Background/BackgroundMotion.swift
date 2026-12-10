@@ -93,7 +93,11 @@ struct SlideshowConfig: Codable, Equatable {
     static let customSecondsRange: ClosedRange<Double> = 10...86400
     static let transitionSecondsRange: ClosedRange<Double> = 0...10
     static let defaultTransitionSeconds: Double = 1.2
-    var interval: SlideshowInterval = .off
+    var interval: SlideshowInterval = .off {
+        didSet { if interval != .off { resumeInterval = interval } }
+    }
+    /// 暂停时保留最近的间隔，菜单再次开启后恢复；首次开启使用 15 分钟。
+    private(set) var resumeInterval: SlideshowInterval = .minutes15
     var themes: [String] = []
     var order: SlideshowOrder = .sequential
     var customSeconds: Double = 300
@@ -103,12 +107,13 @@ struct SlideshowConfig: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case interval, themes, order, customSeconds, transitionSeconds
+        case interval, resumeInterval, themes, order, customSeconds, transitionSeconds
     }
 
     init(interval: SlideshowInterval = .off, themes: [String] = [], order: SlideshowOrder = .sequential,
          customSeconds: Double = 300, transitionSeconds: Double = SlideshowConfig.defaultTransitionSeconds) {
         self.interval = interval
+        self.resumeInterval = interval == .off ? .minutes15 : interval
         self.themes = themes
         self.order = order
         self.customSeconds = Self.clampedSeconds(customSeconds)
@@ -119,6 +124,8 @@ struct SlideshowConfig: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         interval = (try? c.decodeIfPresent(SlideshowInterval.self, forKey: .interval)) ?? .off
+        let saved = (try? c.decodeIfPresent(SlideshowInterval.self, forKey: .resumeInterval)) ?? .minutes15
+        resumeInterval = interval != .off ? interval : (saved == .off ? .minutes15 : saved)
         themes = (try? c.decodeIfPresent([String].self, forKey: .themes)) ?? []
         order = (try? c.decodeIfPresent(SlideshowOrder.self, forKey: .order)) ?? .sequential
         customSeconds = Self.clampedSeconds((try? c.decodeIfPresent(Double.self, forKey: .customSeconds)) ?? 300)
@@ -128,6 +135,10 @@ struct SlideshowConfig: Codable, Equatable {
 
     var seconds: TimeInterval? {
         interval == .custom ? Self.clampedSeconds(customSeconds) : interval.seconds
+    }
+
+    mutating func resume() {
+        if interval == .off { interval = resumeInterval }
     }
 
     static func clampedSeconds(_ value: Double) -> Double {

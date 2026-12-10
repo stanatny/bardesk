@@ -99,6 +99,55 @@ struct DisplayProfileDecodingTests {
         #expect(profile.effectiveWidgets(layout: .compact, hasBattery: false) == [.clock, .gpu, .battery, .cpu])
     }
 
+    @Test("旧温控组件合并：保留首个位置、启用状态、强制显示与较宽列宽")
+    func legacyThermalWidgetsMergeLosslessly() throws {
+        let json = #"{"customLayout":true,"enabledWidgets":["cpu","thermal","power","thermalPower","memory"],"widgetOrder":["thermal","clock","power","thermalPower","cpu","memory"],"forcedWidgets":["thermal","thermalPower"],"widgetSpans":{"thermal":2,"thermalPower":1}}"#
+        let profile = try JSONDecoder().decode(DisplayProfile.self, from: Data(json.utf8))
+        #expect(profile.enabledWidgets == [.cpu, .thermalPower, .power, .memory])
+        #expect(profile.widgetOrder == [.thermalPower, .clock, .power, .cpu, .memory])
+        #expect(profile.forcedWidgets == [.thermalPower])
+        #expect(profile.widgetSpans == [.thermalPower: 2])
+        #expect(profile.requiredMetrics(layout: .compact, hasBattery: true) == [.cpu, .memory, .thermal, .power, .fan])
+        let restored = try JSONDecoder().decode(DisplayProfile.self, from: JSONEncoder().encode(profile))
+        #expect(restored == profile)
+    }
+
+    @Test("只有旧温控或停用旧温控时仍保留选择与重新启用入口")
+    func singleAndDisabledLegacyThermalMigrate() throws {
+        let enabled = try JSONDecoder().decode(DisplayProfile.self, from: Data(#"{"enabledWidgets":["thermal"]}"#.utf8))
+        #expect(enabled.orderedWidgets(layout: .compact) == [.thermalPower])
+        let disabled = try JSONDecoder().decode(DisplayProfile.self, from: Data(#"{"customLayout":true,"enabledWidgets":[],"widgetOrder":["thermal","cpu"],"widgetSpans":{"thermal":2}}"#.utf8))
+        #expect(disabled.orderedWidgets(layout: .compact).isEmpty)
+        #expect(disabled.editableWidgets(layout: .compact).first == .thermalPower)
+        #expect(disabled.widgetSpans[.thermalPower] == 2)
+        #expect(disabled.editableWidgets(layout: .compact).count == 9)
+        #expect(WidgetRegistry.all.count == 9)
+        #expect(WidgetRegistry.descriptor(.thermal).id == .thermalPower)
+    }
+
+    @Test("运行时旧 ID 同样归并；关闭后可以重新启用且不会重复")
+    func runtimeThermalAliasesRemainCanonical() {
+        var profile = DisplayProfile()
+        profile.enabledWidgets = [.clock, .thermal, .power, .thermalPower]
+        profile.widgetOrder = [.thermal, .clock, .thermalPower, .power]
+        profile.forcedWidgets = [.thermal, .thermalPower]
+        profile.widgetSpans = [.thermal: 2, .thermalPower: 1]
+        #expect(profile.enabledWidgets == [.clock, .thermalPower, .power])
+        #expect(profile.widgetOrder == [.thermalPower, .clock, .power])
+        #expect(profile.forcedWidgets == [.thermalPower])
+        #expect(profile.widgetSpans == [.thermalPower: 2])
+        profile.enableWidget(.thermal, layout: .compact)
+        #expect(profile.enabledWidgets.filter { $0 == .thermalPower }.count == 1)
+        let disabled = profile.disableWidget(.thermal, layout: .compact)
+        #expect(disabled)
+        #expect(!profile.enabledWidgets.contains(.thermalPower))
+        #expect(profile.forcedWidgets.isEmpty)
+        #expect(profile.widgetSpans.isEmpty)
+        profile.enableWidget(.thermalPower, layout: .compact)
+        #expect(profile.enabledWidgets.filter { $0 == .thermalPower }.count == 1)
+        #expect(profile.enabledWidgets.contains(.power))
+    }
+
     @Test("数据源集合只包含已启用组件所需的种类")
     func requiredMetricsFollowEnabledWidgets() {
         var profile = DisplayProfile()
@@ -203,7 +252,7 @@ struct WidgetListEditingTests {
         #expect(profile.preset == nil)
 
         profile.enableWidget(.thermal, layout: .compact)      // 默认顺序里排在最后的组件追加到末尾
-        #expect(profile.enabledWidgets == [.clock, .cpu, .memory, .thermal])
+        #expect(profile.enabledWidgets == [.clock, .cpu, .memory, .thermalPower])
     }
 
     @Test("在默认组件列表上开启新组件，会先把默认列表落实成显式列表")
@@ -322,7 +371,7 @@ struct GridLayoutEngineTests {
         #expect(grid.placements.count == 8)
         #expect(grid.placements.contains { $0.widget == .clock } == false)
         #expect(grid.placements.first { $0.widget == .gpu }?.row == 1)
-        #expect(grid.placements.first { $0.widget == .thermal }?.column == 3)
+        #expect(grid.placements.first { $0.widget == .thermalPower }?.column == 3)
     }
 
     @Test("宽屏 5 个组件排成 3+2 而不是 4 列留 3 个空位；6 个排 3×3")
