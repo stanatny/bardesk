@@ -1,9 +1,9 @@
-这是给测试用的预发布版（Alpha），不是正式版。
+This is a pre-release (alpha) build for testing, not a stable release.
 
-- 更新器不会提示这次发布：装着正式版的用户看不到它，装着上一版的机器上点「检查更新…」也不会看到。请手动下载安装。
-- 各个 Alpha 之间同样要手动下载安装；等正式版发布后，更新器会正常提示。
-- 它会覆盖「应用程序」里的 bardesk。想退回正式版，请从 Releases 页面下载上一版重新安装。
+- The in-app updater does not offer this release. People on a stable build will not see it, and "Check for Updates…" on an older build will not find it either. Install it manually.
+- Alpha builds are not offered to each other either. Once the stable version is out, the updater will offer it as usual.
+- It replaces the bardesk in Applications. To go back to the stable version, download the previous release from the Releases page and install it again.
 
-安装步骤与正式版相同：把 `bardesk.app` 拖进「应用程序」，首次启动被系统拦下后，到「系统设置 → 隐私与安全性」点「仍要打开」。
+Installation is the same as for a stable release: drag `bardesk.app` into Applications. The first launch is blocked by macOS; allow it in System Settings → Privacy & Security → Open Anyway.
 
-校验：`shasum -a 256 -c bardesk-<版本>-macOS-arm64.dmg.sha256`
+Verify the download: `shasum -a 256 -c bardesk-<version>-macOS-arm64.dmg.sha256`

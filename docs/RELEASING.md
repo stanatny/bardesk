@@ -23,6 +23,7 @@
 - **更新器不会提示任何预发布版**：它只看 `/releases/latest`（GitHub 只返回最新的非预发布版），并过滤 `prerelease == true`。所以装着正式版的用户不会被推到 Alpha；装着 Alpha 的机器在各个 Alpha 之间要手动下载安装，等正式版发布后会正常收到更新提示。
 - **发 Alpha 的步骤**：确认开发分支构建与测试通过 → 本地预演 `./scripts/package.sh && ./scripts/package-dmg.sh` → `git tag -a v0.2.0-alpha.N -m "bardesk v0.2.0-alpha.N — <一句话>" && git push origin v0.2.0-alpha.N` → 等 Actions → 按第 6 节第 5 步回收校验，并确认 Pre-release 标记。
 - **发出去过的 Alpha 不重用序号**：修好后发下一个序号；要撤回就按第 6 节删除 Release 与 tag。构建失败、没有产生 Release 的 tag 可以删除后重打同一个序号。
+- **Release 页面的说明用英文**：`.github/release-notes-prerelease.md` 是英文模板（单硕 2026-12-10 要求 Release 页面统一英文）；正式版的说明仍由 GitHub 从提交自动生成（英文）。
 - **打 tag 之前先在本地预演**（第 6 节第 2 步），并从预演包里启动一次。工作流的改动生效之后，还可以用手动触发（`workflow_dispatch`）在 runner 上做一次只构建不发布的预检；**生效之前不要手动触发**，旧的流程会直接拿分支名去建 Release（2026-12-10 误触发过一次，已及时取消，发布那一步没有执行）。
 
 ## 2. 脚本
