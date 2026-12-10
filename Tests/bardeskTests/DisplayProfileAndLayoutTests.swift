@@ -411,6 +411,40 @@ struct MetricModelTests {
         #expect(ThermalProvider.isSoCSensor("PMU tdev1") == false)
         #expect(ThermalProvider.channelLabel(family: "PMU tdev") == "PMU-V")
     }
+
+    @Test("分区名：三个集群键都对得上时是 CPU-P / CPU-E / GPU 加 PMU、SSD，每个集群取最高的一路")
+    func thermalZonesNamed() {
+        let keys = ThermalZones.clusterKeys(from: ["FNum", "Tp05", "Te07", "Tg01", "TH0a", "Tp0A", "Battery", "THSP", "Tp09"])
+        #expect(keys["Tp"] == ["Tp05", "Tp0A", "Tp09"])
+        #expect(keys["Te"] == ["Te07"])
+        #expect(keys["Tg"] == ["Tg01"])
+        #expect(keys["TH0"] == ["TH0a"])
+        #expect(ThermalZones.hasAllClusters(keys))
+        // 性能核里 5 °C 是占位值，取最高的 42.5
+        let values = ["Tp05": 41.0, "Tp0A": 5.0, "Tp09": 42.5, "Te07": 40.5, "Tg01": 39.8, "TH0a": 39.3]
+        let named = ThermalZones.channels(clusterKeys: keys, values: values, pmuCelsius: 58, ssdCelsius: nil)
+        #expect(named?.map(\.id) == ["CPU-P", "CPU-E", "GPU", "PMU", "SSD"])
+        #expect(named?.map(\.celsius) == [42.5, 40.5, 39.8, 58, 39.3])
+        // NAND 的读数优先于 SMC 的 TH0*
+        let withNand = ThermalZones.channels(clusterKeys: keys, values: values, pmuCelsius: 58, ssdCelsius: 44)
+        #expect(withNand?.last?.id == "SSD")
+        #expect(withNand?.last?.celsius == 44)
+        // 没有 PMU 也没有 SSD 时只剩三个集群
+        #expect(ThermalZones.channels(clusterKeys: keys, values: values, pmuCelsius: nil, ssdCelsius: nil)?.count == 4)
+    }
+
+    @Test("分区名：任何一个集群对不上就回退，不编造对应关系")
+    func thermalZonesFallBack() {
+        let keys = ThermalZones.clusterKeys(from: ["Tp05", "Te07", "TH0a"])
+        #expect(!ThermalZones.hasAllClusters(keys))
+        let values = ["Tp05": 41.0, "Te07": 40.5, "TH0a": 39.3]
+        #expect(ThermalZones.channels(clusterKeys: keys, values: values, pmuCelsius: 58, ssdCelsius: 44) == nil)
+        // 键在但读数无效（0 或超出范围）
+        let all = ThermalZones.clusterKeys(from: ["Tp05", "Te07", "Tg01"])
+        #expect(ThermalZones.channels(clusterKeys: all, values: ["Tp05": 41, "Te07": 40, "Tg01": 0], pmuCelsius: nil, ssdCelsius: nil) == nil)
+        #expect(ThermalZones.channels(clusterKeys: all, values: ["Tp05": 41, "Te07": 40, "Tg01": 400], pmuCelsius: nil, ssdCelsius: nil) == nil)
+        #expect(ThermalZones.channels(clusterKeys: [:], values: values, pmuCelsius: nil, ssdCelsius: nil) == nil)
+    }
 }
 
 @Suite("调试覆盖与样例数据")

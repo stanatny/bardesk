@@ -49,7 +49,8 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 - 系统接口经 `Sources/CBridge/`（C 桥接 target）调用，Swift 侧不直接声明私有符号；只使用只读命令。
 - AppleSMC 参数结构体必须恰好 80 字节（偏移见 `smc_bridge.c` 的 `_Static_assert`）。输入、输出必须是两块独立缓冲，复用同一块会让内核回写的状态码盖掉命令字节。读数据（子命令 5）前必须先读键信息（子命令 9）并回填 `dataSize / typeCode / attributes`。连接在进程内复用，不要每秒开关。
-- IOHID 温度：客户端必须先调度到某个 runloop 再取事件，否则进程崩溃；`IOHIDServiceClientCopyEvent` 的 field 参数必须传 0。全部 IOHID 调用固定在 `IOHIDThermalClient` 的专用线程上，其他线程只读加锁快照。传感器名只有 `PMU tdie*`、`PMU tdev*`、`NAND …` 这类原始名称，没有 CPU / GPU / ANE 的对应关系，不要编造。
+- 按序号枚举键表用只读子命令 8（`bd_smc_key_at_index`），键数读 `#KEY`（SMC 的整数是大端）。枚举只在采样线程上做一次（本机 2066 个键），不要放到主线程。
+- IOHID 温度：客户端必须先调度到某个 runloop 再取事件，否则进程崩溃；`IOHIDServiceClientCopyEvent` 的 field 参数必须传 0。全部 IOHID 调用固定在 `IOHIDThermalClient` 的专用线程上，其他线程只读加锁快照。IOHID 的传感器名只有 `PMU tdie*`、`PMU tdev*`、`NAND …` 这类原始名称。皮肤 B 的分区名（CPU-P / CPU-E / GPU / PMU / SSD）由 `ThermalZones` 按 AppleSMC 的集群温度键（`Tp*` / `Te*` / `Tg*`）对出来，三个集群缺任何一个就整组回退到原始家族名（D-037）；不要在别处硬编码别的对应关系。
 - macOS 27 SDK 已没有 `IOServiceGetMatchingIterator`；GPU 用 `IOServiceGetMatchingService` 取第一个 `IOAccelerator`。
 - 本机 CLT 的 SwiftPM 是新构建布局，`.build/release` 是指向 `out/Products/Release` 的符号链接；列目录前先解析符号链接并按目录 URL 处理，否则资源查找会静默失败。
 

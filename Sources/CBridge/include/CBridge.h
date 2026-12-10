@@ -36,6 +36,11 @@ int bd_smc_key_info(void *conn, uint32_t key, bd_smc_key_info_t *info);
 int bd_smc_read_bytes(void *conn, uint32_t key, const bd_smc_key_info_t *info,
                       uint8_t *out_bytes, uint32_t capacity, uint8_t *smc_status);
 
+/// 按序号读键名（只读子命令 8 = READ_INDEX）。index 取 0 到 #KEY 键数减 1。
+/// 返回 IOKit 返回码；这个序号没有键时 *out_key 为 0。键名以四字符码写进 *out_key，
+/// 可用 bd_smc_type_text 转成文本。
+int bd_smc_key_at_index(void *conn, uint32_t index, uint32_t *out_key);
+
 /// 把类型码转成可读四字符文本（如 "ui8 "、"flt "、fpe2），out 至少 5 字节并以 NUL 结尾。
 void bd_smc_type_text(uint32_t typeCode, char *out);
 

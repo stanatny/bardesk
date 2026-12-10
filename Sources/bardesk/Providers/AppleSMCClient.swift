@@ -148,6 +148,27 @@ final class AppleSMCClient {
         read(key)?.number
     }
 
+    /// 键表里的键数（`#KEY`，SMC 的整数是大端）；读不到或明显不合理时为 nil
+    func keyCount() -> Int? {
+        guard let count = readNumber("#KEY"), count > 0, count <= 8_192 else { return nil }
+        return Int(count)
+    }
+
+    /// 按序号取键名（只读子命令 READ_INDEX）；这个序号没有键时为 nil
+    func keyName(at index: Int) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let conn, index >= 0 else { return nil }
+        var code: UInt32 = 0
+        let rc = bd_smc_key_at_index(conn, UInt32(index), &code)
+        guard rc == 0, code != 0 else { return nil }
+        var buffer = [CChar](repeating: 0, count: 5)
+        bd_smc_type_text(code, &buffer)
+        let name = String(cString: buffer)
+        // 只接受可打印的 ASCII；读出来是乱码的序号当作没有键
+        return name.utf8.allSatisfy { (0x20...0x7E).contains($0) } ? name : nil
+    }
+
     private func warnOnce(_ message: String) {
         guard !missingLogged.contains(message) else { return }
         missingLogged.insert(message)

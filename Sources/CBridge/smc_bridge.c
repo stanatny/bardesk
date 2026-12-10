@@ -16,6 +16,7 @@
 #define BD_SMC_KERNEL_INDEX 2
 #define BD_SMC_CMD_READ_BYTES 5
 #define BD_SMC_CMD_READ_KEYINFO 9
+#define BD_SMC_CMD_READ_INDEX 8
 #define BD_SMC_STRUCT_SIZE 80
 
 // 与内核约定的 80 字节参数结构体（自然对齐即可得到 80 字节，下列断言钉死每个偏移）
@@ -115,6 +116,27 @@ int bd_smc_read_bytes(void *conn, uint32_t key, const bd_smc_key_info_t *info,
     if (count > 32) count = 32;
     if (count > capacity) count = capacity;
     memcpy(out_bytes, output.bytes, count);
+    return KERN_SUCCESS;
+}
+
+int bd_smc_key_at_index(void *conn, uint32_t index, uint32_t *out_key) {
+    if (!conn || !out_key) return KERN_INVALID_ARGUMENT;
+    *out_key = 0;
+
+    bd_smc_param_t input;
+    bd_smc_param_t output;
+    memset(&input, 0, sizeof(input));
+    memset(&output, 0, sizeof(output));
+    input.data32 = index;
+    input.data8 = BD_SMC_CMD_READ_INDEX;
+
+    size_t output_size = BD_SMC_STRUCT_SIZE;
+    kern_return_t kr = IOConnectCallStructMethod((io_connect_t)(uintptr_t)conn, BD_SMC_KERNEL_INDEX,
+                                                 &input, BD_SMC_STRUCT_SIZE, &output, &output_size);
+    if (kr != KERN_SUCCESS) return kr;
+    if (output.data8 != 0) return KERN_SUCCESS;   // 这个序号没有键
+
+    *out_key = output.key;
     return KERN_SUCCESS;
 }
 

@@ -4,12 +4,24 @@ import Foundation
 
 /// SoC 温度采集器：主用 IOHIDEventSystem 的 Apple Silicon PMU 传感器，
 /// 全部不可读时依次回退 AppleSMC 温度键与系统热压力。
+///
+/// 分区名（皮肤 B 的分区温控）：AppleSMC 里三个集群的温度键都对得上时用 CPU-P / CPU-E / GPU / PMU / SSD，
+/// 对不上就保留 IOHID 的原始家族名（规则与出处见 ThermalZones）。
 final class ThermalProvider: MetricProvider {
     let kind: MetricKind = .thermal
     let interval: TimeInterval
 
     private(set) var metrics = ThermalMetrics()
     private let smc = AppleSMCClient.shared
+    /// 键表里与分区有关的键；启动后枚举一次（采样在后台串行队列上跑，不会卡主线程）
+    private var clusterKeys: [String: [String]]?
+    /// 枚举失败的重试次数上限，避免每秒都去开关连接
+    private var discoveryAttempts = 0
+    /// 最近一次记进日志的分区名；名字集合变了才再记一次（IOHID 的读数会比 SMC 晚到几秒，PMU 可能后出现）
+    private var loggedZoneIDs: [String]?
+    private var loggedFallback = false
+    /// 对比与回归用：BARDESK_THERMAL_ZONES=off 强制走原始家族名
+    private let zonesDisabled = ProcessInfo.processInfo.environment["BARDESK_THERMAL_ZONES"] == "off"
 
     init(interval: TimeInterval) {
         self.interval = interval
@@ -30,13 +42,14 @@ final class ThermalProvider: MetricProvider {
 
         let sensors = IOHIDThermalClient.shared.latest
         let soc = sensors.filter { Self.isSoCSensor($0.name) && (10...120).contains($0.celsius) }
+        let raw = Self.channels(from: sensors)
         if !soc.isEmpty {
             // IOHID 线程刚启动的首几次采样可能还没有事件，此时自然落入下方回退
             next.source = .hid
             next.sensorCount = soc.count
             next.socCelsius = Self.round1(soc.map(\.celsius).reduce(0, +) / Double(soc.count))
             next.socPeakCelsius = Self.round1(soc.map(\.celsius).max() ?? 0)
-            next.channels = Self.channels(from: sensors)
+            next.channels = raw
         } else {
             for key in ["Tp09", "Tp01", "Tg05"] {
                 if let value = smc.readNumber(key), (10...150).contains(value) {
@@ -51,7 +64,57 @@ final class ThermalProvider: MetricProvider {
                 next.source = .thermalState
             }
         }
+        // 设计板 02 / 04 的分区名。PMU 取 IOHID 里最热的 PMU 家族均温，SSD 优先用 NAND 的读数
+        if !zonesDisabled {
+            let pmu = raw.filter { $0.id.hasPrefix("PMU") }.map(\.celsius).max()
+            let nand = raw.first { $0.id.hasPrefix("NAND") }?.celsius
+            if let zoned = zonedChannels(pmu: pmu, nand: nand) {
+                next.channels = zoned
+            }
+        }
         metrics = next
+    }
+
+    /// 读三个集群的温度键；键表对不上或读数无效时返回 nil
+    private func zonedChannels(pmu: Double?, nand: Double?) -> [ThermalChannel]? {
+        guard let keys = discoverClusterKeys(), ThermalZones.hasAllClusters(keys) else { return nil }
+        var values: [String: Double] = [:]
+        for list in keys.values {
+            for key in list {
+                if let value = smc.read(key), value.type == "flt ", let number = value.number {
+                    values[key] = number
+                }
+            }
+        }
+        let result = ThermalZones.channels(clusterKeys: keys, values: values, pmuCelsius: pmu, ssdCelsius: nand)
+        let ids = result?.map(\.id)
+        if ids != loggedZoneIDs {
+            loggedZoneIDs = ids
+            if let result {
+                Log.info("thermal zones named: " + result.map { "\($0.id)=\($0.celsius)" }.joined(separator: " "))
+            }
+        }
+        if result == nil, !loggedFallback {
+            loggedFallback = true
+            Log.info("thermal zones: cluster readings unavailable, keeping raw family names")
+        }
+        return result
+    }
+
+    /// 枚举一次键表，挑出 Tp / Te / Tg / TH0 开头的键；最多试 3 次
+    private func discoverClusterKeys() -> [String: [String]]? {
+        if let clusterKeys { return clusterKeys }
+        guard discoveryAttempts < 3 else { return nil }
+        discoveryAttempts += 1
+        guard smc.open(), let count = smc.keyCount() else { return nil }
+        var names: [String] = []
+        for index in 0..<count {
+            if let name = smc.keyName(at: index) { names.append(name) }
+        }
+        let found = ThermalZones.clusterKeys(from: names)
+        Log.info("thermal zone keys: Tp=\(found["Tp"]?.count ?? 0) Te=\(found["Te"]?.count ?? 0) Tg=\(found["Tg"]?.count ?? 0) TH0=\(found[ThermalZones.ssdPrefix]?.count ?? 0) (of \(count) keys)")
+        clusterKeys = found
+        return found
     }
 
     static func isSoCSensor(_ name: String) -> Bool {

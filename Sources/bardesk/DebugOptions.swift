@@ -25,6 +25,7 @@ enum BardeskDefaults {
 /// | `BARDESK_GRID_COLS` / `BARDESK_GRID_ROWS` | 手动行列（0 = 自动） |
 /// | `BARDESK_CANVAS=1920x480@bottom+0+0` | 自定义画布（`WxH@锚点+X+Y`，锚点可省略） |
 /// | `BARDESK_BATTERY=0\|1` | 模拟台式机 / 笔记本电池能力 |
+/// | `BARDESK_THERMAL_ZONES=off` | 分区温控不用 CPU-P / CPU-E / GPU 这套名字，强制显示原始传感器家族名（回归对比用） |
 /// | `BARDESK_PREVIEW_DATA=1` | 注入固定样例数据（含电池充电模拟态） |
 /// | `BARDESK_LANG=en\|zhHans` | 界面语言 |
 /// | `BARDESK_SCREEN=0\|main` | 直接绑定目标屏，不弹选屏面板、不写入绑定 |
@@ -35,7 +36,6 @@ enum BardeskDefaults {
 /// | `BARDESK_CUSTOM_IMAGE=/path/photo.jpg` | 自定义图片背景的源文件（不写入设置） |
 /// | `BARDESK_THEME_SWITCH_AT=2,4` | 启动后第 N 秒切到轮播序列的下一张（自截交叉淡化用） |
 /// | `BARDESK_MOTION_PARTS=bands,glow,motes` | 轻量动态只建指定的图层（逐层核对用） |
-/// | `BARDESK_SHADER_BANDS=0` | 着色器档不叠轻量光带（对比画面与 CPU 用；正常运行都叠） |
 /// | 以下 `BARDESK_UPDATE_*` 只用于演练更新流程（须运行打包后的 .app） | |
 /// | `BARDESK_UPDATE_API_URL=http://…/latest.json` | 替换 GitHub Releases 的 latest 接口地址 |
 /// | `BARDESK_UPDATE_NOW=1` | 启动 1 秒后就检查（正式流程是 10 秒） |
@@ -282,11 +282,12 @@ enum PreviewData {
         s.thermal.socCelsius = 58
         s.thermal.socPeakCelsius = 64
         s.thermal.channels = [
-            ThermalChannel(id: "PMU-D", celsius: 64),
-            ThermalChannel(id: "PMU-V", celsius: 61),
-            ThermalChannel(id: "NAND-T", celsius: 52),
-            ThermalChannel(id: "PMU2-D", celsius: 49),
-            ThermalChannel(id: "PMU2-V", celsius: 46),
+            // 与分区名对得上时的顺序一致：CPU-P、CPU-E、GPU、PMU、SSD
+            ThermalChannel(id: "CPU-P", celsius: 64),
+            ThermalChannel(id: "CPU-E", celsius: 61),
+            ThermalChannel(id: "GPU", celsius: 52),
+            ThermalChannel(id: "PMU", celsius: 49),
+            ThermalChannel(id: "SSD", celsius: 46),
         ]
 
         let trend: [Double] = [14, 15, 18, 22, 19, 25, 31, 29, 24, 21, 23, 27, 34, 38, 35, 30, 26, 24, 28, 32, 30, 27, 25, 29, 31, 28, 27, 29, 28, 28.4]
