@@ -802,7 +802,7 @@ struct MatrixSkinPage: View {
     }
     private var textScale: CGFloat { max(0.75, min(scale, 1.45)) }
     /// 画布基准单位：页首时钟等不按行数等分的元素使用
-    private var heroUnit: CGFloat { size.height / (isRegular ? 40 : 24) * CGFloat(scale) }
+    private var heroUnit: CGFloat { grid.heroUnit(canvas: size, scale: Double(scale)) }
     private var rowFactor: CGFloat {
         isRegular ? min(1, 2 / CGFloat(max(grid.rows, 1))) : 1 / CGFloat(max(grid.rows, 1))
     }
@@ -862,46 +862,66 @@ struct MatrixSkinPage: View {
         }
     }
 
-    /// 页首：左侧日期 + 大点阵时钟，右侧「本地时间」+ 时区 + 24H 标尺 + 芯片 / 内存 / 系统版本
+    /// 页首：左侧日期 + 大点阵时钟，右侧本地时间与硬件摘要；窄画布改为上下排列。
     private var hero: some View {
         let e = entry()
         let h = heroUnit
-        return HStack(alignment: .bottom, spacing: h * 3.0) {
-            VStack(alignment: .leading, spacing: h * 0.45) {
+        let narrow = size.width < 900
+        let date = Text("\(e.yearMonthDay) / \(e.weekday)")
+            .font(SkinText.zh(max(16, h * 0.78 * min(textScale, 1.15)), .semibold))
+            .lineLimit(1)
+            .foregroundColor(Color(red: 0.82, green: 0.84, blue: 0.78))
+        let chip = TopBarChip(text: versionChip, tint: Color(red: 0.70, green: 0.76, blue: 0.68), baseUnit: h * 0.85)
+        let clockBlock = VStack(alignment: .leading, spacing: h * 0.45) {
+            if narrow {
+                VStack(alignment: .leading, spacing: h * 0.45) {
+                    date
+                    chip
+                }
+            } else {
                 HStack(alignment: .firstTextBaseline, spacing: h * 0.7) {
-                    // 设计板 04：2026 年 12 月 09 日 / 星期三
-                    Text("\(e.yearMonthDay) / \(e.weekday)")
-                        .font(SkinText.zh(max(16, h * 0.78 * min(textScale, 1.15)), .semibold))
-                        .lineLimit(1)
-                        .foregroundColor(Color(red: 0.82, green: 0.84, blue: 0.78))
-                    TopBarChip(text: versionChip, tint: Color(red: 0.70, green: 0.76, blue: 0.68), baseUnit: h * 0.85)
+                    date
+                    chip
                 }
-                MatrixClock(hour: e.hour, minute: e.minute, color: MatrixPalette.clockWhite)
-                    .equatable()
-                    .frame(width: min(size.width * 0.36, h * 21.5), height: h * 5.8)
             }
-            Spacer(minLength: h * 2)
-            VStack(alignment: .leading, spacing: h * 0.42) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(l10n.t(.localTime))
-                        .font(SkinText.zh(max(17, h * 0.85), .bold))
-                        .foregroundColor(MatrixPalette.clockWhite)
-                    Spacer(minLength: h * 1.0)
-                    Text(HostHardwareInfo.utcOffset)
-                        .font(SkinText.caption(max(13, h * 0.64), .medium))
-                        .foregroundColor(MatrixPalette.axis)
-                }
-                Ruler24(hour: e.hour, minute: e.minute, labelSize: axisSize)
-                    .equatable()
-                Text("\(HostHardwareInfo.chipBrand) · \(HostHardwareInfo.memoryGB) GB · \(HostHardwareInfo.osLabel)")
+            MatrixClock(hour: e.hour, minute: e.minute, color: MatrixPalette.clockWhite)
+                .equatable()
+                .frame(width: min(size.width * 0.36, h * 21.5), height: h * 5.8)
+        }
+        let summaryBlock = VStack(alignment: .leading, spacing: h * 0.42) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(l10n.t(.localTime))
+                    .font(SkinText.zh(max(17, h * 0.85), .bold))
+                    .foregroundColor(MatrixPalette.clockWhite)
+                Spacer(minLength: h * 1.0)
+                Text(HostHardwareInfo.utcOffset)
                     .font(SkinText.caption(max(13, h * 0.64), .medium))
                     .foregroundColor(MatrixPalette.axis)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity, alignment: .center)
             }
-            .frame(maxWidth: min(size.width * 0.32, h * 18.5))
-            .padding(.bottom, h * 0.35)
+            Ruler24(hour: e.hour, minute: e.minute, labelSize: axisSize)
+                .equatable()
+            Text("\(HostHardwareInfo.chipBrand) · \(HostHardwareInfo.memoryGB) GB · \(HostHardwareInfo.osLabel)")
+                .font(SkinText.caption(max(13, h * 0.64), .medium))
+                .foregroundColor(MatrixPalette.axis)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .center)
+        }
+        return Group {
+            if narrow {
+                VStack(alignment: .leading, spacing: h) {
+                    clockBlock
+                    summaryBlock.frame(maxWidth: .infinity)
+                }
+            } else {
+                HStack(alignment: .bottom, spacing: h * 3.0) {
+                    clockBlock
+                    Spacer(minLength: h * 2)
+                    summaryBlock
+                        .frame(maxWidth: min(size.width * 0.32, h * 18.5))
+                        .padding(.bottom, h * 0.35)
+                }
+            }
         }
     }
 

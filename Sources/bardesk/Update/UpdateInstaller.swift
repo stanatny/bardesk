@@ -17,7 +17,7 @@ enum UpdateFailure: String {
     case installer
 }
 
-/// GitHub Releases 的 latest 接口响应（只取用得到的字段）
+/// GitHub Releases 发布记录（只取用得到的字段）
 struct ReleaseInfo: Decodable {
     struct Asset: Decodable, Equatable {
         let name: String

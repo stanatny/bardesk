@@ -57,7 +57,7 @@ check("A app 被换成新版", version("A-normal") == NEW, f"version={version('A
 check("A 脚本依次完成备份、移入、安装", all(k in script for k in ("previous version moved to backup", "new version moved into place", "update installed")))
 check("A 应用日志：发现更新、校验通过、启动脚本、以新版重启并确认已是最新",
       "update available version=0.2.0" in app and "update prepared version=0.2.0" in app and "update installer started" in app
-      and launches(app) == [OLD, NEW] and "up to date (latest=v0.2.0" in app,
+      and launches(app) == [OLD, NEW] and "update check: up to date current=0.2.0" in app,
       f"launches={launches(app)}")
 check("A 替换后的 app 能经 LaunchServices 启动", f"launch version={NEW}" in service and "up to date" in service,
       first_line(service, "launch version"))
@@ -87,7 +87,7 @@ for case, marker, title in (("D-rollback-post-swap", "fault injected: post-swap 
 
 # F draft
 app, script = read("F-draft", "bardesk-update.log"), read("F-draft", "update.log")
-check("F draft 发布不提示", version("F-draft") == OLD and "up to date (latest=v0.2.0" in app and not script,
+check("F draft 发布不提示", version("F-draft") == OLD and f"update check: up to date current={OLD}" in app and not script,
       first_line(app, "up to date"))
 
 # Q 隔离标记

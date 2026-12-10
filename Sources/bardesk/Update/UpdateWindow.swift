@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 更新窗口：新版本号、更新内容、下载进度与安装状态。全程不发系统通知。
+/// 更新窗口：手动检查立即展示状态；下载和安装必须由用户确认。全程不发系统通知。
 struct UpdateWindowView: View {
     @ObservedObject var updater: ReleaseUpdater
     @ObservedObject private var settings = AppSettings.shared
@@ -9,52 +9,86 @@ struct UpdateWindowView: View {
     let onLater: () -> Void
 
     private var l10n: L10nTable { L10nTable(lang: settings.resolvedLanguage) }
+    private var channel: UpdateChannel? { updater.currentVersion.flatMap { UpdateChannel(version: $0) } }
+
+    private var releaseNotesText: String {
+        guard let notes = updater.displayedUpdate?.notes, !notes.isEmpty else { return l10n.t(.updateNotesEmpty) }
+        return notes
+    }
+
+    private var channelText: String {
+        switch channel {
+        case .alpha: return l10n.t(.updateChannelAlpha)
+        case .stable: return l10n.t(.updateChannelStable)
+        case nil: return l10n.t(.updateChannelUnknown)
+        }
+    }
+
+    private var showsReleaseNotes: Bool {
+        switch updater.state {
+        case .available, .needsInstallableLocation, .downloading, .verifying, .installing: return true
+        default: return false
+        }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
             header
             Divider()
-            Text(l10n.t(.releaseNotes))
-                .font(.subheadline.weight(.semibold))
-            notes
-            statusArea
+            if showsReleaseNotes {
+                Text(l10n.t(.releaseNotes))
+                    .font(.subheadline.weight(.semibold))
+                notes
+                statusArea
+            } else {
+                resultArea
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            if let checkFailure = updater.lastCheckFailure, updater.state.available != nil {
+                Label(UpdateFailure.text(checkFailure.failure, detail: checkFailure.message, table: l10n), systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Divider()
             HStack {
                 Spacer()
                 buttons
             }
         }
-        .padding(20)
+        .padding(24)
         .frame(width: 540, height: 500)
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "arrow.down.circle.fill")
-                .font(.system(size: 30, weight: .regular))
-                .foregroundStyle(Color.accentColor)
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .center, spacing: 14) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 54, height: 54)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(l10n.t(.updateWindowTitle))
                     .font(.title3.weight(.semibold))
-                if let update = updater.state.available {
-                    Text(l10n.f(.updateVersionFormat, "v\(update.version)"))
+                if showsReleaseNotes, let update = updater.displayedUpdate {
+                    Text(l10n.f(.updateFoundFormat, "v\(update.version)"))
                         .font(.callout)
-                        .foregroundColor(.secondary)
                 }
                 if let current = updater.currentVersion {
                     Text(l10n.f(.updateCurrentVersion, "v\(current)"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
+                Text(channelText)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
             Spacer()
         }
     }
 
-    /// 更新内容（Release Notes）；太长时在框内滚动
+    /// 更新内容只在确有候选版本时展示；检查中、无更新和失败都有独立结果画面。
     private var notes: some View {
         ScrollView {
-            Text(updater.state.available?.notes ?? "")
+            Text(releaseNotesText)
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
@@ -63,10 +97,55 @@ struct UpdateWindowView: View {
     }
 
     @ViewBuilder
+    private var resultArea: some View {
+        switch updater.state {
+        case .checking:
+            VStack(spacing: 16) {
+                ProgressView().controlSize(.large)
+                Text(l10n.t(.checkingUpdate))
+                    .font(.title3.weight(.semibold))
+            }
+        case .upToDate:
+            VStack(spacing: 12) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 44))
+                    .foregroundColor(.green)
+                    .accessibilityHidden(true)
+                Text(l10n.t(.updateLatestTitle))
+                    .font(.title3.weight(.semibold))
+                Text(l10n.t(channel == .alpha ? .updateLatestAlpha : .updateLatestStable))
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+            }
+        case .failed(let failure, let detail):
+            VStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 40))
+                    .foregroundColor(.orange)
+                    .accessibilityHidden(true)
+                Text(l10n.t(.updateErrorTitle))
+                    .font(.title3.weight(.semibold))
+                Text(UpdateFailure.text(failure, detail: detail, table: l10n))
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        case .idle:
+            Text(l10n.t(.updateSection)).font(.title3.weight(.semibold))
+        default:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
     private var statusArea: some View {
         switch updater.state {
         case .available:
-            EmptyView()
+            Text(l10n.t(.updateInstallPrompt))
+                .font(.callout)
+                .foregroundColor(.secondary)
         case .needsInstallableLocation:
             Label(l10n.t(.updateReadOnlyHint), systemImage: "exclamationmark.triangle.fill")
                 .font(.callout)
@@ -87,12 +166,7 @@ struct UpdateWindowView: View {
                 ProgressView().controlSize(.small)
                 Text(l10n.t(.updateStageInstalling)).font(.callout)
             }
-        case .failed(let failure, let detail):
-            Label(UpdateFailure.text(failure, detail: detail, table: l10n), systemImage: "xmark.octagon.fill")
-                .font(.callout)
-                .foregroundColor(.red)
-                .fixedSize(horizontal: false, vertical: true)
-        case .idle, .checking, .upToDate:
+        default:
             EmptyView()
         }
     }
@@ -101,19 +175,36 @@ struct UpdateWindowView: View {
     private var buttons: some View {
         switch updater.state {
         case .available:
+            if updater.lastCheckFailure != nil {
+                Button(l10n.t(.updateRetry)) { updater.checkNow() }
+            }
             Button(l10n.t(.updateLater), action: onLater)
                 .keyboardShortcut(.cancelAction)
             Button(l10n.t(.updateDownloadAndInstall), action: onInstall)
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-        case .needsInstallableLocation, .failed:
-            Button(l10n.t(.updateLater), action: onLater)
-                .keyboardShortcut(.cancelAction)
+        case .failed:
+            closeButton
+            Button(l10n.t(.updateRetry)) { updater.checkNow() }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+        case .idle:
+            closeButton
+            Button(l10n.t(.checkNow)) { updater.checkNow() }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+        case .needsInstallableLocation, .checking:
+            closeButton
+        case .upToDate:
+            closeButton.keyboardShortcut(.defaultAction)
         case .downloading, .verifying, .installing:
             EmptyView()
-        case .idle, .checking, .upToDate:
-            Button(l10n.t(.updateLater), action: onLater)
         }
+    }
+
+    private var closeButton: some View {
+        Button(l10n.t(.updateClose), action: onLater)
+            .keyboardShortcut(.cancelAction)
     }
 }
 

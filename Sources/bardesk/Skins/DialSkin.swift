@@ -1092,7 +1092,7 @@ struct DialSkinPage: View {
 
     private var textScale: CGFloat { max(0.75, min(scale, 1.45)) }
     /// 画布基准单位：页首时钟、品牌栏等不按行数等分的元素使用
-    private var heroUnit: CGFloat { size.height / (isRegular ? 40 : 24) * CGFloat(scale) }
+    private var heroUnit: CGFloat { grid.heroUnit(canvas: size, scale: Double(scale)) }
     private var numSize: CGFloat { unit * (isRegular ? 2.45 : 3.05) * min(textScale, 1.24) }
     private var captionSize: CGFloat { max(14, unit * (isRegular ? 0.60 : 0.72) * min(textScale, isRegular ? 1.15 : 1.18)) }
     private var readoutHeight: CGFloat {
@@ -1160,66 +1160,82 @@ struct DialSkinPage: View {
         let second = Calendar.autoupdatingCurrent.component(.second, from: metrics.snapshot.date)
         let dayPct = Int(((Double(e.hour) * 60 + Double(e.minute)) / 1440.0 * 100.0).rounded())
         let isoWeekday = e.isoWeekdayIndex
-        return HStack(alignment: .center, spacing: h * 2.4) {
-            VStack(alignment: .leading, spacing: h * 0.25) {
-                // 设计板 03：星期三  2026.12.09（星期与日期之间隔得比一个空格宽）
-                HStack(alignment: .firstTextBaseline, spacing: h * 0.68) {
-                    Text(e.weekday)
-                    Text(e.dotYMD)
-                }
-                .font(SkinText.zh(max(15, h * 0.82 * min(textScale, 1.15)), .semibold))
-                .foregroundColor(Theme.text.opacity(0.92))
-                HStack(alignment: .firstTextBaseline, spacing: h * 0.16) {
-                    Text(String(format: "%02d:%02d", e.hour, e.minute))
-                        .font(SkinText.dialNumber(h * 5.4 * min(textScale, 1.2)))
-                        .monospacedDigit()
-                        .glow(Color(red: 0.90, green: 0.96, blue: 1.0), radius: h * 0.8)
-                    Text(String(format: ":%02d", second))
-                        .font(SkinText.dialNumber(h * 2.1 * min(textScale, 1.2)))
-                        .monospacedDigit()
-                        .foregroundColor(Color(red: 0.69, green: 0.76, blue: 0.86))
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+        let timeBlock = VStack(alignment: .leading, spacing: h * 0.25) {
+            // 设计板 03：星期三  2026.12.09（星期与日期之间隔得比一个空格宽）
+            HStack(alignment: .firstTextBaseline, spacing: h * 0.68) {
+                Text(e.weekday)
+                Text(e.dotYMD)
             }
-            Spacer(minLength: h)
-            DialClock(
-                hour: e.hour,
-                minute: e.minute,
-                size: h * 4.8,
-                staticSecond: staticRender ? second : nil
-            )
-            .equatable()
-            VStack(alignment: .leading, spacing: h * 0.48) {
-                HStack {
-                    Text(l10n.t(.todayProgress))
-                        .font(SkinText.zh(max(14, h * 0.60), .medium))
-                        .foregroundColor(Theme.textMuted)
-                    Spacer()
-                    Text("\(dayPct)%")
-                        .font(SkinText.caption(max(14, h * 0.60), .semibold))
-                        .monospacedDigit()
-                        .foregroundColor(Theme.text)
+            .font(SkinText.zh(max(15, h * 0.82 * min(textScale, 1.15)), .semibold))
+            .foregroundColor(Theme.text.opacity(0.92))
+            HStack(alignment: .firstTextBaseline, spacing: h * 0.16) {
+                Text(String(format: "%02d:%02d", e.hour, e.minute))
+                    .font(SkinText.dialNumber(h * 5.4 * min(textScale, 1.2)))
+                    .monospacedDigit()
+                    .glow(Color(red: 0.90, green: 0.96, blue: 1.0), radius: h * 0.8)
+                Text(String(format: ":%02d", second))
+                    .font(SkinText.dialNumber(h * 2.1 * min(textScale, 1.2)))
+                    .monospacedDigit()
+                    .foregroundColor(Color(red: 0.69, green: 0.76, blue: 0.86))
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        }
+        let clockBlock = DialClock(
+            hour: e.hour,
+            minute: e.minute,
+            size: h * 4.8,
+            staticSecond: staticRender ? second : nil
+        )
+        .equatable()
+        let progressBlock = VStack(alignment: .leading, spacing: h * 0.48) {
+            HStack {
+                Text(l10n.t(.todayProgress))
+                    .font(SkinText.zh(max(14, h * 0.60), .medium))
+                    .foregroundColor(Theme.textMuted)
+                Spacer()
+                Text("\(dayPct)%")
+                    .font(SkinText.caption(max(14, h * 0.60), .semibold))
+                    .monospacedDigit()
+                    .foregroundColor(Theme.text)
+            }
+            HStack {
+                Text(l10n.t(.weekProgress))
+                    .font(SkinText.zh(max(14, h * 0.60), .medium))
+                    .foregroundColor(Theme.textMuted)
+                Spacer()
+                Text("\(isoWeekday) / 7")
+                    .font(SkinText.caption(max(14, h * 0.60), .semibold))
+                    .monospacedDigit()
+                    .foregroundColor(Theme.text)
+            }
+            HStack(spacing: 5) {
+                ForEach(1...7, id: \.self) { day in
+                    Rectangle()
+                        .fill(day <= isoWeekday ? Color(red: 0.66, green: 0.78, blue: 0.86) : Theme.text.opacity(0.20))
+                        .frame(height: 4)
                 }
-                HStack {
-                    Text(l10n.t(.weekProgress))
-                        .font(SkinText.zh(max(14, h * 0.60), .medium))
-                        .foregroundColor(Theme.textMuted)
-                    Spacer()
-                    Text("\(isoWeekday) / 7")
-                        .font(SkinText.caption(max(14, h * 0.60), .semibold))
-                        .monospacedDigit()
-                        .foregroundColor(Theme.text)
-                }
-                HStack(spacing: 5) {
-                    ForEach(1...7, id: \.self) { day in
-                        Rectangle()
-                            .fill(day <= isoWeekday ? Color(red: 0.66, green: 0.78, blue: 0.86) : Theme.text.opacity(0.20))
-                            .frame(height: 4)
+            }
+        }
+        // 窄常规画布将进度移到下一行，避免页首固定宽度挤出窗口。
+        return Group {
+            if size.width < 900 {
+                VStack(alignment: .leading, spacing: h * 0.9) {
+                    HStack(alignment: .center, spacing: h * 2.4) {
+                        timeBlock
+                        Spacer(minLength: h)
+                        clockBlock
                     }
+                    progressBlock
+                }
+            } else {
+                HStack(alignment: .center, spacing: h * 2.4) {
+                    timeBlock
+                    Spacer(minLength: h)
+                    clockBlock
+                    progressBlock.frame(width: h * 8.4)
                 }
             }
-            .frame(width: h * 8.4)
         }
     }
 

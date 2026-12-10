@@ -47,17 +47,21 @@ struct SemVerTests {
         #expect(SemVer("0.1.9")! < SemVer("0.2.0-alpha.1")!)
     }
 
-    @Test("装着预发布版：正式版发布后会提示，不会被旧的正式版降级")
+    @Test("Alpha 只接收更高的 Alpha，不跨到正式版或其他预发布通道")
     func policyFromPreRelease() {
         let alpha = SemVer("0.2.0-alpha.1")
-        #expect(VersionPolicy.shouldOffer(tag: "v0.2.0", draft: false, prerelease: false, current: alpha))
-        #expect(VersionPolicy.shouldOffer(tag: "v0.2.1", draft: false, prerelease: false, current: alpha))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0", draft: false, prerelease: false, current: alpha))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.1", draft: false, prerelease: false, current: alpha))
         #expect(!VersionPolicy.shouldOffer(tag: "v0.1.2", draft: false, prerelease: false, current: alpha))
-        // 预发布之间不通过更新器升级：标记为预发布的发布不会被提示，哪怕版本号更高
-        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0-alpha.2", draft: false, prerelease: true, current: alpha))
-        // 发布页若漏标了预发布，就只按版本号比较：同号不提示，更高一号会提示
+        #expect(VersionPolicy.shouldOffer(tag: "v0.2.0-alpha.2", draft: false, prerelease: true, current: alpha))
+        #expect(VersionPolicy.shouldOffer(tag: "v0.3.0-alpha.1", draft: false, prerelease: true, current: alpha))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.3.0-beta.1", draft: false, prerelease: true, current: alpha))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.3.0-alpha.1", draft: true, prerelease: true, current: alpha))
+        // 缺少预发布标记也不接受，避免把发布配置错误当作有效更新
         #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0-alpha.1", draft: false, prerelease: false, current: alpha))
-        #expect(VersionPolicy.shouldOffer(tag: "v0.2.0-alpha.2", draft: false, prerelease: false, current: alpha))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0-alpha.2", draft: false, prerelease: false, current: alpha))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0-alpha.1", draft: false, prerelease: true, current: alpha))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.1.9-alpha.9", draft: false, prerelease: true, current: alpha))
     }
 
     @Test("只提示严格大于当前版本的正式版")
@@ -69,6 +73,8 @@ struct SemVerTests {
         #expect(!VersionPolicy.shouldOffer(tag: "v0.1.1", draft: false, prerelease: false, current: current))
         #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0", draft: true, prerelease: false, current: current))
         #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0", draft: false, prerelease: true, current: current))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0-alpha.1", draft: false, prerelease: false, current: current))
+        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0-beta.1", draft: false, prerelease: false, current: current))
         #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0", draft: false, prerelease: false, current: nil))
     }
 }

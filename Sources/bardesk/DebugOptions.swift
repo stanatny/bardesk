@@ -40,8 +40,10 @@ enum BardeskDefaults {
 /// | `BARDESK_THEME_SWITCH_AT=2,4` | 启动后第 N 秒切到轮播序列的下一张（自截交叉淡化用） |
 /// | `BARDESK_MOTION_PARTS=bands,glow,motes` | 轻量动态只建指定的图层（逐层核对用） |
 /// | 以下 `BARDESK_UPDATE_*` 只用于演练更新流程（须运行打包后的 .app） | |
-/// | `BARDESK_UPDATE_API_URL=http://…/latest.json` | 替换 GitHub Releases 的 latest 接口地址 |
+/// | `BARDESK_UPDATE_API_URL=http://…/releases.json` | 替换发布目录接口地址；兼容单条演练响应 |
 /// | `BARDESK_UPDATE_NOW=1` | 启动 1 秒后就检查（正式流程是 10 秒） |
+/// | `BARDESK_UPDATE_MANUAL=1` | 启动 1 秒后经手动入口检查并展示结果 |
+/// | `BARDESK_UPDATE_RESULT_CAPTURE_DIR=/path` | 只对真实可见的更新窗口自截各检查状态，不自动开窗 |
 /// | `BARDESK_UPDATE_AUTO_INSTALL=1` | 发现更新后自动下载安装 |
 /// | `BARDESK_UPDATE_SHOW_WINDOW=1`（`BARDESK_UPDATE_WINDOW_CAPTURE=/path.png`） | 发现更新后打开更新窗口并自截 |
 /// | `BARDESK_UPDATE_FAULT=swap\|post-swap` | 让替换脚本在换包步骤注入失败，演练回滚 |

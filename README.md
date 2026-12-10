@@ -98,6 +98,12 @@ To verify a downloaded DMG, download its matching checksum file into the same fo
 shasum -a 256 -c bardesk-0.2.0-macOS-arm64.dmg.sha256
 ```
 
+### v0.2.1 Alpha validation
+
+The v0.2.1 Alpha series adds a window for manual update checks, with checking, up-to-date and error states. When a newer version is found, it shows release notes and asks you to choose **Download and install**. Alpha builds will check only newer Alpha releases; stable builds will check only newer stable releases. Automatic checks keep the same schedule and remain silent. See the [update window preview](docs/更新检查反馈与通道.md).
+
+These changes are not included in the stable v0.2.0 downloads above. Install [v0.2.1-alpha.1](https://github.com/stanatny/bardesk/releases/tag/v0.2.1-alpha.1) manually to test portrait layout, then use **Check for update** to install [v0.2.1-alpha.2](https://github.com/stanatny/bardesk/releases/tag/v0.2.1-alpha.2). The two releases use the same source commit; Alpha.2 changes only the version for upgrade testing. Existing v0.2.0 and Alpha.1–4 installations retain their stable-release update behavior until a new build is installed.
+
 ## Build from source
 
 Only Apple's **Command Line Tools** are required; there is no Xcode project or third-party runtime dependency.

@@ -19,11 +19,12 @@
 - **版本号**：`v<下一个正式版本号>-alpha.<序号>`，序号从 1 起递增，例如 `v0.2.0-alpha.1`、`v0.2.0-alpha.2`。这是 SemVer 2.0.0 的预发布版本，大小关系是 `0.2.0-alpha.2 < 0.2.0-alpha.10 < 0.2.0`。
 - **三处一致照样适用**：tag、`CFBundleShortVersionString`、产物文件名都带 `-alpha.<序号>`，例如 `bardesk-0.2.0-alpha.1-macOS-arm64.dmg`。
 - **打在开发分支上**（现在是 `feat/v0.2.0`），不合入 `main`。正式版仍然只从 `main` 打 tag。
-- **Release 从首次公开起就必须是 Pre-release。** 当前工作流仍使用普通 `gh release create`，本机令牌没有 `workflow` 权限。兼容路径：本地预演通过并推送 annotated tag 后，在 CI 构建期间立即用 `gh release create <tag> --verify-tag --prerelease --latest=false --target feat/v0.2.0 --notes-file <构建中说明>` 建立公开预发布条目；旧 CI 创建同名公开 Release 会失败，随后走既有附件上传分支。附件齐全且回收校验通过后，用 `gh release edit <tag> --prerelease --latest=false --notes-file .github/release-notes-prerelease.md` 设置最终英文说明。交付链接只在验证完成后发出，核对 `/releases/latest` 仍指向稳定版。不依赖同名草稿的 CLI 行为。
-- **更新器不会提示任何预发布版**：它只看 `/releases/latest`（GitHub 只返回最新的非预发布版），并过滤 `prerelease == true`。所以装着正式版的用户不会被推到 Alpha；装着 Alpha 的机器在各个 Alpha 之间要手动下载安装，等正式版发布后会正常收到更新提示。
+- **Release 从首次公开起就必须是 Pre-release。** 当前工作流仍使用普通 `gh release create`，本机令牌没有 `workflow` 权限。兼容路径：本地预演通过并推送 annotated tag 后，在 CI 构建期间立即用 `gh release create <tag> --verify-tag --prerelease --latest=false --target feat/v0.2.0 --notes-file <构建中说明>` 建立公开预发布条目；旧 CI 创建同名公开 Release 会失败，随后走既有附件上传分支。附件齐全且回收校验通过后，用 `gh release edit <tag> --prerelease --latest=false --notes-file <对应版本的英文说明文件>` 设置最终英文说明。交付链接只在验证完成后发出，核对 `/releases/latest` 仍指向稳定版。不依赖同名草稿的 CLI 行为。
+- 已发布的 v0.2.0 与 Alpha.1–4 只检查 `/releases/latest` 中的正式版，Alpha 之间仍需手动安装；真实 Alpha.4 升级至 v0.2.0 的记录属于旧客户端行为。v0.2.1 Alpha 系列采用第 5.2 节的新通道规则。
+- 新通道客户端会在公开 Alpha Release 的 ZIP 与同名校验和上传齐全后发现它，`--latest=false` 不会阻止 Alpha 通道检查。当前兼容发布流程应先完成本地预演，再上传候选资产；回收验收前不交付下载链接，但不能把「尚未交付链接」视为客户端不可见。正式候选使用无 Alpha 后缀的 tag 并暂标 Pre-release，按第 1.2 节处理。
 - **发 Alpha 的步骤**：确认开发分支构建与测试通过 → 本地预演 `./scripts/package.sh && ./scripts/package-dmg.sh` → `git tag -a v0.2.0-alpha.N -m "bardesk v0.2.0-alpha.N — <一句话>" && git push origin v0.2.0-alpha.N` → 立即建立 Pre-release 条目（上述兼容路径）→ 等 Actions → 按第 6 节第 5 步回收校验，并确认 Pre-release 标记。
 - **发出去过的 Alpha 不重用序号**：修好后发下一个序号；要撤回就按第 6 节删除 Release 与 tag。构建失败、没有产生 Release 的 tag 可以删除后重打同一个序号。
-- **Release 页面的说明用英文**：Alpha 使用 `.github/release-notes-prerelease.md`；正式版使用当次维护的英文说明，本次为 `.github/release-notes-v0.2.0.md`。当前 CI 会先生成提交说明，回收验收后写入最终版本。
+- **Release 页面的说明用英文**：Alpha 使用当次的 `.github/release-notes-<版本>.md`（双包为 `release-notes-v0.2.1-alpha.1.md` 与 `release-notes-v0.2.1-alpha.2.md`）；正式版使用当次维护的英文说明，本次为 `.github/release-notes-v0.2.0.md`。当前 CI 会先生成提交说明，回收验收后写入最终版本。
 - **打 tag 之前先在本地预演**（第 6 节第 2 步），并从预演包里启动一次。工作流的改动生效之后，还可以用手动触发（`workflow_dispatch`）在 runner 上做一次只构建不发布的预检；**生效之前不要手动触发**，旧的流程会直接拿分支名去建 Release（2026-12-10 误触发过一次，已及时取消，发布那一步没有执行）。
 
 ### 1.2 正式版本与推广为 Latest
@@ -32,7 +33,14 @@
 - 正式 tag 只从 `main` 创建。合入与发布须有用户明确授权；本次授权为 D-046，发布前先处理菜单定位反馈，同步 README 和实际截图。M3 与目标机器复测的未完成状态单独记录，不能因获准正式发布就标为已通过。
 - 旧 CI 会直接创建公开 Release。为避免尚未验收的包被应用内更新器发现，本次在推送 `v0.2.0` 后立即创建公开临时条目：`gh release create v0.2.0 --verify-tag --prerelease --latest=false --target main --notes-file <构建中说明>`。CI 通过既有同名附件上传分支补齐四个文件。
 - CI 成功后回收 DMG、ZIP 和两份校验和，核对版本字段、源码修订、包标识、arm64、严格签名、图标、Applications 链接及实际启动。全部通过后执行 `gh release edit v0.2.0 --prerelease=false --latest=true --notes-file .github/release-notes-v0.2.0.md`，再核对 `/releases/latest` 指向 v0.2.0。从创建到推广的中间状态不交付为正式下载结果。
+- 后续正式候选沿用这一路径并替换为当次版本号。无预发布后缀的正式 tag 暂标 `prerelease=true` 时，新客户端的正式通道因标记不符排除它，Alpha 通道因版本类型不符排除它；验收后再推广。v0.2.1 Alpha 系列使用第 5.2 节的新规则。
 - 不依赖草稿保留未发布状态，也不手动触发当前工作流。推广前如有失败，停止推广并修正；正式发出后的修复使用下一个版本号。
+
+### 1.3 同源码双 Alpha 验收
+
+单硕按 D-049 授权 `v0.2.1-alpha.1` 与 `v0.2.1-alpha.2`：两个 annotated tag 指向同一源码提交，只改变包内版本。先完成 Alpha.1 的构建与回收，再创建 Alpha.2 tag；两次之间不插入源码或文档提交，以免 `git describe --exact-match` 取错版本。每轮核对实际 CI ref、产物名和包内版本。完成后补记发布结果的文档提交不移动已发布 tag。
+
+分别核对 ZIP/DMG 的校验和、图标、版本、源码修订与严格签名，再比较两包的资源和去除签名的可执行文件副本。版本号会改变签名中的 Info.plist 哈希，因此不要求已签名可执行文件或整个归档的哈希一致。最后从回收的 Alpha.1 经真实 GitHub 发布目录升级至 Alpha.2，并确认重启后已是最新；不使用改版本号的本地演练替代这一步。
 
 ## 2. 脚本
 
@@ -82,7 +90,7 @@
 
 不发 Developer ID、不公证（需要 Apple Developer Program，当前不做）。用户首次启动走 **系统设置 → 隐私与安全性 → 仍要打开**（macOS 15+ 唯一途径；macOS 14 及更早可右键 → 打开）。README 的安装步骤必须与此一致。调研全文见 [distribution.md](distribution.md)。
 
-### 5.1 应用内更新（v0.2.0 起）
+### 5.1 已发布客户端的应用内更新（v0.2.0 与 Alpha.1–4）
 
 - 应用启动 10 秒后与之后每 6 小时请求 `https://api.github.com/repos/stanatny/bardesk/releases/latest`（`User-Agent: bardesk/<版本>`），只接受 `draft == false && prerelease == false` 且版本严格大于当前版本的发布。
 - 每个正式 Release **必须同时带 zip 与同名的 `.sha256`**（客户端优先取 `bardesk-<版本>-macOS-arm64.zip`），缺一则客户端不提示这次更新。DMG 不参与应用内更新。
@@ -90,7 +98,17 @@
 - 第 1 节「版本号三处一致」因此多了一层含义：`CFBundleShortVersionString` 必须等于 tag 去掉 `v`，否则更新包会被拒。
 - ad-hoc 签名的应用带着下载隔离标记启动时会被 Gatekeeper 拦下（M2 演练有实测截图）。替换脚本在全部校验通过之后去掉新版的隔离标记。**将来若改为 Developer ID 签名并公证，要去掉这一步，并把签名身份比对收紧到 team identifier**（见 `DECISIONS.md` D-034）。
 - 端到端演练：`./scripts/update-drill.sh`，核对 `python3 scripts/verify-update-drill.py build/update-drill`。模拟旧版本号的副本用于测试替换与回滚，不证明真正的旧版具备更新器。
-- v0.1.x 没有更新器，需手动安装 v0.2.0 一次。本次正式版推广后，从隔离运行的真实 Alpha.4 包使用「检查更新」验证可检出 v0.2.0；后续正式发布沿用上一可更新版本做实测。
+- v0.1.x 没有更新器，需手动安装 v0.2.0 一次。v0.2.0 正式推广后，隔离运行的真实 Alpha.4 包已检出、安装并重启为 v0.2.0，见 [发布记录](发布记录-v0.2.0.md)。这是旧二进制访问稳定版的实测，不证明新通道规则已经发布。
+
+### 5.2 v0.2.1 Alpha 起的更新优化
+
+- 更新源改为 `https://api.github.com/repos/stanatny/bardesk/releases?per_page=100`，正式与 Alpha 通道都沿 `Link` 响应头的下一页读取完整列表，再比较语义版本；不按发布时间、列表首项或 GitHub Latest 标记选版本。请求继续使用 `User-Agent: bardesk/<版本>`。
+- 通道取自当前安装包版本。Alpha 的首个点分预发布标识必须恰好为 `alpha`，且 Release 必须为 `draft=false && prerelease=true`；正式版只接受不带 SemVer 预发布标识、且 `draft=false && prerelease=false` 的 Release。两个通道都要求候选版本严格更高；Beta 等其他预发布类型不隐式进入任一通道。
+- 先选同通道最高版本，再检查 ZIP 与同名 `.sha256`。最新版缺附件时明确显示失败，不退回旧候选，也不显示「已是最新」。DMG 仍不参与应用内更新，第 5.1 节的安装校验与回滚要求继续生效。
+- 手动点击「检查更新」立即打开窗口，先显示检查中；没有更高版本时显示当前版本已是该通道最新，有更新时展示版本与发布说明，并由用户确认「下载并安装」。检查失败显示原因并允许重试；已有更新时保留候选，同时显示本次检查失败。检查本身不会下载或安装。
+- 自动检查仍为启动 10 秒后及每 6 小时一次；只更新菜单栏提示，不主动弹窗或发送系统通知。关闭自动检查不会禁用手动检查。
+
+这些规则从 v0.2.1-alpha.1 开始适用。已发布的 v0.2.0 与 Alpha.1–4 继续按第 5.1 节运行。
 
 ## 6. 发版步骤（维护者）
 
@@ -99,7 +117,7 @@
 3. 从 `main` 创建并推送带注释的正式 tag：`git tag -a vX.Y.Z -m "bardesk vX.Y.Z — <一句话>" && git push origin vX.Y.Z`；立即按第 1.2 节建立临时 Pre-release。Alpha 另按第 1.1 节处理。
 4. 等待 Actions：`gh run watch <id> --exit-status`，然后 `gh release view vX.Y.Z`。
 5. 回收校验：`gh release download vX.Y.Z` → `shasum -a 256 -c *.sha256` → `hdiutil attach` 检查 `bardesk.app/Contents/Resources/AppIcon.icns`、`Contents/Info.plist` 版本号、`codesign -dv` 为 ad-hoc。
-6. 推广前任一失败都停止成为 Latest，修正后重新验收。全部通过后按第 1.2 节推广正式版并验证真实 Alpha 的更新入口；已正式发出的 tag 不重用，后续修复递增版本。
+6. 推广前任一失败都停止成为 Latest，修正后重新验收。全部通过后按第 1.2 节推广正式版，并从上一可更新正式版验证升级；新通道客户端还要验证 Alpha 与正式版互不跨通道。真实 Alpha.4 升级至 v0.2.0 仅保留为旧客户端的历史证据。已正式发出的 tag 不重用，后续修复递增版本。
 
 当前状态：`v0.2.0` 已按 D-046 从 `main` 正式发布为 Latest，tag 指向 `bf9896dc`。CI 48549218415、四资产回收校验、实际启动和真实 Alpha.4 联网升级均通过，见 [发布记录](发布记录-v0.2.0.md)。`v0.1.2` 为上一稳定版；Alpha.1 至 Alpha.4 保留为历史 Pre-release。
 

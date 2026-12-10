@@ -91,6 +91,8 @@ enum L10nKey: String, CaseIterable {
     case updateWindowTitle, updateVersionFormat, releaseNotes, updateSizeFormat, updateDownloadAndInstall, updateLater
     case updateStageDownloading, updateStageVerifying, updateStageInstalling, updateReadOnlyHint, updateFailed, updateCurrentVersion
     case updateFoundFormat, updateOpenButton
+    case updateClose, updateRetry, updateErrorTitle, updateLatestTitle, updateLatestAlpha, updateLatestStable
+    case updateChannelAlpha, updateChannelStable, updateChannelUnknown, updateInstallPrompt, updateNotesEmpty
     case updateFailChecksum, updateFailArchive, updateFailBundle, updateFailVersion, updateFailSignature, updateFailNoAsset, updateFailNetwork, updateFailGeneric
     case targetScreen, layoutPresets, gridColumns, gridRows, autoValue, widgetWidth, widthOneCell, widthTwoCells
     case widgetOrderHint, batteryAutoHidden, showBatteryAnyway, resetScreen
@@ -398,6 +400,17 @@ struct L10nTable: Equatable {
         case .updateCurrentVersion: return "当前版本 %@"
         case .updateFoundFormat: return "发现新版本 %@"
         case .updateOpenButton: return "更新…"
+        case .updateClose: return "关闭"
+        case .updateRetry: return "重新检查"
+        case .updateErrorTitle: return "未能完成更新"
+        case .updateLatestTitle: return "已是最新版本"
+        case .updateLatestAlpha: return "你正在使用最新的 Alpha 版本。"
+        case .updateLatestStable: return "你正在使用最新的正式版本。"
+        case .updateChannelAlpha: return "更新通道：Alpha"
+        case .updateChannelStable: return "更新通道：正式版"
+        case .updateChannelUnknown: return "更新通道不可用"
+        case .updateInstallPrompt: return "安装后 bardesk 将重新启动。"
+        case .updateNotesEmpty: return "此版本未提供更新说明。"
         case .updateFailChecksum: return "校验和对不上，下载可能不完整。请稍后重试。"
         case .updateFailArchive: return "更新包无法解压。"
         case .updateFailBundle: return "更新包不是有效的 bardesk 应用。"
@@ -688,6 +701,17 @@ struct L10nTable: Equatable {
         case .updateCurrentVersion: return "Current version %@"
         case .updateFoundFormat: return "Version %@ is available"
         case .updateOpenButton: return "Update…"
+        case .updateClose: return "Close"
+        case .updateRetry: return "Check Again"
+        case .updateErrorTitle: return "Couldn't complete the update"
+        case .updateLatestTitle: return "You're up to date"
+        case .updateLatestAlpha: return "You're running the latest Alpha release."
+        case .updateLatestStable: return "You're running the latest stable release."
+        case .updateChannelAlpha: return "Update channel: Alpha"
+        case .updateChannelStable: return "Update channel: Stable"
+        case .updateChannelUnknown: return "Update channel unavailable"
+        case .updateInstallPrompt: return "bardesk will restart after installation."
+        case .updateNotesEmpty: return "No release notes were provided for this version."
         case .updateFailChecksum: return "The checksum doesn't match; the download may be incomplete. Try again later."
         case .updateFailArchive: return "The update archive can't be extracted."
         case .updateFailBundle: return "The update isn't a valid bardesk app."
