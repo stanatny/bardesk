@@ -1253,11 +1253,7 @@ struct DialSkinPage: View {
             DialColumnHeader(
                 zh: descriptor.title(l10n, narrow: narrowColumns),
                 en: descriptor.code(for: .dial, narrow: narrowColumns),
-                baseUnit: isRegular ? u * 0.92 : u,
-                // 列太窄时不放徽标（设计板 05 的 6 列标题旁没有）
-                badge: narrowColumns ? nil : descriptor.badge(l10n, skin: .dial, regular: isRegular).map {
-                    WidgetBadge(text: $0.text, tint: $0.tint, baseUnit: isRegular ? u * 0.92 : u)
-                }
+                baseUnit: isRegular ? u * 0.92 : u
             )
                 .equatable()
             GeometryReader { geo in
@@ -1622,11 +1618,9 @@ private struct DialColumnHeader: View, Equatable {
     let zh: String
     let en: String
     let baseUnit: CGFloat
-    /// 标题右侧的小标签（合并 / 独立）；宽屏、列太窄或不是温控一族时为 nil
-    var badge: WidgetBadge? = nil
 
     static func == (lhs: DialColumnHeader, rhs: DialColumnHeader) -> Bool {
-        lhs.zh == rhs.zh && lhs.en == rhs.en && abs(lhs.baseUnit - rhs.baseUnit) < 0.25 && lhs.badge == rhs.badge
+        lhs.zh == rhs.zh && lhs.en == rhs.en && abs(lhs.baseUnit - rhs.baseUnit) < 0.25
     }
 
     var body: some View {
@@ -1637,11 +1631,6 @@ private struct DialColumnHeader: View, Equatable {
             Text(en)
                 .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
                 .foregroundColor(Theme.textMuted)
-            if let badge {
-                // 设计板 03：徽标贴在单元格右缘，和标题之间留空
-                Spacer(minLength: baseUnit * 0.4)
-                badge
-            }
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)

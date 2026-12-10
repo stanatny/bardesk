@@ -444,52 +444,6 @@ enum AppVersion {
 
 }
 
-/// 组件标题右侧的小标签（设计板 01、02 的「合并 / 独立」）：描边圆角框 + 小字，不随主题图变色
-struct WidgetBadge: View, Equatable {
-    enum Tint: Equatable { case merged, standalone }
-
-    let text: String
-    let tint: Tint
-    let baseUnit: CGFloat
-
-    init(text: String, tint: Tint, baseUnit: CGFloat) {
-        self.text = text
-        self.tint = tint
-        self.baseUnit = baseUnit
-    }
-
-    static func == (lhs: WidgetBadge, rhs: WidgetBadge) -> Bool {
-        lhs.text == rhs.text && lhs.tint == rhs.tint && abs(lhs.baseUnit - rhs.baseUnit) < 0.25
-    }
-
-    /// 「合并」用绿，「独立」用琥珀
-    private var color: Color {
-        switch tint {
-        case .merged: return Color(red: 0.451, green: 0.894, blue: 0.725)
-        case .standalone: return Color(red: 1.0, green: 0.824, blue: 0.627)
-        }
-    }
-
-    var body: some View {
-        // 外框比文字的行框上下各留一点；首行基线按上留白回推，和旁边的标题对齐
-        let padTop = max(2, baseUnit * 0.14)
-        let padBottom = max(1, baseUnit * 0.08)
-        Text(text)
-            .font(SkinText.caption(max(11, baseUnit * 0.52), .semibold))
-            .foregroundColor(color)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, max(4, baseUnit * 0.22))
-            .padding(.top, padTop)
-            .padding(.bottom, padBottom)
-            .overlay(
-                RoundedRectangle(cornerRadius: max(3, baseUnit * 0.16), style: .continuous)
-                    .stroke(color.opacity(0.55), lineWidth: 1)
-            )
-            .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.firstTextBaseline] - padTop }
-    }
-}
-
 /// 顶栏 / 页首的胶囊标签（设计板 03、04、05）：描边圆角框 + 单行文字
 struct TopBarChip: View, Equatable {
     let text: String

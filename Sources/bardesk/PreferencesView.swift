@@ -170,8 +170,7 @@ private struct WidgetsTab: View {
                             onToggle: { setEnabled(id, $0) },
                             onSpan: { span in profiles.update(for: targetID) { $0.widgetSpans[id] = span == 2 ? 2 : nil; $0.preset = nil } },
                             onMoveUp: { profiles.update(for: targetID) { $0.swapWidgets(index, index - 1, layout: layout) } },
-                            onMoveDown: { profiles.update(for: targetID) { $0.swapWidgets(index, index + 1, layout: layout) } },
-                            badge: rowBadge(id, enabled: effective.contains(id))
+                            onMoveDown: { profiles.update(for: targetID) { $0.swapWidgets(index, index + 1, layout: layout) } }
                         )
                     }
                     // macOS 上 List 直接支持拖拽排序（onMove），无需编辑态；方向箭头是等价的无障碍入口
@@ -256,15 +255,6 @@ private struct WidgetsTab: View {
         }
     }
 
-    /// 组件行标题旁的小标签（设计板 05 左下）：合并、未启用。不标「新增」——单硕确认页面上只保留版本号
-    private func rowBadge(_ id: WidgetID, enabled: Bool) -> String? {
-        if id == .battery, !enabled, hasBattery == false, !profile.forcedWidgets.contains(.battery) {
-            return l10n.t(.badgeBatteryOff)
-        }
-        if id == .thermalPower { return l10n.t(.badgeMerged) }
-        return nil
-    }
-
     private func overflowText(_ overflow: [WidgetID]) -> String {
         l10n.f(.gridOverflow, overflow.map { l10n.t(WidgetRegistry.descriptor($0).title) }.joined(separator: ", "))
     }
@@ -282,8 +272,6 @@ private struct WidgetRow: View {
     let onSpan: (Int) -> Void
     let onMoveUp: () -> Void
     let onMoveDown: () -> Void
-    /// 标题旁的小标签（合并 / 未启用）
-    var badge: String? = nil
 
     @Environment(\.l10n) private var l10n
 
@@ -307,23 +295,8 @@ private struct WidgetRow: View {
                 .fill(Self.accents[id] ?? .secondary)
                 .frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(l10n.t(descriptor.title))
-                        .font(.system(size: 13, weight: .semibold))
-                    if let badge {
-                        Text(badge)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(Color.primary.opacity(0.08))
-                            )
-                    }
-                }
+                Text(l10n.t(descriptor.title))
+                    .font(.system(size: 13, weight: .semibold))
                 Text(l10n.t(descriptor.summary))
                     .font(.system(size: 11.5))
                     .foregroundColor(.secondary)

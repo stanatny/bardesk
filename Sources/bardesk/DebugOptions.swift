@@ -35,6 +35,7 @@ enum BardeskDefaults {
 /// | `BARDESK_CUSTOM_IMAGE=/path/photo.jpg` | 自定义图片背景的源文件（不写入设置） |
 /// | `BARDESK_THEME_SWITCH_AT=2,4` | 启动后第 N 秒切到轮播序列的下一张（自截交叉淡化用） |
 /// | `BARDESK_MOTION_PARTS=bands,glow,motes` | 轻量动态只建指定的图层（逐层核对用） |
+/// | `BARDESK_SHADER_BANDS=0` | 着色器档不叠轻量光带（对比画面与 CPU 用；正常运行都叠） |
 /// | 以下 `BARDESK_UPDATE_*` 只用于演练更新流程（须运行打包后的 .app） | |
 /// | `BARDESK_UPDATE_API_URL=http://…/latest.json` | 替换 GitHub Releases 的 latest 接口地址 |
 /// | `BARDESK_UPDATE_NOW=1` | 启动 1 秒后就检查（正式流程是 10 秒） |

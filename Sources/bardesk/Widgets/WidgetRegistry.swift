@@ -42,21 +42,6 @@ struct WidgetDescriptor {
     func code(for skin: Skin, narrow: Bool = false) -> String {
         skin == .dial ? (narrow ? (codeDialCompact ?? codeDial) : codeDial) : codeMatrix
     }
-
-    /// 标题旁的小标签（设计板 01、02）：只有长条屏上的温控一族有——「合并」说明这一格
-    /// 把功耗与温度合在一起，「独立」说明它是从合并态里拆出来的。宽屏不标，其余组件不标。
-    /// 设计板上的「新增 / v0.2 NEW」不做进界面：单硕确认页面上只保留版本号。
-    func badge(_ l10n: L10nTable, skin: Skin, regular: Bool) -> (text: String, tint: WidgetBadge.Tint)? {
-        guard !regular else { return nil }
-        switch id {
-        case .thermalPower:
-            return (l10n.t(skin == .dial ? .badgeMergedWide : .badgeMerged), .merged)
-        case .power, .thermal:
-            return (l10n.t(skin == .dial ? .badgeStandaloneWide : .badgeStandalone), .standalone)
-        default:
-            return nil
-        }
-    }
 }
 
 /// 全局组件注册表：新增组件只需在这里登记，再在两套皮肤里实现渲染

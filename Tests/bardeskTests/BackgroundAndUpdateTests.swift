@@ -357,31 +357,6 @@ struct BackgroundProfileTests {
         #expect(abs(BackdropView.dimCenterOpacity(regular: false, dimming: 9) - 0.48) < 1e-9)
         #expect(abs(BackdropView.dimCenterOpacity(regular: false, dimming: .nan) - 0.30) < 1e-9)
     }
-
-    @Test("组件标题旁的标签：只有长条屏上的温控一族标合并 / 独立；宽屏不标，任何布局都不标「新增」")
-    func widgetBadges() {
-        let zh = L10nTable(lang: .zhHans)
-        func badge(_ id: WidgetID, _ skin: Skin, regular: Bool) -> (text: String, tint: WidgetBadge.Tint)? {
-            WidgetRegistry.descriptor(id).badge(zh, skin: skin, regular: regular)
-        }
-        // 单硕确认界面上只保留版本号：宽屏一个标签都没有，图形与电池在长条屏上也不标
-        for id in WidgetID.allCases {
-            #expect(badge(id, .dial, regular: true) == nil)
-            #expect(badge(id, .matrix, regular: true) == nil)
-        }
-        for id in [WidgetID.gpu, .battery, .clock, .cpu, .memory, .network, .disk] {
-            #expect(badge(id, .dial, regular: false) == nil)
-            #expect(badge(id, .matrix, regular: false) == nil)
-        }
-        #expect(badge(.thermalPower, .dial, regular: false)?.text == "合并 · 副屏")
-        #expect(badge(.thermalPower, .matrix, regular: false)?.text == "合并")
-        #expect(badge(.thermalPower, .dial, regular: false)?.tint == .merged)
-        #expect(badge(.power, .dial, regular: false)?.text == "独立 · 宽屏")
-        #expect(badge(.thermal, .matrix, regular: false)?.text == "独立")
-        #expect(badge(.thermal, .dial, regular: false)?.tint == .standalone)
-        #expect(badge(.cpu, .dial, regular: false) == nil)
-        #expect(badge(.disk, .matrix, regular: false) == nil)
-    }
 }
 
 @Suite("皮肤 A 电池能量格")

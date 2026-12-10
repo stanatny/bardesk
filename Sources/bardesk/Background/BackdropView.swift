@@ -32,6 +32,8 @@ struct BackdropView: View, Equatable {
             && lhs.customImage == rhs.customImage
     }
 
+    /// 着色器档要不要同时保留轻量光带；只有对比测量时用 BARDESK_SHADER_BANDS=0 关掉
+    private static let shaderBandsEnabled = ProcessInfo.processInfo.environment["BARDESK_SHADER_BANDS"] != "0"
     /// 实际生效的动效档位（环境降级 + 着色器可用性）
     private var effectiveMotion: BackgroundMotion {
         var requested = motion
@@ -88,7 +90,10 @@ struct BackdropView: View, Equatable {
         case .subtle:
             MotionLayerView(palette: palette, speed: motionSpeed, paused: paused)
         case .shader:
-            MotionLayerView(palette: palette, speed: motionSpeed, paused: paused)
+            // 对比用：BARDESK_SHADER_BANDS=0 时着色器档不叠轻量光带（看画面差多少、省多少 CPU）；正常运行都叠
+            if Self.shaderBandsEnabled {
+                MotionLayerView(palette: palette, speed: motionSpeed, paused: paused)
+            }
             ShaderBackdropView(
                 palette: palette,
                 speed: motionSpeed,

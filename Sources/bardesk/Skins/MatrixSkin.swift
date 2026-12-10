@@ -924,11 +924,7 @@ struct MatrixSkinPage: View {
                 zh: descriptor.title(l10n, narrow: narrowColumns),
                 en: descriptor.code(for: .matrix, narrow: narrowColumns),
                 ruleColor: ruleColor(placement.widget),
-                baseUnit: isRegular ? u * 0.88 : u,
-                // 列太窄时不放徽标（与皮肤 A 一致）
-                badge: narrowColumns ? nil : descriptor.badge(l10n, skin: .matrix, regular: isRegular).map {
-                    WidgetBadge(text: $0.text, tint: $0.tint, baseUnit: isRegular ? u * 0.88 : u)
-                }
+                baseUnit: isRegular ? u * 0.88 : u
             )
                 .equatable()
             GeometryReader { geo in
@@ -1352,12 +1348,10 @@ private struct MatrixColumnHeader: View, Equatable {
     let ruleColor: Color
     let baseUnit: CGFloat
     var muted: Bool = false
-    /// 标题右侧的小标签（合并 / 独立）；宽屏、列太窄或不是温控一族时为 nil
-    var badge: WidgetBadge? = nil
 
     static func == (lhs: MatrixColumnHeader, rhs: MatrixColumnHeader) -> Bool {
         lhs.zh == rhs.zh && lhs.en == rhs.en && lhs.ruleColor == rhs.ruleColor
-            && abs(lhs.baseUnit - rhs.baseUnit) < 0.25 && lhs.muted == rhs.muted && lhs.badge == rhs.badge
+            && abs(lhs.baseUnit - rhs.baseUnit) < 0.25 && lhs.muted == rhs.muted
     }
 
     var body: some View {
@@ -1367,10 +1361,6 @@ private struct MatrixColumnHeader: View, Equatable {
                 Text(zh)
                     .font(SkinText.zh(max(19, baseUnit * 1.08), .bold))
                     .foregroundColor(muted ? Color(red: 0.58, green: 0.61, blue: 0.54) : MatrixPalette.clockWhite)
-                // 设计板 02 / 04：徽标紧跟标题，代号留在右端
-                if let badge {
-                    badge.padding(.leading, baseUnit * 0.3)
-                }
                 Spacer(minLength: 6)
                 Text(en)
                     .font(SkinText.caption(max(14, baseUnit * 0.68), .medium))
