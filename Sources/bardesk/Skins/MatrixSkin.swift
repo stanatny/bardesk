@@ -684,15 +684,19 @@ private struct MatrixNetworkTrafficChart: View, Equatable {
     let upQuantized: [UInt8]
     let shortLabel: String
     let ceilingText: String
+    let pastLabel: String
+    let nowLabel: String
     let labelSize: CGFloat
 
-    init(downHistory: [Double], upHistory: [Double], state: NetworkState, labelSize: CGFloat) {
+    init(downHistory: [Double], upHistory: [Double], state: NetworkState, shortLabel: String, labelSize: CGFloat, pastLabel: String, nowLabel: String) {
         let downCeiling = NetRateFormat.niceCeiling(values: downHistory)
         let upCeiling = NetRateFormat.niceCeiling(values: upHistory)
         let effUpCeiling = max(upCeiling, downCeiling * 0.25)
         self.downQuantized = Self.quantize(downHistory, ceiling: downCeiling)
         self.upQuantized = Self.quantize(upHistory, ceiling: effUpCeiling)
-        self.shortLabel = state.shortLabel
+        self.shortLabel = shortLabel
+        self.pastLabel = pastLabel
+        self.nowLabel = nowLabel
         self.ceilingText = "↓ " + NetRateFormat.ceilingLabel(downCeiling)
         self.labelSize = labelSize
     }
@@ -710,6 +714,8 @@ private struct MatrixNetworkTrafficChart: View, Equatable {
             && lhs.upQuantized == rhs.upQuantized
             && lhs.shortLabel == rhs.shortLabel
             && lhs.ceilingText == rhs.ceilingText
+            && lhs.pastLabel == rhs.pastLabel
+            && lhs.nowLabel == rhs.nowLabel
             && abs(lhs.labelSize - rhs.labelSize) < 0.25
     }
 
@@ -742,9 +748,9 @@ private struct MatrixNetworkTrafficChart: View, Equatable {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             HStack {
-                Text("−30 秒")
+                Text(pastLabel)
                 Spacer()
-                Text("现在")
+                Text(nowLabel)
             }
             .font(SkinText.caption(max(14, labelSize), .medium))
             .foregroundColor(Color(red: 0.65, green: 0.67, blue: 0.61))
@@ -753,7 +759,7 @@ private struct MatrixNetworkTrafficChart: View, Equatable {
 }
 
 /// 皮肤 B 配色表（严格对齐 `matrix-compact.html` 与 `docs/assets/design/skins/matrix-*.png`）
-private enum MatrixPalette {
+enum MatrixPalette {
     static let clockWhite = Color(red: 0.929, green: 0.929, blue: 0.867)  // #ececde
     static let green = Color(red: 0.737, green: 0.957, blue: 0.522)       // #bcf485
     static let yellow = Color(red: 1.000, green: 0.831, blue: 0.471)      // #ffd478
@@ -770,300 +776,547 @@ private enum MatrixPalette {
 
 // MARK: - B 皮肤布局
 
+/// 皮肤 B 页面：（宽屏）页首点阵时钟 + 自由网格单元格。
+/// 每个单元格保持「标题 / 舞台 / 大数字 / 注解」四段节奏，数值不变时各段跳过重绘。
 struct MatrixSkinPage: View {
     @ObservedObject var metrics: MetricsService
     let layout: LayoutMode
+    /// 单元格排版基准（以画布高度为基准按行数等分）
     let unit: CGFloat
     var scale: CGFloat = 1.0
     let size: CGSize
     var networkPreference: NetworkDisplayPreference = .auto
+    let grid: GridLayout
+
+    @Environment(\.l10n) private var l10n
+
+    private var isRegular: Bool { layout == .regular }
+    /// 每列宽度低于阈值时，组件标题改用短写
+    private var narrowColumns: Bool { size.width / CGFloat(max(grid.columns, 1)) < WidgetDescriptor.narrowColumnWidth }
+    /// 页首日期右侧的标签：「版本 · 列×行 · 信息密度」（设计板 04：v0.2.0 · 4×2 · 全量点亮）；
+    /// 直接运行构建产物时读不到版本号，只剩后两段
+    private var versionChip: String {
+        var parts = AppVersion.short.map { ["v\($0)"] } ?? []
+        parts += ["\(grid.columns)×\(grid.rows)", l10n.t(grid.density.titleKey)]
+        return parts.joined(separator: " · ")
+    }
+    private var textScale: CGFloat { max(0.75, min(scale, 1.45)) }
+    /// 画布基准单位：页首时钟等不按行数等分的元素使用
+    private var heroUnit: CGFloat { size.height / (isRegular ? 40 : 24) * CGFloat(scale) }
+    private var rowFactor: CGFloat {
+        isRegular ? min(1, 2 / CGFloat(max(grid.rows, 1))) : 1 / CGFloat(max(grid.rows, 1))
+    }
+    /// 舞台高度：沿用 v0.1.2 的画布比例，再按行数等分。
+    /// 紧凑布局下窄列只收缩文字、不收缩舞台，LED 阵列保持足够高度。
+    private var stageHeight: CGFloat {
+        if isRegular {
+            return min(size.height * 0.175 * rowFactor, unit * 6.8)
+        }
+        return size.height * 0.355 / CGFloat(max(grid.rows, 1))
+    }
+    private var numSize: CGFloat { unit * (isRegular ? 2.65 : 3.45) * min(textScale, 1.24) }
+    private var axisSize: CGFloat { max(14, unit * (isRegular ? 0.56 : 0.72) * min(textScale, 1.15)) }
+    private var readoutHeight: CGFloat {
+        let base = unit * (isRegular ? max(2.4, 2.75 * min(textScale, 1.25)) : max(3.1, 3.5 * min(textScale, 1.25)))
+        return max(base, numSize * 1.12)
+    }
+    private var showLiveNet: Bool { metrics.snapshot.shouldShowLiveTraffic(preference: networkPreference) }
+    private var netColor: Color {
+        let state = metrics.snapshot.networkState
+        if state.isAlarm { return MatrixPalette.red }
+        return state.isConnected ? MatrixPalette.netAccent : MatrixPalette.axis
+    }
 
     var body: some View {
-        switch layout {
-        case .compact: compact
-        default: regular
+        if isRegular {
+            regular
+        } else {
+            compact
         }
     }
 
-    private var baseU: CGFloat { size.height / (layout == .regular ? 40 : 24) }
-    private var textScale: CGFloat { max(0.75, min(scale, 1.45)) }
-
-    private func netCaption(for s: MetricsSnapshot, showLiveNet: Bool) -> String {
-        if showLiveNet {
-            if let iface = s.networkInterface { return "\(s.networkState.title) · \(iface)" }
-            return s.networkState.title
-        }
-        return s.inboundCounterStalled ? "接口入站计数不可用" : ""
-    }
-
-    /// 紧凑布局：严格复刻 `matrix-compact.html` 垂直居中四段节奏（头 43 / 2:1 舞台 ~176 / 大数字 90 / 注解 27，上下留白呼吸感）
+    /// 紧凑布局：单行（或多行）等宽网格，上下留出呼吸空间
     private var compact: some View {
-        let s = metrics.snapshot
-        let dateEntry = CachedDateFormatters.entry(for: s.date)
-        let hour = dateEntry.hour
-        let minute = dateEntry.minute
-        let cores = s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16)
-        let memRatio = s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0
-        let diskRatio = s.diskTotalGB > 0 ? s.diskUsedGB / s.diskTotalGB : 0
-        let cpuColor = MatrixPalette.loadColor(for: s.cpuTotal)
-        let memColor = MatrixPalette.loadColor(for: memRatio)
-        let diskColor = MatrixPalette.loadColor(for: diskRatio)
-        let netColor = s.networkState.isAlarm ? MatrixPalette.red : MatrixPalette.netAccent
-        let showLiveNet = s.shouldShowLiveTraffic(preference: networkPreference)
-        let captionNet = netCaption(for: s, showLiveNet: showLiveNet)
-
-        let u = baseU
-        // 严格对齐设计稿：480 高时主体内容区高 ~350 px，上下留出 ~65 px 呼吸空间；舞台锁定 ~170 px 横向比例
-        let stageH = min(size.height * 0.355, u * 8.6)
-        let numSize = u * 3.45 * min(textScale, 1.24)
-        let axisSize = max(14, u * 0.72 * min(textScale, 1.15))
-
-        return HStack(alignment: .center, spacing: 0) {
-            // 列 1：本地时间
-            compactColumn("本地时间", "24H", MatrixPalette.clockWhite, stageH: stageH, caption: "\(dateEntry.compactMonthDayZh) \(dateEntry.weekdayZh)", captionSize: axisSize) {
-                MatrixClock(hour: hour, minute: minute, color: MatrixPalette.clockWhite)
-                    .equatable()
-                    .frame(height: stageH * 0.56)
-            } readout: {
-                Ruler24(hour: hour, minute: minute, labelSize: axisSize)
-                    .equatable()
-            }
-            verticalDivider
-
-            // 列 2：处理器
-            compactColumn("处理器", "CPU", cpuColor, stageH: stageH, caption: "\(cores.count) 核平均负载", captionSize: axisSize) {
-                VStack(spacing: 5) {
-                    MatrixCPU(loads: cores, rows: 14)
-                        .equatable()
-                    axis("01", "核心", "\(cores.count)", size: axisSize)
-                }
-            } readout: {
-                Readout(value: String(format: "%.0f", s.cpuTotal * 100), unit: "%", color: cpuColor, numberSize: numSize, alignment: .leading, matrixStyle: true)
-                    .equatable()
-            }
-            verticalDivider
-
-            // 列 3：内存（恒定 4 排纤细 DIMM 阵列）
-            compactColumn("内存", "RAM", memColor, stageH: stageH, caption: "已用容量 · \(Int((memRatio * 100).rounded()))%", captionSize: axisSize) {
-                VStack(spacing: 6) {
-                    MatrixMemory(usedGBInt: Int(s.memoryUsedGB.rounded()), totalGBInt: Int(s.memoryTotalGB.rounded()))
-                        .equatable()
-                    axis("0", "", "\(Int(s.memoryTotalGB)) GB", size: axisSize)
-                }
-            } readout: {
-                Readout(value: String(format: "%.0f", s.memoryUsedGB), unit: "/ \(Int(s.memoryTotalGB)) GB", color: memColor, numberSize: numSize, alignment: .leading, matrixStyle: true)
-                    .equatable()
-            }
-            verticalDivider
-
-            // 列 4：网络
-            compactColumn("网络", "NET", netColor, stageH: stageH, caption: captionNet, captionSize: axisSize) {
-                if showLiveNet {
-                    MatrixNetworkTrafficChart(
-                        downHistory: s.netDownHistory,
-                        upHistory: s.netUpHistory,
-                        state: s.networkState,
-                        labelSize: axisSize
-                    )
-                    .equatable()
-                } else {
-                    DotMatrixIcon(icon: s.networkState.icon, color: netColor)
-                        .equatable()
-                        .frame(width: min(stageH * 1.12, u * 10.2), height: stageH * 0.78)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            } readout: {
-                if showLiveNet {
-                    NetworkRateReadout(
-                        downBytesPerSec: s.netDownBytesPerSec,
-                        upBytesPerSec: s.netUpBytesPerSec,
-                        numberSize: numSize * 0.45,
-                        alignment: .leading,
-                        matrixStyle: true,
-                        downColor: MatrixPalette.netAccent,
-                        upColor: Color(red: 0.96, green: 0.62, blue: 0.78)
-                    )
-                    .equatable()
-                } else {
-                    Text(s.networkState.title)
-                        .font(SkinText.zh(u * 2.05 * min(textScale, 1.22), .bold))
-                        .glow(netColor, radius: 5)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            verticalDivider
-
-            // 列 5：存储（5×20 百格）
-            compactColumn("存储", "SSD", diskColor, stageH: stageH, caption: "\(s.diskName) · 已用容量", captionSize: axisSize) {
-                VStack(spacing: 6) {
-                    MatrixDisk(pct: Int((diskRatio * 100).rounded()))
-                        .equatable()
-                    axis("0%", "", "100%", size: axisSize)
-                }
-            } readout: {
-                Readout(value: String(format: "%.0f", diskRatio * 100), unit: "%", color: diskColor, numberSize: numSize, alignment: .leading, matrixStyle: true)
-                    .equatable()
-            }
-        }
-        .padding(.horizontal, u * 1.55)
-        .padding(.vertical, u * 1.6)
+        tileGrid
+            .padding(.horizontal, unit * 1.55)
+            .padding(.vertical, unit * 1.6)
     }
 
-    /// 常规布局：严格对齐 `matrix-regular-nebula.png`
+    /// 常规布局：页首点阵时钟 + 4 列网格
     private var regular: some View {
-        let s = metrics.snapshot
-        let dateEntry = CachedDateFormatters.entry(for: s.date)
-        let hour = dateEntry.hour
-        let minute = dateEntry.minute
-        let cores = s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16)
-        let memRatio = s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0
-        let diskRatio = s.diskTotalGB > 0 ? s.diskUsedGB / s.diskTotalGB : 0
-        let cpuColor = MatrixPalette.loadColor(for: s.cpuTotal)
-        let memColor = MatrixPalette.loadColor(for: memRatio)
-        let diskColor = MatrixPalette.loadColor(for: diskRatio)
-        let netColor = s.networkState.isAlarm ? MatrixPalette.red : MatrixPalette.netAccent
-        let showLiveNet = s.shouldShowLiveTraffic(preference: networkPreference)
-        let captionNet = netCaption(for: s, showLiveNet: showLiveNet)
-
-        let u = baseU
-        let stageH = min(size.height * 0.175, u * 6.8)
-        let numSize = u * 2.65 * min(textScale, 1.24)
-        let axisSize = max(14, u * 0.56 * min(textScale, 1.15))
-
+        let h = heroUnit
         return VStack(alignment: .leading, spacing: 0) {
-            // Hero 页首（严格对齐 `matrix-regular-nebula.png`：左侧大点阵时钟，右侧清爽“本地时间”+24H标尺）
-            HStack(alignment: .bottom, spacing: u * 3.0) {
-                VStack(alignment: .leading, spacing: u * 0.45) {
-                    Text("\(dateEntry.compactMonthDayZh) \(dateEntry.weekdayZh)")
-                        .font(SkinText.zh(max(16, u * 0.78 * min(textScale, 1.15)), .semibold))
+            if grid.heroClock {
+                hero
+                    .padding(.horizontal, h * 2.3)
+                    .padding(.top, h * 1.5)
+                    .padding(.bottom, h * 1.1)
+
+                Rectangle().fill(Color(red: 0.40, green: 0.42, blue: 0.36).opacity(0.7)).frame(height: 1).padding(.horizontal, h * 2.3)
+            }
+
+            tileGrid
+                .padding(.horizontal, h * 1.5)
+                .padding(.bottom, h * 0.9)
+                .frame(maxHeight: .infinity)
+        }
+    }
+
+    /// 页首：左侧日期 + 大点阵时钟，右侧「本地时间」+ 时区 + 24H 标尺 + 芯片 / 内存 / 系统版本
+    private var hero: some View {
+        let e = entry()
+        let h = heroUnit
+        return HStack(alignment: .bottom, spacing: h * 3.0) {
+            VStack(alignment: .leading, spacing: h * 0.45) {
+                HStack(alignment: .firstTextBaseline, spacing: h * 0.7) {
+                    // 设计板 04：2026 年 12 月 09 日 / 星期三
+                    Text("\(e.yearMonthDay) / \(e.weekday)")
+                        .font(SkinText.zh(max(16, h * 0.78 * min(textScale, 1.15)), .semibold))
+                        .lineLimit(1)
                         .foregroundColor(Color(red: 0.82, green: 0.84, blue: 0.78))
-                    MatrixClock(hour: hour, minute: minute, color: MatrixPalette.clockWhite)
-                        .equatable()
-                        .frame(width: min(size.width * 0.36, u * 21.5), height: u * 5.8)
+                    TopBarChip(text: versionChip, tint: Color(red: 0.70, green: 0.76, blue: 0.68), baseUnit: h * 0.85)
                 }
-                Spacer(minLength: u * 2)
-                VStack(alignment: .leading, spacing: u * 0.50) {
-                    Text("本地时间")
-                        .font(SkinText.zh(max(17, u * 0.85), .bold))
+                MatrixClock(hour: e.hour, minute: e.minute, color: MatrixPalette.clockWhite)
+                    .equatable()
+                    .frame(width: min(size.width * 0.36, h * 21.5), height: h * 5.8)
+            }
+            Spacer(minLength: h * 2)
+            VStack(alignment: .leading, spacing: h * 0.42) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(l10n.t(.localTime))
+                        .font(SkinText.zh(max(17, h * 0.85), .bold))
                         .foregroundColor(MatrixPalette.clockWhite)
-                    Ruler24(hour: hour, minute: minute, labelSize: axisSize)
-                        .equatable()
+                    Spacer(minLength: h * 1.0)
+                    Text(HostHardwareInfo.utcOffset)
+                        .font(SkinText.caption(max(13, h * 0.64), .medium))
+                        .foregroundColor(MatrixPalette.axis)
                 }
-                .frame(maxWidth: min(size.width * 0.32, u * 18.5))
-                .padding(.bottom, u * 0.35)
+                Ruler24(hour: e.hour, minute: e.minute, labelSize: axisSize)
+                    .equatable()
+                Text("\(HostHardwareInfo.chipBrand) · \(HostHardwareInfo.memoryGB) GB · \(HostHardwareInfo.osLabel)")
+                    .font(SkinText.caption(max(13, h * 0.64), .medium))
+                    .foregroundColor(MatrixPalette.axis)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
-            .padding(.horizontal, u * 2.3)
-            .padding(.top, u * 1.5)
-            .padding(.bottom, u * 1.1)
+            .frame(maxWidth: min(size.width * 0.32, h * 18.5))
+            .padding(.bottom, h * 0.35)
+        }
+    }
 
-            Rectangle().fill(Color(red: 0.40, green: 0.42, blue: 0.36).opacity(0.7)).frame(height: 1).padding(.horizontal, u * 2.3)
+    // MARK: 网格
 
-            // 第一行：4 项实时指标
-            HStack(alignment: .center, spacing: 0) {
-                regularCell("处理器", "CPU", cpuColor, stageH: stageH, caption: "\(cores.count) 核平均负载", captionSize: axisSize) {
-                    VStack(spacing: 5) {
-                        MatrixCPU(loads: cores, rows: 14)
-                            .equatable()
-                        axis("01", "核心", "\(cores.count)", size: axisSize)
-                    }
-                } readout: {
-                    Readout(value: String(format: "%.0f", s.cpuTotal * 100), unit: "%", color: cpuColor, numberSize: numSize, alignment: .leading, matrixStyle: true)
-                        .equatable()
-                }
-                gridVerticalDivider
-                regularCell("内存", "RAM", memColor, stageH: stageH, caption: "已用容量 · \(Int((memRatio * 100).rounded()))%", captionSize: axisSize) {
-                    VStack(spacing: 6) {
-                        MatrixMemory(usedGBInt: Int(s.memoryUsedGB.rounded()), totalGBInt: Int(s.memoryTotalGB.rounded()))
-                            .equatable()
-                        axis("0", "", "\(Int(s.memoryTotalGB)) GB", size: axisSize)
-                    }
-                } readout: {
-                    Readout(value: String(format: "%.0f", s.memoryUsedGB), unit: "/ \(Int(s.memoryTotalGB)) GB", color: memColor, numberSize: numSize, alignment: .leading, matrixStyle: true)
-                        .equatable()
-                }
-                gridVerticalDivider
-                regularCell("网络", "NET", netColor, stageH: stageH, caption: captionNet, captionSize: axisSize) {
-                    if showLiveNet {
-                        MatrixNetworkTrafficChart(
-                            downHistory: s.netDownHistory,
-                            upHistory: s.netUpHistory,
-                            state: s.networkState,
-                            labelSize: axisSize
-                        )
-                        .equatable()
-                    } else {
-                        DotMatrixIcon(icon: s.networkState.icon, color: netColor)
-                            .equatable()
-                            .frame(width: min(stageH * 1.15, u * 8.4), height: stageH * 0.80)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                } readout: {
-                    if showLiveNet {
-                        NetworkRateReadout(
-                            downBytesPerSec: s.netDownBytesPerSec,
-                            upBytesPerSec: s.netUpBytesPerSec,
-                            numberSize: numSize * 0.48,
-                            alignment: .leading,
-                            matrixStyle: true,
-                            downColor: MatrixPalette.netAccent,
-                            upColor: Color(red: 0.96, green: 0.62, blue: 0.78)
-                        )
-                        .equatable()
-                    } else {
-                        Text(s.networkState.title)
-                            .font(SkinText.zh(u * 1.70 * min(textScale, 1.22), .bold))
-                            .glow(netColor, radius: 5)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                gridVerticalDivider
-                regularCell("存储", "SSD", diskColor, stageH: stageH, caption: "\(s.diskName) · 已用容量", captionSize: axisSize) {
-                    VStack(spacing: 6) {
-                        MatrixDisk(pct: Int((diskRatio * 100).rounded()))
-                            .equatable()
-                        axis("0%", "", "100%", size: axisSize)
-                    }
-                } readout: {
-                    Readout(value: String(format: "%.0f", diskRatio * 100), unit: "%", color: diskColor, numberSize: numSize, alignment: .leading, matrixStyle: true)
-                        .equatable()
+    private var tileGrid: some View {
+        TileGridLayout(columns: grid.columns, rows: grid.rows, placements: grid.placements) {
+            ForEach(grid.placements) { placement in
+                matrixCell(placement)
+            }
+        }
+    }
+
+    /// 单元格：顶部语义色条标题 / 舞台 / 左对齐大数字 / 注解
+    private func matrixCell(_ placement: WidgetPlacement) -> some View {
+        let descriptor = WidgetRegistry.descriptor(placement.widget)
+        let u = unit
+        let showCaption = grid.density != .minimal
+        return VStack(alignment: .leading, spacing: isRegular ? u * 0.42 : u * 0.52) {
+            // 列不够宽时标题用短写（设计板 05 的 6 列）；皮肤 B 的代号本来就是短的
+            MatrixColumnHeader(
+                zh: descriptor.title(l10n, narrow: narrowColumns),
+                en: descriptor.code(for: .matrix, narrow: narrowColumns),
+                ruleColor: ruleColor(placement.widget),
+                baseUnit: isRegular ? u * 0.88 : u
+            )
+                .equatable()
+            GeometryReader { geo in
+                matrixStage(placement.widget, avail: geo.size)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
+                    .help(placement.widget.canonical == .thermalPower ? ThermalMetrics.zoneSummary(metrics.snapshot.thermal.channels) : "")
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: stageHeight)
+            matrixReadout(placement.widget)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: readoutHeight, alignment: .bottomLeading)
+            Text(showCaption ? matrixCaption(placement.widget) : " ")
+                .font(SkinText.zh(axisSize, .medium))
+                .foregroundColor(MatrixPalette.axis)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .minimumScaleFactor(min(1, 14 / axisSize))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // 沿用 v0.1.2 的垂直居中：单元格占满整格高度，内容在格内居中
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .padding(.horizontal, isRegular ? u * 1.05 : u * 1.1)
+        .padding(.vertical, isRegular ? u * 0.65 : 0)
+        .overlay(alignment: .leading) {
+            if placement.column > 0 {
+                if isRegular {
+                    gridVerticalDivider
+                } else {
+                    verticalDivider
                 }
             }
-            .padding(.horizontal, u * 1.5)
-            .frame(maxHeight: .infinity)
-
-            Rectangle().fill(Color(red: 0.45, green: 0.50, blue: 0.43).opacity(0.35)).frame(height: 1).padding(.horizontal, u * 2.3)
-
-            // 第二行：4 项第二阶段占位（严格对齐 `matrix-regular-nebula.png`：空心线框电池、三点预留框）
-            HStack(alignment: .top, spacing: 0) {
-                matrixGhost("图形处理器", "GPU") {
-                    Image(systemName: "square.grid.3x3")
-                        .font(.system(size: u * 2.7, weight: .ultraLight))
-                        .foregroundColor(.white.opacity(0.30))
-                }
-                gridVerticalDivider
-                matrixGhost("电池", "BAT") {
-                    OutlineBatteryGlyph()
-                        .stroke(.white.opacity(0.34), style: StrokeStyle(lineWidth: 2.0, lineJoin: .round))
-                        .frame(width: u * 4.6, height: u * 3.1)
-                }
-                gridVerticalDivider
-                matrixGhost("功耗与温度", "PWR") {
-                    Image(systemName: "waveform.path.ecg")
-                        .font(.system(size: u * 2.8, weight: .ultraLight))
-                        .foregroundColor(.white.opacity(0.30))
-                }
-                gridVerticalDivider
-                matrixGhost("预留", "—") {
-                    OutlineMoreBoxGlyph(size: u * 2.8, color: .white.opacity(0.34))
-                }
+        }
+        .overlay(alignment: .top) {
+            if isRegular && placement.row > 0 {
+                Rectangle().fill(Color(red: 0.45, green: 0.50, blue: 0.43).opacity(0.35)).frame(height: 1)
             }
-            .padding(.horizontal, u * 1.5)
-            .padding(.bottom, u * 0.9)
-            .frame(maxHeight: .infinity)
+        }
+    }
+
+    /// 舞台：按组件 ID 分发到对应的工业 LED 图形
+    @ViewBuilder
+    private func matrixStage(_ id: WidgetID, avail: CGSize) -> some View {
+        let s = metrics.snapshot
+        switch id.canonical {
+        case .clock:
+            let e = entry()
+            MatrixClock(hour: e.hour, minute: e.minute, color: MatrixPalette.clockWhite)
+                .equatable()
+                .frame(width: avail.width, height: avail.height * 0.56, alignment: .center)
+        case .cpu:
+            let cores = s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16)
+            VStack(spacing: 5) {
+                MatrixCPU(loads: cores, rows: 14)
+                    .equatable()
+                axis("01", l10n.t(.axisCores), "\(cores.count)", size: axisSize)
+            }
+            .frame(width: avail.width, height: avail.height, alignment: .center)
+        case .memory:
+            VStack(spacing: 6) {
+                MatrixMemory(usedGBInt: Int(s.memoryUsedGB.rounded()), totalGBInt: Int(s.memoryTotalGB.rounded()))
+                    .equatable()
+                axis("0", "", "\(Int(s.memoryTotalGB)) GB", size: axisSize)
+            }
+            .frame(width: avail.width, height: avail.height, alignment: .center)
+        case .network:
+            if showLiveNet {
+                MatrixNetworkTrafficChart(
+                    downHistory: s.netDownHistory,
+                    upHistory: s.netUpHistory,
+                    state: s.networkState,
+                    shortLabel: s.networkState.shortLabel(l10n),
+                    labelSize: axisSize,
+                    pastLabel: l10n.t(.chartPast),
+                    nowLabel: l10n.t(.chartNow)
+                )
+                .equatable()
+            } else {
+                DotMatrixIcon(icon: s.networkState.icon, color: netColor)
+                    .equatable()
+                    .frame(width: min(avail.height * 1.12, unit * 10.2), height: avail.height * 0.78)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        case .disk:
+            let ratio = s.diskTotalGB > 0 ? s.diskUsedGB / s.diskTotalGB : 0
+            VStack(spacing: 6) {
+                MatrixDisk(pct: Int((ratio * 100).rounded()))
+                    .equatable()
+                axis("0%", "", "100%", size: axisSize)
+            }
+            .frame(width: avail.width, height: avail.height, alignment: .center)
+        case .gpu:
+            MatrixGPUView(
+                devicePercent: Int(s.gpu.devicePercent),
+                tilerPercent: Int(s.gpu.tilerPercent),
+                vramText: MetricFormat.bytesShort(s.gpu.vramInUseBytes, available: s.gpu.isAvailable),
+                size: avail
+            )
+            .equatable()
+        case .battery:
+            MatrixBatteryView(
+                percent: s.battery.percent,
+                isCharging: s.battery.isCharging,
+                isFull: s.battery.isFull,
+                isOnAC: s.battery.isOnAC,
+                hasBattery: s.battery.hasBattery,
+                healthPercent: s.battery.healthPercent,
+                healthText: l10n.f(.batteryHealth, s.battery.healthPercent ?? 0),
+                size: avail
+            )
+            .equatable()
+        case .thermalPower:
+            MatrixThermalPowerView(
+                tempCelsius: s.thermal.socCelsius,
+                tempText: s.thermal.socCelsius.map { String(format: "%.0f°C", $0.rounded()) } ?? l10n.t(.unavailable),
+                watts: s.power.watts,
+                wattsText: s.power.watts.map { String(format: "%.1f W", $0) } ?? l10n.t(.unavailable),
+                rpm: s.fan.rpm.first,
+                maxRpm: s.fan.maxRpm.first,
+                rpmText: s.fan.rpm.first.map { "\($0) RPM" } ?? l10n.t(.unavailable),
+                tempLabel: l10n.t(.matrixSocTemp),
+                powerLabel: l10n.t(.matrixSystemPower),
+                fanLabel: l10n.t(.matrixFanSpeed),
+                statusText: pressureLongText(s.thermal.pressure),
+                statusColor: pressureColor(s.thermal.pressure),
+                size: avail
+            )
+            .equatable()
+        case .power:
+            MatrixPowerView(
+                watts: s.power.watts,
+                history: s.power.history,
+                sourceText: l10n.t(.powerCaptionNoPeak),
+                pastLabel: l10n.t(.chartPast),
+                nowLabel: l10n.t(.chartNow),
+                size: avail
+            )
+            .equatable()
+        case .thermal:
+            MatrixThermalView(channels: s.thermal.channels, rpm: s.fan.rpm.first, maxRpm: s.fan.maxRpm.first, size: avail)
+                .equatable()
+        }
+    }
+
+    /// 读数行：左对齐宽体粗体数字
+    @ViewBuilder
+    private func matrixReadout(_ id: WidgetID) -> some View {
+        let s = metrics.snapshot
+        let num = numSize
+        switch id.canonical {
+        case .clock:
+            let e = entry()
+            // 长条屏：舞台里已经是点阵时钟，读数区放 24 小时标尺（v0.1.2 的排法），不再把时间写第二遍
+            if !isRegular {
+                Ruler24(hour: e.hour, minute: e.minute, labelSize: axisSize)
+                    .equatable()
+            } else {
+                Readout(value: String(format: "%02d:%02d", e.hour, e.minute), unit: "", color: MatrixPalette.clockWhite, numberSize: num, alignment: .leading, matrixStyle: true)
+                    .equatable()
+            }
+        case .cpu:
+            Readout(value: String(format: "%.0f", s.cpuTotal * 100), unit: "%", color: MatrixPalette.loadColor(for: s.cpuTotal), numberSize: num, alignment: .leading, matrixStyle: true)
+                .equatable()
+        case .memory:
+            Readout(value: String(format: "%.0f", s.memoryUsedGB), unit: "/ \(Int(s.memoryTotalGB)) GB", color: MatrixPalette.loadColor(for: s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0), numberSize: num, alignment: .leading, matrixStyle: true)
+                .equatable()
+        case .network:
+            if showLiveNet {
+                // 列太窄时只留下行读数，上行速率写在注解里（与皮肤 A 的 6 列一致）
+                NetworkRateReadout(
+                    downBytesPerSec: s.netDownBytesPerSec,
+                    upBytesPerSec: s.netUpBytesPerSec,
+                    numberSize: num * 0.45,
+                    alignment: .leading,
+                    matrixStyle: true,
+                    downColor: MatrixPalette.netAccent,
+                    upColor: Color(red: 0.96, green: 0.62, blue: 0.78),
+                    downloadOnly: narrowColumns
+                )
+                .equatable()
+            } else {
+                Text(s.networkState.title(l10n))
+                    .font(SkinText.zh(unit * (isRegular ? 1.70 : 2.05) * min(textScale, 1.22), .bold))
+                    .glow(netColor, radius: 5)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+        case .disk:
+            let ratio = s.diskTotalGB > 0 ? s.diskUsedGB / s.diskTotalGB : 0
+            Readout(value: String(format: "%.0f", ratio * 100), unit: "%", color: MatrixPalette.loadColor(for: ratio), numberSize: num, alignment: .leading, matrixStyle: true)
+                .equatable()
+        case .gpu:
+            Readout(
+                value: s.gpu.isAvailable ? "\(Int(s.gpu.devicePercent))" : l10n.t(.unavailable),
+                unit: s.gpu.isAvailable ? "%" : "",
+                color: s.gpu.isAvailable ? MatrixPalette.loadColor(for: s.gpu.devicePercent / 100) : MatrixPalette.yellow,
+                numberSize: num,
+                alignment: .leading,
+                matrixStyle: true
+            )
+            .equatable()
+        case .battery:
+            Readout(
+                value: s.battery.hasBattery ? "\(s.battery.percent)" : l10n.t(.unavailable),
+                unit: s.battery.hasBattery ? "%" : "",
+                color: s.battery.hasBattery ? MatrixPalette.batteryColor(s.battery.percent) : MatrixPalette.green,
+                numberSize: num,
+                alignment: .leading,
+                matrixStyle: true
+            )
+            .equatable()
+        case .thermalPower:
+            DualReadout(
+                first: s.thermal.socCelsius.map { String(format: "%.0f", $0.rounded()) } ?? l10n.t(.unavailable),
+                firstUnit: "°C",
+                firstColor: s.thermal.socCelsius.map { MatrixPalette.temperatureColor($0) } ?? MatrixPalette.green,
+                second: s.power.watts.map { String(format: "%.1f", $0) } ?? l10n.t(.unavailable),
+                secondUnit: "W",
+                secondColor: s.power.watts.map { powerBarColor($0) } ?? MatrixPalette.netAccent,
+                numberSize: num * 0.75,
+                matrixStyle: true,
+                dividerColor: Color(red: 0.396, green: 0.420, blue: 0.365),
+                unitColor: Color(red: 0.843, green: 0.851, blue: 0.800)
+            )
+            .equatable()
+        case .power:
+            Readout(
+                value: s.power.watts.map { String(format: "%.1f", $0) } ?? l10n.t(.unavailable),
+                unit: s.power.watts == nil ? "" : "W",
+                color: MatrixPalette.yellow,
+                numberSize: num,
+                alignment: .leading,
+                matrixStyle: true
+            )
+            .equatable()
+        case .thermal:
+            Readout(
+                value: s.thermal.socCelsius.map { String(format: "%.0f", $0.rounded()) } ?? l10n.t(.unavailable),
+                unit: s.thermal.socCelsius == nil ? "" : "°C",
+                color: s.thermal.socCelsius.map { MatrixPalette.temperatureColor($0) } ?? MatrixPalette.green,
+                numberSize: num,
+                alignment: .leading,
+                matrixStyle: true
+            )
+            .equatable()
+        }
+    }
+
+    // MARK: 文案与颜色
+
+    private func entry() -> CachedDateFormatters.MinuteEntry {
+        CachedDateFormatters.entry(for: metrics.snapshot.date, lang: l10n.lang)
+    }
+
+    /// 标题顶部 2 px 语义色条
+    private func ruleColor(_ id: WidgetID) -> Color {
+        let s = metrics.snapshot
+        switch id.canonical {
+        case .clock:
+            return MatrixPalette.clockWhite
+        case .cpu:
+            return MatrixPalette.loadColor(for: s.cpuTotal)
+        case .memory:
+            return MatrixPalette.loadColor(for: s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0)
+        case .network:
+            return netColor
+        case .disk:
+            return MatrixPalette.loadColor(for: s.diskTotalGB > 0 ? s.diskUsedGB / s.diskTotalGB : 0)
+        case .gpu:
+            return s.gpu.isAvailable ? MatrixPalette.loadColor(for: s.gpu.devicePercent / 100) : MatrixPalette.yellow
+        case .battery:
+            return s.battery.hasBattery ? MatrixPalette.batteryColor(s.battery.percent) : MatrixPalette.green
+        case .thermalPower:
+            return MatrixPalette.green
+        case .power:
+            return MatrixPalette.yellow
+        case .thermal:
+            return MatrixPalette.cyan
+        }
+    }
+
+    /// 功耗条颜色：≥ 70 W 红，≥ 45 W 黄，其余紫
+    private func powerBarColor(_ watts: Double) -> Color {
+        if watts >= 70 { return MatrixPalette.red }
+        if watts >= 45 { return MatrixPalette.yellow }
+        return MatrixPalette.netAccent
+    }
+
+    private func fanText(_ s: MetricsSnapshot) -> String {
+        if let rpm = s.fan.rpm.first {
+            return l10n.f(.fanCaption, rpm)
+        }
+        if s.fan.isAvailable && !s.fan.hasFan {
+            return l10n.t(.fanless)
+        }
+        return l10n.t(.unavailable)
+    }
+
+    private func pressureLongText(_ pressure: ThermalPressure) -> String {
+        switch pressure {
+        case .nominal: return l10n.t(.thermalPressureNominal)
+        case .fair: return l10n.t(.thermalPressureFair)
+        case .serious: return l10n.t(.thermalPressureSerious)
+        case .critical: return l10n.t(.thermalPressureCritical)
+        case .unknown: return l10n.t(.thermalSourceFallback)
+        }
+    }
+
+    private func pressureColor(_ pressure: ThermalPressure) -> Color {
+        switch pressure {
+        case .nominal, .unknown: return MatrixPalette.green
+        case .fair: return MatrixPalette.yellow
+        case .serious, .critical: return MatrixPalette.red
+        }
+    }
+
+    private func batteryCaption(_ b: BatteryMetrics) -> String {
+        guard b.hasBattery else {
+            return l10n.t(.batteryCaptionNoBattery)
+        }
+        let watts = b.watts.map { String(format: "+%.0f W", $0) } ?? l10n.t(.unavailable)
+        if b.isCharging {
+            if let minutes = b.minutesRemaining {
+                return l10n.f(.batteryCaptionCharging, watts, minutes)
+            }
+            return l10n.f(.batteryCaptionChargingNoTime, watts)
+        }
+        if b.isOnAC {
+            return l10n.t(.batteryCaptionACFull)
+        }
+        if let minutes = b.minutesRemaining {
+            return l10n.f(.batteryCaptionDischarging, watts, minutes)
+        }
+        return l10n.f(.batteryCaptionDischargingNoTime, watts)
+    }
+
+    /// 单元格注解
+    private func matrixCaption(_ id: WidgetID) -> String {
+        let s = metrics.snapshot
+        switch id.canonical {
+        case .clock:
+            let e = entry()
+            return "\(e.monthDay) · \(e.weekday)"
+        case .cpu:
+            return l10n.f(.cpuCaptionMatrix, s.perCore.count > 1 ? s.perCore.count : 16)
+        case .memory:
+            let ratio = s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0
+            return l10n.f(.memoryCaptionMatrix, Int((ratio * 100).rounded()))
+        case .network:
+            if showLiveNet {
+                if case .connected = s.networkState {
+                    if narrowColumns {
+                        let up = NetRateFormat.split(s.netUpBytesPerSec)
+                        return l10n.f(.netUploadFormat, s.networkState.shortLabel(l10n), up.value, up.unit)
+                    }
+                    return "\(s.networkState.kindTitle(l10n)) · \(l10n.t(.netLiveSuffix))"
+                }
+                return s.networkState.title(l10n)
+            }
+            return s.inboundCounterStalled ? l10n.t(.networkCaptionUnavailable) : ""
+        case .disk:
+            return l10n.f(.diskCaptionMatrix, s.diskName, DiskCapacityText.usedTotal(usedGB: s.diskUsedGB, totalGB: s.diskTotalGB))
+        case .gpu:
+            let vram = MetricFormat.bytesShort(s.gpu.vramInUseBytes, available: s.gpu.isAvailable)
+            // 列不够宽时用紧凑注解（与皮肤 A 一致）
+            if grid.density == .full && !narrowColumns {
+                return l10n.f(.gpuCaptionMatrix, Int(s.gpu.rendererPercent), Int(s.gpu.tilerPercent), vram)
+            }
+            return l10n.f(.gpuCaptionCompact, vram, Int(s.gpu.tilerPercent))
+        case .battery:
+            return batteryCaption(s.battery)
+        case .thermalPower:
+            // 三排监控条保留实时读数，底部补充原温控组件的芯片分区。
+            if !s.thermal.channels.isEmpty {
+                return ThermalMetrics.zoneSummary(s.thermal.channels, limit: narrowColumns || grid.columns >= 5 ? 3 : 5)
+            }
+            if let peak = s.thermal.socPeakCelsius {
+                return l10n.f(.thermalCaption, Int(peak.rounded()), fanText(s))
+            }
+            return fanText(s)
+        case .power:
+            if let peak = s.power.peak30s {
+                return l10n.f(.powerCaption, peak)
+            }
+            return l10n.t(.powerCaptionNoPeak)
+        case .thermal:
+            guard s.thermal.socCelsius != nil else {
+                return l10n.t(.thermalSourceFallback)
+            }
+            return l10n.f(.thermalCaptionMatrix, s.thermal.channels.count, fanText(s))
         }
     }
 
@@ -1073,14 +1326,14 @@ struct MatrixSkinPage: View {
         Rectangle()
             .fill(LinearGradient(colors: [.clear, Color(red: 0.66, green: 0.68, blue: 0.59).opacity(0.24), .clear], startPoint: .top, endPoint: .bottom))
             .frame(width: 1)
-            .padding(.vertical, baseU * 1.6)
+            .padding(.vertical, unit * 1.6)
     }
 
     private var gridVerticalDivider: some View {
         Rectangle()
             .fill(LinearGradient(colors: [.clear, Color(red: 0.66, green: 0.68, blue: 0.59).opacity(0.22), .clear], startPoint: .top, endPoint: .bottom))
             .frame(width: 1)
-            .padding(.vertical, baseU * 0.8)
+            .padding(.vertical, unit * 0.8)
     }
 
     private func axis(_ left: String, _ middle: String, _ right: String, size: CGFloat) -> some View {
@@ -1094,92 +1347,11 @@ struct MatrixSkinPage: View {
             Text(right)
         }
         .font(SkinText.caption(max(14, size), .medium))
-        .foregroundColor(Color(red: 0.65, green: 0.67, blue: 0.61))
+        .foregroundColor(MatrixPalette.axis)
         .lineLimit(1)
-    }
-
-    private func compactColumn<G: View, R: View>(
-        _ zh: String,
-        _ en: String,
-        _ rule: Color,
-        stageH: CGFloat,
-        caption: String,
-        captionSize: CGFloat,
-        @ViewBuilder graphic: () -> G,
-        @ViewBuilder readout: () -> R
-    ) -> some View {
-        VStack(alignment: .leading, spacing: baseU * 0.52) {
-            MatrixColumnHeader(zh: zh, en: en, ruleColor: rule, baseUnit: baseU)
-                .equatable()
-            graphic()
-                .frame(maxWidth: .infinity)
-                .frame(height: stageH, alignment: .center)
-            readout()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: max(baseU * 3.1, baseU * 3.5 * min(textScale, 1.25)), alignment: .bottomLeading)
-            Text(caption.isEmpty ? " " : caption)
-                .font(SkinText.zh(captionSize, .medium))
-                .foregroundColor(Color(red: 0.71, green: 0.73, blue: 0.67))
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, baseU * 1.1)
-    }
-
-    private func regularCell<G: View, R: View>(
-        _ zh: String,
-        _ en: String,
-        _ rule: Color,
-        stageH: CGFloat,
-        caption: String,
-        captionSize: CGFloat,
-        @ViewBuilder graphic: () -> G,
-        @ViewBuilder readout: () -> R
-    ) -> some View {
-        VStack(alignment: .leading, spacing: baseU * 0.42) {
-            MatrixColumnHeader(zh: zh, en: en, ruleColor: rule, baseUnit: baseU * 0.88)
-                .equatable()
-            graphic()
-                .frame(maxWidth: .infinity)
-                .frame(height: stageH, alignment: .center)
-            readout()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: max(baseU * 2.4, baseU * 2.75 * min(textScale, 1.25)), alignment: .bottomLeading)
-            Text(caption.isEmpty ? " " : caption)
-                .font(SkinText.zh(captionSize, .medium))
-                .foregroundColor(Color(red: 0.71, green: 0.73, blue: 0.67))
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, baseU * 1.05)
-        .padding(.vertical, baseU * 0.65)
-    }
-
-    private func matrixGhost<Icon: View>(_ zh: String, _ en: String, @ViewBuilder icon: () -> Icon) -> some View {
-        VStack(alignment: .leading, spacing: baseU * 0.42) {
-            MatrixColumnHeader(zh: zh, en: en, ruleColor: Color(red: 0.36, green: 0.39, blue: 0.34), baseUnit: baseU * 0.88, muted: true)
-            icon()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("第二阶段")
-                    .font(SkinText.zh(max(16, baseU * 0.92), .semibold))
-                    .foregroundColor(Color(red: 0.58, green: 0.61, blue: 0.54))
-                Text("尚未启用")
-                    .font(SkinText.zh(max(13, baseU * 0.56), .regular))
-                    .foregroundColor(Color(red: 0.55, green: 0.58, blue: 0.52).opacity(0.85))
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, baseU * 1.05)
-        .padding(.vertical, baseU * 0.65)
     }
 }
 
-/// 皮肤 B 列标题：顶部 2 px 彩色规则线 + 中文靠左 + 英文靠右（≥ 14 px）
 private struct MatrixColumnHeader: View, Equatable {
     let zh: String
     let en: String

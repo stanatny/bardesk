@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bardesk v0.2.0 · 皮肤 B「点阵刻度」新增组件特写</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:1920px;height:560px;overflow:hidden;background:#191b17;color:#ececde;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;font-variant-numeric:tabular-nums}
+main{
+  position:relative;isolation:isolate;width:1920px;height:560px;
+  display:grid;grid-template-rows:62px 1fr;padding:18px 34px 24px;
+  background:#191b17;
+}
+main::before{
+  content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;
+  background-image:
+    radial-gradient(ellipse at 12% 0%,#c3bf8a16,transparent 62%),
+    radial-gradient(ellipse at 88% 100%,#7ee8ff0d,transparent 55%),
+    radial-gradient(#dfe4d00e .65px,transparent .8px);
+  background-size:auto,auto,4px 4px;
+}
+
+.mast{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 28px 12px;border-bottom:1px solid #494e43;
+}
+.mast-left{display:flex;align-items:center;gap:14px}
+.brand-tag{
+  font:700 20px/1 Menlo,monospace;letter-spacing:.08em;color:#ececde;
+}
+.badge{
+  font:500 13px/1 -apple-system,"PingFang SC",sans-serif;color:#d6e8b8;
+  background:rgba(188,244,133,0.12);border:1px solid rgba(188,244,133,0.34);
+  padding:6px 12px;border-radius:3px;
+}
+.mast-right{display:flex;align-items:center;gap:18px;font:500 13.5px Menlo,monospace;color:#a8ad9d;letter-spacing:.05em}
+.mast-right span+span{border-left:1px solid #494e43;padding-left:18px}
+
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));min-height:0;padding-top:16px}
+.cell{
+  --accent:#ececde;position:relative;min-width:0;
+  display:grid;align-content:center;
+  grid-template-rows:46px 186px 90px 28px;
+  padding:0 28px;
+}
+.cell:not(:first-child)::before{
+  content:"";position:absolute;left:0;top:4%;height:92%;width:1px;
+  background:linear-gradient(transparent,#a8ad963c 15%,#a8ad9640 85%,transparent);
+}
+header.ch{
+  display:flex;align-items:baseline;justify-content:space-between;
+  border-top:2px solid var(--accent);padding-top:12px;line-height:1;
+}
+.ch-left{display:flex;align-items:center;gap:8px}
+h2{font-size:22px;letter-spacing:.015em;font-weight:660;margin:0;color:#ececde}
+.mode-chip{
+  font:500 11px/1 -apple-system,"PingFang SC",sans-serif;
+  padding:3px 6px;border-radius:2px;letter-spacing:.02em;
+  color:#d9decf;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.15);
+}
+.mode-chip.m-mix{color:#bcf485;background:rgba(188,244,133,0.1);border-color:rgba(188,244,133,0.28)}
+.mode-chip.m-wide{color:#ffd478;background:rgba(255,212,120,0.1);border-color:rgba(255,212,120,0.28)}
+header.ch .code{font:500 14.5px/1 Menlo,monospace;letter-spacing:.12em;color:#b4b9aa}
+
+.stage{display:flex;align-items:center;width:100%;height:100%}
+.stage svg{width:100%;height:auto;max-height:176px;display:block}
+
+.read{
+  display:flex;align-items:baseline;gap:10px;white-space:nowrap;
+  color:var(--accent);font-family:"Helvetica Neue",Arial,sans-serif;
+  font-size:70px;letter-spacing:-.05em;font-weight:660;line-height:1;
+  align-self:end;padding-bottom:2px;
+  text-shadow:0 0 14px color-mix(in srgb,var(--accent) 18%,transparent);
+}
+.read small{font:500 22px/1 Menlo,monospace;letter-spacing:-.02em;color:#d7d9cc}
+.read.dual{font-size:52px;gap:8px}
+.read.dual small{font-size:18px}
+.read.dual .sep{color:#656b5d;font:400 32px/1 Menlo,monospace;margin:0 4px}
+p.sub{
+  align-self:end;margin:0;
+  font:500 15px/1.35 Menlo,"PingFang SC",monospace;
+  color:#b4b9aa;letter-spacing:.015em;white-space:nowrap;
+}
+
+.c-gpu{--accent:#ffd478}
+.c-bat{--accent:#bcf485}
+.c-mix{--accent:#bcf485}
+.c-pwr{--accent:#ffd478}
+.c-thm{--accent:#7ee8ff}
+</style>
+</head>
+<body>
+<main>
+  <header class="mast">
+    <div class="mast-left">
+      <span class="brand-tag">BARDESK // MATRIX</span>
+      <span class="badge">皮肤 B「点阵刻度」· v0.2.0 新增组件特写</span>
+    </div>
+    <div class="mast-right">
+      <span>高对比工业 LED 矩阵语言</span>
+      <span>动态负载着色 &lt;60% 绿 · 60-85% 黄 · ≥85% 红</span>
+      <span>1920 × 480 对齐规范</span>
+    </div>
+  </header>
+
+  <section class="grid">
+    <!-- 1. GPU -->
+    <article class="cell c-gpu">
+      <header class="ch">
+        <div class="ch-left"><h2>图形处理器</h2><span class="mode-chip">新增</span></div>
+        <span class="code">GPU</span>
+      </header>
+      <div class="stage" id="m-gpu"></div>
+      <div class="read"><b>64</b><small>%</small></div>
+      <p class="sub">渲染 64% · 瓦片 24% · 4.8 GB</p>
+    </article>
+
+    <!-- 2. Battery -->
+    <article class="cell c-bat">
+      <header class="ch">
+        <div class="ch-left"><h2>电池</h2><span class="mode-chip">新增</span></div>
+        <span class="code">BAT</span>
+      </header>
+      <div class="stage" id="m-bat"></div>
+      <div class="read"><b>84</b><small>%</small></div>
+      <p class="sub">充电中 · +42 W · 剩余 38 分</p>
+    </article>
+
+    <!-- 3. Combined Thermal + Power -->
+    <article class="cell c-mix">
+      <header class="ch">
+        <div class="ch-left"><h2>功耗与温度</h2><span class="mode-chip m-mix">合并</span></div>
+        <span class="code">TDP</span>
+      </header>
+      <div class="stage" id="m-mix"></div>
+      <div class="read dual">
+        <b style="color:#bcf485">58</b><small>°C</small>
+        <span class="sep">/</span>
+        <b style="color:#bcacff">28.4</b><small>W</small>
+      </div>
+      <p class="sub">风扇 1650 RPM · 窄副屏推荐</p>
+    </article>
+
+    <!-- 4. Standalone Power -->
+    <article class="cell c-pwr">
+      <header class="ch">
+        <div class="ch-left"><h2>整机功耗</h2><span class="mode-chip m-wide">独立</span></div>
+        <span class="code">PWR</span>
+      </header>
+      <div class="stage" id="m-pwr"></div>
+      <div class="read"><b>28.4</b><small>W</small></div>
+      <p class="sub">PSTR 整机 · 30秒峰值 38.0 W</p>
+    </article>
+
+    <!-- 5. Standalone Thermal -->
+    <article class="cell c-thm">
+      <header class="ch">
+        <div class="ch-left"><h2>温度与风扇</h2><span class="mode-chip m-wide">独立</span></div>
+        <span class="code">THM</span>
+      </header>
+      <div class="stage" id="m-thm"></div>
+      <div class="read"><b style="color:#bcf485">58</b><small>°C</small></div>
+      <p class="sub">6 路分区监控 · 1650 RPM</p>
+    </article>
+  </section>
+</main>
+<script src="matrix-v2.js"></script>
+<script>
+document.getElementById("m-gpu").innerHTML = MatrixV2.gpu(64, 24, "4.8 GB");
+document.getElementById("m-bat").innerHTML = MatrixV2.battery(84, true, 96);
+document.getElementById("m-mix").innerHTML = MatrixV2.thermalPowerCombined(58, 28.4, 1650, 4900);
+document.getElementById("m-pwr").innerHTML = MatrixV2.powerStandalone(28.4);
+document.getElementById("m-thm").innerHTML = MatrixV2.thermalStandalone(1650, 4900);
+</script>
+</body>
+</html>

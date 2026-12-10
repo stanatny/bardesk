@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bardesk v0.2.0 · 皮肤 A「刻度台」宽屏 4×2 全量点亮</title>
+<style>
+:root{
+  color-scheme:dark;
+  --fg:#eef3ff; --secondary:#b0bdd3; --dim:#8190ad; --rule:#67769660;
+  --clock:#deefff; --cpu:#92f1cd; --ram:#d7c0ff; --net:#6be5f8; --disk:#ffce72;
+  --gpu:#ffce72; --bat:#73e4b9; --pwr:#ffb878; --thm:#73e4b9;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --number:"DIN Alternate","Avenir Next Condensed","Helvetica Neue",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;width:1728px;height:1117px;overflow:hidden;background:#101629;color:var(--fg);font-family:var(--sans);font-variant-numeric:tabular-nums}
+main{
+  position:relative;isolation:isolate;width:1728px;height:1117px;
+  display:grid;grid-template-rows:55px 218px 1fr;
+  padding:22px 54px 28px;
+}
+main::before,main::after{content:"";position:absolute;z-index:-1;inset:0;pointer-events:none}
+main::before{background:url("../../assets/backgrounds/regular/nebula-1920x1088.png") center/cover no-repeat;opacity:.40}
+main::after{background:linear-gradient(108deg,#151b31c8 0%,#151b3158 36%,#161a3014 70%,#131a2b92 100%)}
+
+.mast,.brand,.machine,.heading,.value,.minor,.hero,.hero-info,.hero-top,.info-pair{display:flex;align-items:center}
+.mast{justify-content:space-between;border-bottom:1px solid var(--rule)}
+.brand{gap:10px;font-size:25px;font-weight:650;letter-spacing:-.06em}
+.brand-mark{display:grid;gap:3px;transform:skewX(-18deg)}
+.brand-mark i{display:block;width:17px;height:3px;background:#90e8cd}
+.brand-mark i:nth-child(2){width:13px;background:#c7abf3}
+.brand-mark i:nth-child(3){width:9px;background:#ffc486}
+.ver-badge{
+  margin-left:8px;font:500 12px/1 var(--mono);color:#98c8f5;
+  background:rgba(94,228,246,0.12);border:1px solid rgba(94,228,246,0.3);
+  padding:4px 8px;border-radius:4px;letter-spacing:.06em;
+}
+.machine{gap:17px;color:var(--secondary);font:500 14px var(--mono);letter-spacing:.07em}
+.machine span+span{border-left:1px solid var(--rule);padding-left:17px}
+
+.hero{justify-content:space-between;gap:28px;padding:10px 22px 14px}
+.hero-top{color:var(--secondary);gap:18px;align-items:baseline;margin:0 0 8px 4px;font:500 14px var(--mono);letter-spacing:.06em}
+.hero-top strong{font:550 23px var(--sans);letter-spacing:.025em;color:var(--fg)}
+.clock-time{
+  font:700 134px/.93 var(--number);letter-spacing:-.035em;color:var(--clock);
+  text-shadow:0 0 22px color-mix(in srgb,var(--clock) 24%,transparent);
+}
+.seconds{font-size:.38em;color:#84d9f6;letter-spacing:-.04em;padding-left:.13em}
+.hero-info{gap:20px;justify-content:flex-end}
+.hero-dial{height:158px;width:186px}
+.hero-dial svg{width:100%;height:100%;display:block}
+.hero-details{display:grid;gap:14px;width:236px}
+.info-pair{justify-content:space-between;color:var(--secondary);font:500 15px var(--mono);letter-spacing:.05em}
+.info-pair b{font-weight:500;color:var(--fg)}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:-3px}
+.week i{height:4px;background:#465069}.week i.on{background:#8cd2f2}
+
+.grid{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-rows:repeat(2,minmax(0,1fr));
+  border-top:1px solid var(--rule);min-height:0;
+}
+.cell{
+  min-width:0;min-height:0;position:relative;
+  display:grid;grid-template-rows:34px minmax(0,1fr) 58px 24px;
+  padding:18px 28px 14px;
+}
+.cell+.cell::before{
+  position:absolute;content:"";left:0;top:8%;bottom:5%;width:1px;
+  background:linear-gradient(transparent,var(--rule) 22%,var(--rule) 80%,transparent);
+}
+.cell:nth-child(5)::before{display:none}
+.cell:nth-child(n+5){border-top:1px solid var(--rule)}
+.heading{gap:10px;align-self:start;justify-content:space-between}
+.heading-l{display:flex;align-items:baseline;gap:10px}
+h2{font:550 20px var(--sans);letter-spacing:.025em;margin:0}
+.en{font:500 13.5px var(--mono);letter-spacing:.06em;color:var(--dim)}
+.new-dot{
+  font:500 11px/1 var(--mono);color:#90f0d0;letter-spacing:.05em;
+  background:rgba(115,228,185,0.12);border:1px solid rgba(115,228,185,0.3);
+  padding:3px 7px;border-radius:4px;
+}
+
+.stage{align-self:center;justify-self:center;width:100%;height:100%;min-height:0;display:flex;align-items:center;justify-content:center}
+.stage svg{display:block;width:100%;height:100%;max-width:296px;max-height:224px;overflow:visible}
+svg text{font-family:var(--mono);font-weight:500}
+
+.value{align-self:center;justify-content:center;gap:6px;white-space:nowrap;line-height:1}
+.num{
+  font:700 54px/.95 var(--number);letter-spacing:-.035em;color:var(--accent);
+  text-shadow:0 0 18px color-mix(in srgb,var(--accent) 24%,transparent);
+}
+.unit{color:var(--secondary);font:550 18px var(--mono)}
+.minor{justify-content:center;color:var(--secondary);font:500 13.5px var(--mono);letter-spacing:.025em;white-space:nowrap}
+
+.net .num{font-size:44px}
+.net .unit{font-size:14.5px}
+.net .arrow{font:600 22px var(--sans);color:#22d3ee}
+.net .up-num{color:#f472b6;font:700 36px/.95 var(--number);text-shadow:0 0 14px rgba(244,114,182,0.24)}
+.net .up-arrow{font:600 18px var(--sans);color:#f472b6}
+.pair-gap{height:24px;width:1px;background:var(--rule);margin:0 8px}
+
+.cpu{--accent:var(--cpu)}.ram{--accent:var(--ram)}.net{--accent:var(--net)}.disk{--accent:var(--disk)}
+.gpu{--accent:var(--gpu)}.bat{--accent:var(--bat)}.pwr{--accent:var(--pwr)}.thm{--accent:var(--thm)}
+</style>
+</head>
+<body>
+<main>
+  <header class="mast">
+    <div class="brand">
+      <span class="brand-mark"><i></i><i></i><i></i></span>
+      <span>bardesk</span>
+      <span class="ver-badge">v0.2.0 · 4×2 全量点亮</span>
+    </div>
+    <div class="machine">
+      <span>APPLE M4 PRO</span>
+      <span>48 GB</span>
+      <span>macOS 15</span>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div>
+      <div class="hero-top"><strong>星期三</strong><span>2026.12.09</span></div>
+      <div class="clock-time">14:48<span class="seconds">:22</span></div>
+    </div>
+    <div class="hero-info">
+      <div class="hero-dial" id="hero-clock"></div>
+      <div class="hero-details">
+        <div class="info-pair"><span>当日进度</span><b>62%</b></div>
+        <div class="info-pair"><span>本周进度</span><b>3 / 7</b></div>
+        <div class="week"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <!-- Row 1 -->
+    <article class="cell cpu">
+      <div class="heading"><div class="heading-l"><h2>处理器</h2><span class="en">CPU</span></div></div>
+      <div class="stage" id="c-cpu"></div>
+      <div class="value"><span class="num">38</span><span class="unit">%</span></div>
+      <div class="minor">平均负载 · 16 核心</div>
+    </article>
+
+    <article class="cell ram">
+      <div class="heading"><div class="heading-l"><h2>内存</h2><span class="en">MEMORY</span></div></div>
+      <div class="stage" id="c-ram"></div>
+      <div class="value"><span class="num">28</span><span class="unit">/ 48 GB</span></div>
+      <div class="minor">统一内存 · 已用 58%</div>
+    </article>
+
+    <article class="cell net">
+      <div class="heading"><div class="heading-l"><h2>网络</h2><span class="en">NETWORK</span></div></div>
+      <div class="stage" id="c-net"></div>
+      <div class="value">
+        <span class="arrow">↓</span><span class="num">12.3</span><span class="unit">MB/s</span>
+        <span class="pair-gap"></span>
+        <span class="up-arrow">↑</span><span class="up-num">3.3</span><span class="unit">MB/s</span>
+      </div>
+      <div class="minor">有线以太网 · 实时双通道</div>
+    </article>
+
+    <article class="cell disk">
+      <div class="heading"><div class="heading-l"><h2>存储</h2><span class="en">DISK</span></div></div>
+      <div class="stage" id="c-disk"></div>
+      <div class="value"><span class="num">78</span><span class="unit">%</span></div>
+      <div class="minor">780 GB / 1 TB · Macintosh HD</div>
+    </article>
+
+    <!-- Row 2: All 4 Phase-2 widgets lit up! -->
+    <article class="cell gpu">
+      <div class="heading"><div class="heading-l"><h2>图形处理器</h2><span class="en">GPU</span></div><span class="new-dot">v0.2 NEW</span></div>
+      <div class="stage" id="c-gpu"></div>
+      <div class="value"><span class="num">64</span><span class="unit">%</span></div>
+      <div class="minor">渲染 64% · 瓦片 24% · 显存 4.8 GB</div>
+    </article>
+
+    <article class="cell bat">
+      <div class="heading"><div class="heading-l"><h2>电池</h2><span class="en">BATTERY</span></div><span class="new-dot">v0.2 NEW</span></div>
+      <div class="stage" id="c-bat"></div>
+      <div class="value"><span class="num">84</span><span class="unit">%</span></div>
+      <div class="minor">充电中 · +42 W · 剩余 38 分钟</div>
+    </article>
+
+    <article class="cell pwr">
+      <div class="heading"><div class="heading-l"><h2>整机功耗</h2><span class="en">POWER</span></div><span class="new-dot">v0.2 NEW</span></div>
+      <div class="stage" id="c-pwr"></div>
+      <div class="value"><span class="num">28.4</span><span class="unit">W</span></div>
+      <div class="minor">PSTR 整机 · 30秒峰值 38.0 W</div>
+    </article>
+
+    <article class="cell thm">
+      <div class="heading"><div class="heading-l"><h2>温度与风扇</h2><span class="en">THERMALS</span></div><span class="new-dot">v0.2 NEW</span></div>
+      <div class="stage" id="c-thm"></div>
+      <div class="value"><span class="num">58</span><span class="unit">°C</span></div>
+      <div class="minor">SoC 峰值 64°C · 风扇 1650 RPM</div>
+    </article>
+  </section>
+</main>
+<script src="dial-v2.js"></script>
+<script>
+document.getElementById("hero-clock").innerHTML = DialV2.clock12(14, 48, 22);
+document.getElementById("c-cpu").innerHTML = DialV2.cpu();
+document.getElementById("c-ram").innerHTML = DialV2.memory(28, 48);
+document.getElementById("c-net").innerHTML = DialV2.network();
+document.getElementById("c-disk").innerHTML = DialV2.disk(78);
+document.getElementById("c-gpu").innerHTML = DialV2.gpu(64, 24, "4.8 GB");
+document.getElementById("c-bat").innerHTML = DialV2.battery(84, true, 96);
+document.getElementById("c-pwr").innerHTML = DialV2.powerStandalone(28.4, 90);
+document.getElementById("c-thm").innerHTML = DialV2.thermalStandalone(58, 64, 1650, 4900);
+</script>
+</body>
+</html>

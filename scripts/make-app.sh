@@ -5,9 +5,14 @@ cd "$(dirname "$0")/.."
 
 swift build -c release
 
-# 版本号：优先取当前提交的 tag（vX.Y.Z），否则 0.1.0（pipefail 下允许未打 tag 回退）
+# 版本号只从 git tag 读取（vX.Y.Z）：当前提交有 tag 就用 tag；
+# 没有就沿用最近一个 tag 的版本号——不能回退到某个写死的旧版本号，
+# 否则更新器会把这种构建当成可以「升级」到更老的正式版；一个 tag 都没有时是 0.0.0
 VERSION=$(git describe --tags --exact-match 2>/dev/null | sed 's/^v//' || true)
-VERSION=${VERSION:-0.1.0}
+VERSION=${VERSION:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)}
+VERSION=${VERSION:-0.0.0}
+REVISION=$(git rev-parse --short=8 HEAD 2>/dev/null || echo unknown)
+if ! git diff --quiet HEAD --; then REVISION="${REVISION}+"; fi
 
 APP="build/bardesk.app"
 rm -rf "$APP"
@@ -35,6 +40,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>BardeskSourceRevision</key><string>$REVISION</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>

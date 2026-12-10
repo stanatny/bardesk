@@ -5,47 +5,390 @@ import Combine
 enum LayoutMode: String, CaseIterable, Identifiable, Codable {
     case auto, compact, regular
     var id: String { rawValue }
+}
 
-    var title: String {
+/// 布局预设：精简 4 格 / 经典 5 格 / 开发者 6 格 / 宽屏 4×2
+enum LayoutPreset: String, CaseIterable, Identifiable, Codable {
+    case lite4
+    case classic5
+    case dev6
+    case wide4x2
+    var id: String { rawValue }
+
+    /// 预设的组件与顺序（行 / 列走自动计算）
+    var widgets: [WidgetID] {
         switch self {
-        case .auto: return "自动"
-        case .compact: return "紧凑（长条屏）"
-        case .regular: return "常规（标准屏）"
+        case .lite4: return [.clock, .cpu, .memory, .network]
+        case .classic5: return [.clock, .cpu, .memory, .network, .disk]
+        case .dev6: return [.clock, .cpu, .gpu, .memory, .thermalPower, .network]
+        case .wide4x2: return [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .power, .thermalPower]
         }
     }
 }
 
-/// 一块屏幕的适配档：布局 / 缩放 / 背景 / 皮肤（背景与皮肤独立选择）
+/// 画布模式：整屏贴附（默认）或自定义尺寸与停靠
+enum CanvasMode: String, Codable, Equatable {
+    case fullScreen
+    case custom
+}
+
+/// 自定义画布的九宫格停靠锚点（0 = 左上 … 8 = 右下）
+enum CanvasAnchor: Int, Codable, CaseIterable, Identifiable, Equatable {
+    case topLeft = 0, top, topRight
+    case left, center, right
+    case bottomLeft, bottom, bottomRight
+
+    var id: Int { rawValue }
+    var column: Int { rawValue % 3 }
+    var line: Int { rawValue / 3 }      // 0 = 上，1 = 中，2 = 下
+
+    /// 在屏幕内按锚点与偏移求画布原点（AppKit 坐标，y 向上）
+    func origin(canvas: CGSize, screen: NSRect, offsetX: Double, offsetY: Double) -> NSPoint {
+        let x: CGFloat
+        switch column {
+        case 0: x = screen.minX
+        case 1: x = screen.midX - canvas.width / 2
+        default: x = screen.maxX - canvas.width
+        }
+        let y: CGFloat
+        switch line {
+        case 0: y = screen.maxY - canvas.height
+        case 1: y = screen.midY - canvas.height / 2
+        default: y = screen.minY
+        }
+        return NSPoint(x: x + CGFloat(offsetX), y: y - CGFloat(offsetY))   // 偏移向下为正，与界面表述一致
+    }
+}
+
+/// 自定义画布配置（按屏保存）
+struct CanvasConfig: Codable, Equatable {
+    var mode: CanvasMode = .fullScreen
+    var width: Double = 1920
+    var height: Double = 480
+    var anchor: CanvasAnchor = .center
+    var offsetX: Double = 0
+    var offsetY: Double = 0
+    var cornerRadius: Double = 12
+
+    static let widthRange: ClosedRange<Double> = 320...10000
+    static let heightRange: ClosedRange<Double> = 120...8000
+    static let offsetRange: ClosedRange<Double> = -5000...5000
+    static let radiusRange: ClosedRange<Double> = 0...48
+
+    private enum CodingKeys: String, CodingKey {
+        case mode, width, height, anchor, offsetX, offsetY, cornerRadius
+    }
+
+    init() {}
+
+    /// 逐字段容错解码：缺少或损坏的字段各自取默认，越界数值夹回合法范围
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mode = (try? c.decodeIfPresent(String.self, forKey: .mode)).flatMap(CanvasMode.init(rawValue:)) ?? .fullScreen
+        width = (try? c.decodeIfPresent(Double.self, forKey: .width)) ?? 1920
+        height = (try? c.decodeIfPresent(Double.self, forKey: .height)) ?? 480
+        anchor = (try? c.decodeIfPresent(Int.self, forKey: .anchor)).flatMap(CanvasAnchor.init(rawValue:)) ?? .center
+        offsetX = (try? c.decodeIfPresent(Double.self, forKey: .offsetX)) ?? 0
+        offsetY = (try? c.decodeIfPresent(Double.self, forKey: .offsetY)) ?? 0
+        cornerRadius = (try? c.decodeIfPresent(Double.self, forKey: .cornerRadius)) ?? 12
+        self = clamped()
+    }
+
+    /// 把越界数值收回合法范围
+    func clamped() -> CanvasConfig {
+        var next = self
+        next.width = min(max(width.rounded(), Self.widthRange.lowerBound), Self.widthRange.upperBound)
+        next.height = min(max(height.rounded(), Self.heightRange.lowerBound), Self.heightRange.upperBound)
+        next.offsetX = min(max(offsetX.rounded(), Self.offsetRange.lowerBound), Self.offsetRange.upperBound)
+        next.offsetY = min(max(offsetY.rounded(), Self.offsetRange.lowerBound), Self.offsetRange.upperBound)
+        next.cornerRadius = min(max(cornerRadius.rounded(), Self.radiusRange.lowerBound), Self.radiusRange.upperBound)
+        return next
+    }
+}
+
+/// 一块屏幕的适配档：布局 / 缩放 / 背景 / 皮肤 / 组件与网格 / 画布（背景与皮肤独立选择）
 struct DisplayProfile: Codable, Equatable {
     var layout: LayoutMode = .auto
     var scale: Double = 1.0          // 0.75...2.0，1.0 = 自动
     var background: String = "nebula"
+    var wallpaperKind: WallpaperKind = .dynamic
+    var dynamicWallpaper: DynamicWallpaper = .aurora
     var skin: Skin = .dial           // 旧配置缺少该字段时默认 A「刻度台」
+    // v0.2.0 新增；旧档缺少这些字段时按默认组件与自动网格处理
+    var enabledWidgets: [WidgetID] = [] {      // 未进入自定义时，空列表沿用旧档的默认组件规则
+        didSet { enabledWidgets = WidgetID.canonicalList(enabledWidgets) }
+    }
+    var customLayout: Bool = false            // 区分「未配置」与用户明确关闭全部组件
+    var widgetOrder: [WidgetID] = [] {         // 编辑目录的完整顺序；停用组件保留原位置
+        didSet { widgetOrder = WidgetID.canonicalList(widgetOrder) }
+    }
+    var forcedWidgets: Set<WidgetID> = [] {    // 用户明确要求显示的组件（如台式机上仍显示电池）
+        didSet { forcedWidgets = Set(forcedWidgets.map(\.canonical)) }
+    }
+    var widgetSpans: [WidgetID: Int] = [:] {    // 占用列宽（1 或 2），缺省 1
+        didSet { widgetSpans = WidgetID.canonicalSpans(widgetSpans) }
+    }
+    var preset: LayoutPreset? = nil            // 最近应用的预设；手动改动后变为 nil（自定义）
+    var gridColumns: Int = 0                   // 0 = 自动
+    var gridRows: Int = 0                      // 0 = 自动
+    var canvas: CanvasConfig = CanvasConfig()
+    // v0.2.0 背景引擎（按屏独立保存）
+    var backgroundMotion: BackgroundMotion = .subtle   // 默认启用轻量动态（Core Animation）
+    var motionSpeed: Double = 1.0            // 流速 0.25...3，1 = 设计基准
+    var backgroundDimming: Double = 1.0      // 暗化遮罩强度 0.5...1.6，1 = 默认
+    var slideshow: SlideshowConfig = SlideshowConfig()
+    var dynamicSlideshow: SlideshowConfig = SlideshowConfig()
+    var videoSource: VideoBackdropSource?
+    /// 自定义图片背景（`background == BackgroundTheme.customImage.rawValue` 时使用）
+    var customImage: CustomImageSource?
+
+    private enum CodingKeys: String, CodingKey {
+        case layout, scale, background, skin
+        case enabledWidgets, customLayout, widgetOrder, forcedWidgets, widgetSpans, preset, gridColumns, gridRows, canvas
+        case backgroundMotion, motionSpeed, backgroundDimming, slideshow, videoSource, customImage
+        case wallpaperKind, dynamicWallpaper, dynamicSlideshow
+    }
+
+    /// 把数值收进合法范围，并挡掉 NaN / 无穷
+    static func clamp(_ value: Double?, fallback: Double, to range: ClosedRange<Double>) -> Double {
+        guard let value, value.isFinite else { return fallback }
+        return min(max(value, range.lowerBound), range.upperBound)
+    }
 
     init() {}
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        layout = try c.decodeIfPresent(LayoutMode.self, forKey: .layout) ?? .auto
-        scale = try c.decodeIfPresent(Double.self, forKey: .scale) ?? 1.0
-        background = try c.decodeIfPresent(String.self, forKey: .background) ?? "nebula"
-        skin = try c.decodeIfPresent(Skin.self, forKey: .skin) ?? .dial
+        // v0.1.x 旧档只有 layout / scale / background / skin；每个字段都容错解码，未知取值不致整档丢失
+        layout = (try? c.decodeIfPresent(String.self, forKey: .layout)).flatMap(LayoutMode.init(rawValue:)) ?? .auto
+        scale = (try? c.decodeIfPresent(Double.self, forKey: .scale)) ?? 1.0
+        background = (try? c.decodeIfPresent(String.self, forKey: .background)) ?? "nebula"
+        skin = (try? c.decodeIfPresent(String.self, forKey: .skin)).flatMap(Skin.init(rawValue:)) ?? .dial
+        enabledWidgets = Self.decodeWidgetList(try? c.decodeIfPresent([String].self, forKey: .enabledWidgets))
+        customLayout = (try? c.decodeIfPresent(Bool.self, forKey: .customLayout)) ?? false
+        widgetOrder = Self.decodeWidgetList(try? c.decodeIfPresent([String].self, forKey: .widgetOrder))
+        forcedWidgets = Set(Self.decodeWidgetList(try? c.decodeIfPresent([String].self, forKey: .forcedWidgets)))
+        if let rawSpans = try? c.decodeIfPresent([String: Int].self, forKey: .widgetSpans) {
+            widgetSpans = rawSpans.reduce(into: [:]) { result, entry in
+                if let id = WidgetID(rawValue: entry.key), entry.value == 2 {
+                    result[id.canonical] = 2
+                }
+            }
+        }
+        preset = (try? c.decodeIfPresent(String.self, forKey: .preset)).flatMap(LayoutPreset.init(rawValue:))
+        gridColumns = (try? c.decodeIfPresent(Int.self, forKey: .gridColumns)) ?? 0
+        gridRows = (try? c.decodeIfPresent(Int.self, forKey: .gridRows)) ?? 0
+        canvas = ((try? c.decodeIfPresent(CanvasConfig.self, forKey: .canvas)) ?? CanvasConfig()).clamped()
+        // v0.1.x 及 v0.2.0-M1 的旧档没有背景引擎字段：动效默认轻量动态，其余取默认
+        backgroundMotion = (try? c.decodeIfPresent(String.self, forKey: .backgroundMotion)).flatMap(BackgroundMotion.init(rawValue:)) ?? .subtle
+        motionSpeed = Self.clamp(try? c.decodeIfPresent(Double.self, forKey: .motionSpeed), fallback: 1.0, to: 0.25...3.0)
+        backgroundDimming = Self.clamp(try? c.decodeIfPresent(Double.self, forKey: .backgroundDimming), fallback: 1.0, to: 0.5...1.6)
+        slideshow = (try? c.decodeIfPresent(SlideshowConfig.self, forKey: .slideshow)) ?? SlideshowConfig()
+        videoSource = try? c.decodeIfPresent(VideoBackdropSource.self, forKey: .videoSource)
+        customImage = try? c.decodeIfPresent(CustomImageSource.self, forKey: .customImage)
+        // 旧静态档保留静态；旧动态档迁入独立动态场景。旧图片与轮播配置保留在静态分类。
+        wallpaperKind = (try? c.decodeIfPresent(WallpaperKind.self, forKey: .wallpaperKind))
+            ?? (backgroundMotion == .still ? .still : .dynamic)
+        dynamicWallpaper = (try? c.decodeIfPresent(DynamicWallpaper.self, forKey: .dynamicWallpaper)) ?? .aurora
+        dynamicSlideshow = (try? c.decodeIfPresent(SlideshowConfig.self, forKey: .dynamicSlideshow)) ?? SlideshowConfig()
+        dynamicSlideshow.themes = DynamicWallpaper.migratedIDs(dynamicSlideshow.themes)
     }
 
-    /// 以屏幕高度为基准的基础单位（紧凑按 /24，常规按 /40），用户缩放叠加
-    func baseUnit(screenHeight: CGFloat, effectiveLayout: LayoutMode) -> CGFloat {
-        let divisor: CGFloat = effectiveLayout == .compact ? 24 : 40
-        return screenHeight / divisor * scale
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(layout, forKey: .layout)
+        try c.encode(scale, forKey: .scale)
+        try c.encode(background, forKey: .background)
+        try c.encode(skin, forKey: .skin)
+        try c.encode(enabledWidgets.map(\.rawValue), forKey: .enabledWidgets)
+        try c.encode(customLayout, forKey: .customLayout)
+        try c.encode(widgetOrder.map(\.rawValue), forKey: .widgetOrder)
+        try c.encode(forcedWidgets.sorted { $0.rawValue < $1.rawValue }.map(\.rawValue), forKey: .forcedWidgets)
+        try c.encode(Dictionary(uniqueKeysWithValues: widgetSpans.map { ($0.key.rawValue, $0.value) }), forKey: .widgetSpans)
+        try c.encodeIfPresent(preset, forKey: .preset)
+        try c.encode(gridColumns, forKey: .gridColumns)
+        try c.encode(gridRows, forKey: .gridRows)
+        try c.encode(canvas, forKey: .canvas)
+        try c.encode(backgroundMotion, forKey: .backgroundMotion)
+        try c.encode(motionSpeed, forKey: .motionSpeed)
+        try c.encode(backgroundDimming, forKey: .backgroundDimming)
+        try c.encode(slideshow, forKey: .slideshow)
+        try c.encodeIfPresent(videoSource, forKey: .videoSource)
+        try c.encodeIfPresent(customImage, forKey: .customImage)
+        try c.encode(wallpaperKind, forKey: .wallpaperKind)
+        try c.encode(dynamicWallpaper, forKey: .dynamicWallpaper)
+        try c.encode(dynamicSlideshow, forKey: .dynamicSlideshow)
     }
 
-    /// 解析实际生效的布局
+    /// 切换壁纸分类时保留两边各自的选择与轮播设置。
+    var activeSlideshow: SlideshowConfig {
+        get { wallpaperKind == .still ? slideshow : dynamicSlideshow }
+        set {
+            if wallpaperKind == .still { slideshow = newValue }
+            else {
+                dynamicSlideshow = newValue
+                dynamicSlideshow.themes = DynamicWallpaper.migratedIDs(newValue.themes)
+            }
+        }
+    }
+
+    /// 自动轮播使用的当前标识；动态分类只写入有效的内置场景标识。
+    var activeWallpaperID: String {
+        get { wallpaperKind == .still ? background : dynamicWallpaper.rawValue }
+        set {
+            if wallpaperKind == .still { background = newValue }
+            else if let scene = DynamicWallpaper.resolve(newValue) { dynamicWallpaper = scene }
+        }
+    }
+
+    /// 本地视频单独循环，不参与内置场景的自动轮播。
+    var usesVideoWallpaper: Bool {
+        wallpaperKind == .dynamic && backgroundMotion == .video
+    }
+
+    private static func decodeWidgetList(_ raw: [String]?) -> [WidgetID] {
+        guard let raw else { return [] }
+        return WidgetID.canonicalList(raw.compactMap { WidgetID(rawValue: $0) })
+    }
+
+    /// 默认组件：窄副屏经典 5 格；宽屏 4×2 全量
+    static func defaultWidgets(for layout: LayoutMode) -> [WidgetID] {
+        layout == .regular
+            ? [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .power, .thermalPower]
+            : [.clock, .cpu, .memory, .network, .disk]
+    }
+
+    /// 用户设定的组件顺序与成员；旧档的空列表表示默认，自定义的空列表表示全部关闭。
+    func orderedWidgets(layout: LayoutMode) -> [WidgetID] {
+        enabledWidgets.isEmpty && !customLayout ? Self.defaultWidgets(for: layout) : enabledWidgets
+    }
+
+    /// 编辑器始终列出完整组件目录；停用只影响仪表盘，不会移除重新启用的入口。
+    func editableWidgets(layout: LayoutMode) -> [WidgetID] {
+        Self.catalogOrder(widgetOrder, enabled: orderedWidgets(layout: layout))
+    }
+
+    /// 已启用组件填入既有的启用槽位；停用槽位不动，目录也会补上未来新增的组件。
+    private static func catalogOrder(_ stored: [WidgetID], enabled: [WidgetID]) -> [WidgetID] {
+        var seen = Set<WidgetID>()
+        let catalog = (stored + WidgetID.allCases).filter { seen.insert($0).inserted }
+        let active = Set(enabled)
+        var nextActive = enabled.makeIterator()
+        return catalog.map { id in
+            active.contains(id) ? (nextActive.next() ?? id) : id
+        }
+    }
+
+    /// 只有未编辑过的自动档沿用默认预设；手动改动不会再误高亮「经典」或「宽屏」。
+    func selectedPreset(layout: LayoutMode) -> LayoutPreset? {
+        guard !customLayout else { return nil }
+        if let preset { return preset }
+        guard enabledWidgets.isEmpty, widgetSpans.isEmpty, gridColumns == 0, gridRows == 0 else { return nil }
+        return layout == .regular ? .wide4x2 : .classic5
+    }
+
+    /// 进入自定义时保留眼前的组件，并落实默认列表，避免空列表又回到预设高亮。
+    mutating func useCustomLayout(layout: LayoutMode) {
+        widgetOrder = editableWidgets(layout: layout)
+        enabledWidgets = orderedWidgets(layout: layout)
+        customLayout = true
+        preset = nil
+    }
+
+    /// 实际显示的组件：应用「无电池的台式机自动隐藏电池」
+    func effectiveWidgets(layout: LayoutMode, hasBattery: Bool?) -> [WidgetID] {
+        let hideBattery = (hasBattery ?? true) == false && !forcedWidgets.contains(.battery)
+        return orderedWidgets(layout: layout).filter { !($0 == .battery && hideBattery) }
+    }
+
+    // MARK: 组件列表编辑（偏好设置「组件与排版」页调用）
+
+    /// 把「空列表 = 使用默认组件」落实成显式列表
+    private func explicitWidgets(layout: LayoutMode) -> [WidgetID] {
+        orderedWidgets(layout: layout)
+    }
+
+    /// 开启组件：按编辑目录恢复原位；电池视为用户明确要求显示（台式机上不再自动隐藏）；
+    /// 手动改动后布局预设记为自定义
+    mutating func enableWidget(_ id: WidgetID, layout: LayoutMode) {
+        let id = id.canonical
+        widgetOrder = editableWidgets(layout: layout)
+        let active = Set(explicitWidgets(layout: layout) + [id])
+        enabledWidgets = widgetOrder.filter { active.contains($0) }
+        customLayout = true
+        if id == .battery {
+            forcedWidgets.insert(.battery)
+        }
+        preset = nil
+    }
+
+    /// 关闭组件（对应数据源随即停止采样）；允许全部关闭，保留背景与完整编辑目录。
+    @discardableResult
+    mutating func disableWidget(_ id: WidgetID, layout: LayoutMode) -> Bool {
+        let id = id.canonical
+        var list = explicitWidgets(layout: layout)
+        guard list.contains(id) else { return false }
+        widgetOrder = editableWidgets(layout: layout)
+        list.removeAll { $0 == id }
+        enabledWidgets = list
+        customLayout = true
+        forcedWidgets.remove(id)
+        widgetSpans[id] = nil
+        preset = nil
+        return true
+    }
+
+    /// 拖拽排序（目标下标遵循「插入到该下标之前」的约定）
+    mutating func moveWidgets(from source: IndexSet, to destination: Int, layout: LayoutMode) {
+        var list = explicitWidgets(layout: layout)
+        guard let first = source.first, list.indices.contains(first), destination >= 0, destination <= list.count else { return }
+        list.move(fromOffsets: source, toOffset: destination)
+        widgetOrder = Self.catalogOrder(editableWidgets(layout: layout), enabled: list)
+        enabledWidgets = list
+        customLayout = true
+        preset = nil
+    }
+
+    /// 与相邻的一项交换位置（方向箭头）
+    mutating func swapWidgets(_ index: Int, _ other: Int, layout: LayoutMode) {
+        var list = explicitWidgets(layout: layout)
+        guard list.indices.contains(index), list.indices.contains(other) else { return }
+        list.swapAt(index, other)
+        widgetOrder = Self.catalogOrder(editableWidgets(layout: layout), enabled: list)
+        enabledWidgets = list
+        customLayout = true
+        preset = nil
+    }
+
+    /// 该屏实际需要的指标数据源
+    func requiredMetrics(layout: LayoutMode, hasBattery: Bool?) -> Set<MetricKind> {
+        WidgetRegistry.requiredMetrics(for: effectiveWidgets(layout: layout, hasBattery: hasBattery))
+    }
+
+    // MARK: 布局与画布
+
+    /// 解析实际生效的布局（自定义画布按画布尺寸判断）
     func resolveLayout(for screen: NSScreen) -> LayoutMode {
+        resolveLayout(for: canvasSize(of: screen))
+    }
+
+    func resolveLayout(for size: CGSize) -> LayoutMode {
         if layout != .auto { return layout == .regular ? .regular : .compact }
-        return DisplayProfile.autoLayout(for: screen) == .regular ? .regular : .compact
+        return DisplayProfile.autoLayout(for: size)
+    }
+
+    /// 自定义画布模式下的画布尺寸（点），整屏模式即屏幕尺寸
+    func canvasSize(of screen: NSScreen) -> CGSize {
+        guard canvas.mode == .custom else { return screen.frame.size }
+        let config = canvas.clamped()
+        return CGSize(width: min(config.width, screen.frame.width), height: min(config.height, screen.frame.height))
     }
 
     static func autoLayout(for screen: NSScreen) -> LayoutMode {
-        let size = screen.frame.size
+        autoLayout(for: screen.frame.size)
+    }
+
+    static func autoLayout(for size: CGSize) -> LayoutMode {
         let aspect = size.height > 0 ? size.width / size.height : 1
         return (aspect >= 2.2 || size.height < 600) ? .compact : .regular
     }
@@ -54,7 +397,7 @@ struct DisplayProfile: Codable, Equatable {
 /// 按显示器持久化适配档
 final class DisplayProfileStore {
     static let shared = DisplayProfileStore()
-    private let defaults = UserDefaults.standard
+    private let defaults = BardeskDefaults.standard
 
     func profile(for id: CGDirectDisplayID) -> DisplayProfile {
         guard let data = defaults.data(forKey: "display.\(id)"),
@@ -120,6 +463,10 @@ extension NSScreen {
 final class DisplayBinder: ObservableObject {
     @Published private(set) var target: NSScreen?
     @Published private(set) var screens: [NSScreen] = NSScreen.screens
+    /// 正在临时解锁拖动 / 缩放的目标屏（nil = 已锁定）
+    @Published var unlockedDisplayID: CGDirectDisplayID?
+    /// 启动探测得到的硬件能力：是否有内置电池（nil = 尚未探测），决定电池组件是否自动隐藏
+    @Published var hasBattery: Bool? = nil
 
     private var lastTargetFrame: NSRect?
     private var lastTargetScale: CGFloat?
@@ -156,12 +503,15 @@ final class DisplayBinder: ObservableObject {
         return false
     }
 
-    func bind(to screen: NSScreen) {
+    /// persist=false 用于调试运行：只绑定本次进程，不改动用户记住的目标屏
+    func bind(to screen: NSScreen, persist: Bool = true) {
         target = screen
         lastTargetFrame = screen.frame
         lastTargetScale = screen.backingScaleFactor
-        DisplayProfileStore.shared.remember(screen)
-        Log.info("user selected \(name(screen))")
+        if persist {
+            DisplayProfileStore.shared.remember(screen)
+        }
+        Log.info("user selected \(name(screen))\(persist ? "" : " (not persisted)")")
     }
 
     /// 自动候选：宽高比 ≥ 2.2 或高度 < 600 的屏（长条屏）
@@ -219,4 +569,13 @@ final class DisplayBinder: ObservableObject {
 extension Notification.Name {
     /// 目标屏重新解析成功（或分辨率/排列发生变化），窗口需要重新贴附并置顶
     static let bardeskDisplayReattached = Notification.Name("bardesk.displayReattached")
+}
+
+extension NSScreen {
+    /// 界面用的屏幕名称：部分 macOS 版本 localizedName 为空，此时回退为「显示器 N」
+    func displayName(_ t: L10nTable) -> String {
+        let name = localizedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let index = NSScreen.screens.firstIndex { $0.displayID == displayID }.map { $0 + 1 } ?? 1
+        return name.isEmpty ? "\(t.t(.displayFallback)) \(index)" : name
+    }
 }

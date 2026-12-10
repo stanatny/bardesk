@@ -1,4 +1,5 @@
 import AppKit
+import CBridge
 import Combine
 import SwiftUI
 
@@ -6,50 +7,87 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
+    private var statusMenu: NSMenu?
+    private var statusMenuIsTracking = false
+    private var debugStatusMenuCaptureCount = 0
     private let binder = DisplayBinder()
     private let metrics = MetricsService()
     private let network = NetworkStatusService()
     private let settings = AppSettings.shared
     private let profiles = ProfileStoreModel.shared
+    private let overrides = LaunchOverrides.current
+    private let editing = WindowEditingController()
     private var window: DashboardWindow!
     private var picker: ScreenPickerCoordinator?
     private var hadTarget = false
     private var prefsWindow: NSWindow?
+    private let prefsState = PrefsState()
+    private var updateWindow: NSWindow?
+    private var aboutWindow: NSWindow?
+    /// 仅调试录制时持有；取样、编码与严格定时均在独立串行队列完成。
+    private var debugFrameRecorder: DebugFrameRecorder?
+    private let updater = ReleaseUpdater.shared
+    /// 菜单栏当前是否已显示更新提示，避免下载进度回调反复重建菜单
+    private var menubarShowsUpdate = false
     private var cancellables: Set<AnyCancellable> = []
     private var visible = true
-    private var hostingRoot: NSHostingView<AnyView>?
+    /// 最近一次应用到窗口的画布；未变化时不重复 setFrame，避免无关改动引起重绘
+    private var appliedCanvas: (displayID: CGDirectDisplayID, screenFrame: NSRect, canvas: CanvasConfig)?
 
     private var appearanceObserver: NSKeyValueObservation?
     private var menubarIconAppearance: NSAppearance.Name?
     private var menubarIconCache: [String: NSImage] = [:]
     private var appearanceDebounce: DispatchWorkItem?
 
+    private var l10n: L10nTable { L10nTable(lang: settings.resolvedLanguage) }
+    /// 调试运行可用 BARDESK_PINNED 覆盖置顶状态（不写入设置）
+    private var isPinned: Bool { overrides.pinned ?? settings.pinned }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.info("launch version=\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") log=\(Log.logURL.path)")
+        if overrides.metricsProbe {
+            runMetricsProbe()
+            return
+        }
         NSApp.setActivationPolicy(.accessory)   // 菜单栏应用，不显示 Dock 图标
         setupWindow()
         setupStatusItem()
         setupHotkey()
-        metrics.start(interval: settings.refreshInterval)
+        // 背景引擎：动效环境（窗口可见性 / 睡眠 / 低电量）与定时轮播
+        _ = MotionEnvironment.shared
+        BackgroundCarousel.shared.start()
+        BackgroundCarousel.shared.onAdvance = { [weak self] reason in self?.advanceBackground(reason: reason) }
+        // 正式版静默更新：启动 10 秒后检查一次，之后每 6 小时；偏好里可以关闭自动检查
+        updater.startAutomaticChecks(enabled: settings.autoCheckUpdates)
+        observeUpdater()
+
+        if overrides.previewData {
+            // 调试回归：注入固定样例数据与硬件能力（含电池充电模拟态），不启动真实采样
+            let hasBattery = overrides.hasBattery ?? true
+            metrics.usePreviewCapabilities(HardwareCapabilities(hasBattery: hasBattery))
+            metrics.usePreviewSnapshot(PreviewData.snapshot(hasBattery: hasBattery))
+        } else {
+            metrics.start(interval: settings.refreshInterval)
+        }
 
         // 网络状态按事件更新（NWPathMonitor），截图回归可用 BARDESK_NET_STATE 模拟
         if let simulated = ProcessInfo.processInfo.environment["BARDESK_NET_STATE"].flatMap(NetworkState.parseSimulated) {
             metrics.updateNetworkState(simulated, interface: simulated == .connected(.wired) ? "en0" : (simulated == .connected(.wifi) ? "en1" : nil))
-            Log.warn("network state simulated for screenshot: \(simulated.title)")
+            Log.warn("network state simulated for screenshot: \(simulated.title(l10n))")
         } else {
             network.onUpdate = { [weak self] state, iface in
-                self?.metrics.updateNetworkState(state, interface: iface)
-                Log.info("network state -> \(state.title) iface=\(iface ?? "-")")
+                guard let self else { return }
+                self.metrics.updateNetworkState(state, interface: iface)
+                Log.info("network state -> \(state.title(self.l10n)) iface=\(iface ?? "-")")
             }
             network.start()
         }
 
-        picker = ScreenPickerCoordinator { [weak self] screen in
+        picker = ScreenPickerCoordinator(table: l10n) { [weak self] screen in
             guard let self else { return }
             self.binder.bind(to: screen)
             self.visible = true
-            self.window.attach(to: screen)
-            self.window.pinned = self.settings.pinned
+            self.applyWindowGeometry()
             self.window.show()
             self.rebuildMenu()
         }
@@ -58,41 +96,100 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 未选屏前不显示贴屏窗口
         window.hide()
-        if binder.bindInitial() {
+        // 先确定目标屏、再订阅：订阅时的首个值就是目标屏。
+        // 若先订阅后绑定，首个空值会延后投递，此时已被标记为「有过目标屏」，会被误判成目标屏丢失而闪出选屏面板。
+        if let wanted = overrides.screen, let screen = Self.resolveScreen(wanted, in: binder.screens) {
+            // 调试运行：直接绑定指定屏，不弹选屏面板，也不写入用户的绑定
+            hadTarget = true
+            binder.bind(to: screen, persist: false)
             observe()
-            if let screen = binder.target {
-                hadTarget = true
-                window.attach(to: screen)
-                window.pinned = settings.pinned
-                window.show()
+            if ProcessInfo.processInfo.environment["BARDESK_UNLOCKED"] == "1" {
+                // 调试截图：以「临时解锁」态启动，露出窗口顶部的拖动 / 锁定操作条
+                DispatchQueue.main.async { [weak self] in self?.unlockWindow() }
             }
         } else {
+            if let wanted = overrides.screen {
+                Log.warn("BARDESK_SCREEN=\(wanted) matches no screen; falling back to the saved binding")
+            }
+            let bound = binder.bindInitial()
+            hadTarget = bound
             observe()
-            showPicker()
+            if !bound {
+                showPicker()
+            }
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        debugFrameRecorder?.cancel()
         HotkeyService.shared.unregister()
         metrics.stop()
         network.stop()
+        AppleSMCClient.shared.close()
+    }
+
+    /// 按 BARDESK_SCREEN 解析目标屏：main = 主屏，其余按 NSScreen.screens 下标
+    static func resolveScreen(_ wanted: String, in screens: [NSScreen]) -> NSScreen? {
+        let raw = wanted.trimmingCharacters(in: .whitespaces)
+        if raw.lowercased() == "main" {
+            return NSScreen.main ?? screens.first
+        }
+        guard let index = Int(raw), screens.indices.contains(index) else { return nil }
+        return screens[index]
+    }
+
+    // MARK: - 无界面采集验收
+
+    /// 不贴屏、不建菜单栏：只为宽屏全量组件（含合并态）启动数据源，采样若干秒后把结果写入日志并退出
+    private func runMetricsProbe() {
+        NSApp.setActivationPolicy(.prohibited)
+        var widgets = LayoutPreset.wide4x2.widgets
+        widgets.append(.thermalPower)
+        metrics.updateRequiredMetrics(WidgetRegistry.requiredMetrics(for: widgets))
+        metrics.start(interval: settings.refreshInterval)
+        let delay = ProcessInfo.processInfo.environment["BARDESK_DUMP_DELAY"].flatMap(Double.init) ?? 8
+        Log.info("metrics probe started providers=all wide4x2 + thermalPower, dump in \(Int(delay))s")
+        // BARDESK_METRICS_PROBE=2：中途切到经典 5 格，验证「停用 GPU / 功耗 / 温度组件后对应采样器停止轮询」
+        if ProcessInfo.processInfo.environment["BARDESK_METRICS_PROBE"] == "2" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(2, delay / 2)) {
+                let classic = WidgetRegistry.requiredMetrics(for: LayoutPreset.classic5.widgets)
+                Log.info("metrics probe switching to classic5 metrics=\(classic.map(\.rawValue).sorted().joined(separator: ","))")
+                self.metrics.updateRequiredMetrics(classic)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            self.logMetricsDump()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     // MARK: - 装配
 
     private func setupWindow() {
-        let root = DashboardRoot(metrics: metrics, binder: binder)
+        let root = DashboardRoot(metrics: metrics, binder: binder, editing: editing)
             .environment(\.bardeskOpenPrefs, { [weak self] in self?.openPreferences() })
+            .environmentObject(editing)
         let hosting = NSHostingView(rootView: AnyView(root))
         hostingRoot = hosting
         window = DashboardWindow(content: hosting)
-        window.pinned = settings.pinned
+        window.pinned = isPinned
         window.onCommandComma = { [weak self] in self?.openPreferences() }
+        editing.window = window
+        editing.onLock = { [weak self] in self?.lockWindow() }
     }
+
+    private var hostingRoot: NSHostingView<AnyView>?
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.menu = nil
         if let button = statusItem.button {
+            button.setAccessibilityLabel("bardesk")
+            button.target = self
+            button.action = #selector(openStatusMenu(_:))
+            button.sendAction(on: [.leftMouseDown, .rightMouseDown])
             applyMenubarIcon(for: button.effectiveAppearance)
             // 多屏菜单栏外观各异时 KVO 会短时间连发，做轻量防抖避免重复读图与刷日志
             appearanceObserver = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] button, _ in
@@ -103,6 +200,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         rebuildMenu()
+        Log.info("status menu button action=\(statusItem.button?.action.map(NSStringFromSelector) ?? "none")")
+    }
+
+    @objc private func openStatusMenu(_ button: NSStatusBarButton) {
+        guard let menu = statusMenu else { return }
+        let click: NSPoint?
+        switch NSApp.currentEvent?.type {
+        case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp:
+            click = NSEvent.mouseLocation
+        default:
+            click = nil
+        }
+        presentStatusMenu(menu, from: button, clickLocation: click)
+    }
+
+    private func presentStatusMenu(_ menu: NSMenu, from button: NSStatusBarButton, clickLocation: NSPoint? = nil) {
+        guard !statusMenuIsTracking, let buttonWindow = button.window else { return }
+        statusMenuIsTracking = true
+        button.highlight(true)
+        defer {
+            button.highlight(false)
+            statusMenuIsTracking = false
+        }
+        let frame = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
+        let fallback = StatusMenuAnchor.fallbackLocation(buttonFrame: frame, clickLocation: clickLocation)
+        Log.info("status menu anchor mode=\(fallback == nil ? "button" : "click") button=\(NSStringFromRect(frame)) click=\(clickLocation.map(NSStringFromPoint) ?? "none")")
+        if let directory = ProcessInfo.processInfo.environment["BARDESK_STATUS_MENU_CAPTURE_DIR"] {
+            debugStatusMenuCaptureCount += 1
+            let path = URL(fileURLWithPath: directory).appendingPathComponent("status-menu-\(debugStatusMenuCaptureCount).png").path
+            let timer = Timer(timeInterval: 0.8, repeats: false) { _ in
+                MainActor.assumeIsolated {
+                    self.captureStatusMenuAlignment(buttonFrame: frame, to: path)
+                    menu.cancelTracking()
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+        }
+        if let fallback {
+            // 菜单栏图标可能被代理显示；此时以真实点击位置替代旧按钮窗口的位置。
+            menu.popUp(positioning: nil, at: fallback, in: nil)
+        } else {
+            let bottom = button.isFlipped ? button.bounds.maxY : button.bounds.minY
+            menu.popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: bottom), in: button)
+        }
     }
 
     private func scheduleMenubarIconUpdate(for appearance: NSAppearance) {
@@ -115,10 +256,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func rebuildMenu() {
+        let t = l10n
         let menu = NSMenu()
+        // 发现新版本：置顶高亮；图标由系统随选中态着色，标题加粗
+        if let update = updater.state.available {
+            let title = t.f(.menuUpdateAvailable, "v\(update.version)")
+            let item = NSMenuItem(title: title, action: #selector(showUpdateAction), keyEquivalent: "")
+            item.target = self
+            item.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)
+            item.attributedTitle = NSAttributedString(string: title, attributes: [
+                .font: NSFontManager.shared.convert(NSFont.menuBarFont(ofSize: 0), toHaveTrait: .boldFontMask),
+            ])
+            menu.addItem(item)
+            menu.addItem(.separator())
+        }
         let hotkeyLabel = HotkeyService.shared.current.label
         let toggle = NSMenuItem(
-            title: visible ? "隐藏 bardesk  (\(hotkeyLabel))" : "显示 bardesk  (\(hotkeyLabel))",
+            title: t.t(visible ? .menuHide : .menuShow),
             action: #selector(toggleVisible),
             keyEquivalent: ""
         )
@@ -126,7 +280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(toggle)
 
         if HotkeyService.shared.registrationFailed {
-            let warn = NSMenuItem(title: "⚠ 回桌键 \(hotkeyLabel) 冲突，请在偏好中更换", action: #selector(openPreferences), keyEquivalent: "")
+            let warn = NSMenuItem(title: t.f(.menuHotkeyConflict, hotkeyLabel), action: #selector(openPreferences), keyEquivalent: "")
             warn.target = self
             menu.addItem(warn)
         }
@@ -134,10 +288,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let currentProfile = binder.target.map { profiles.profile(for: $0.displayID) } ?? DisplayProfile()
 
-        let skinItem = NSMenuItem(title: "皮肤", action: nil, keyEquivalent: "")
+        let skinItem = NSMenuItem(title: t.t(.menuSwitchSkin), action: nil, keyEquivalent: "")
         let skinMenu = NSMenu()
         for item in Skin.allCases {
-            let mi = NSMenuItem(title: item.title, action: #selector(switchSkin(_:)), keyEquivalent: "")
+            let mi = NSMenuItem(title: item.title(t), action: #selector(switchSkin(_:)), keyEquivalent: "")
             mi.target = self
             mi.representedObject = item.rawValue
             mi.state = item == currentProfile.skin ? .on : .off
@@ -146,23 +300,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         skinItem.submenu = skinMenu
         menu.addItem(skinItem)
 
-        let bgItem = NSMenuItem(title: "背景", action: nil, keyEquivalent: "")
+        let bgItem = NSMenuItem(title: t.t(.menuBackground), action: nil, keyEquivalent: "")
         let bgMenu = NSMenu()
-        for theme in BackgroundTheme.allCases {
-            let item = NSMenuItem(title: theme.title, action: #selector(switchBackground(_:)), keyEquivalent: "")
+        let dynamicItem = NSMenuItem(title: WallpaperKind.dynamic.title(t), action: nil, keyEquivalent: "")
+        let dynamicMenu = NSMenu()
+        addAutoSwitchItem(to: dynamicMenu, kind: .dynamic, profile: currentProfile)
+        for scene in DynamicWallpaper.allCases {
+            let item = NSMenuItem(title: scene.title(t), action: #selector(switchDynamicWallpaper(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = scene.rawValue
+            item.state = currentProfile.wallpaperKind == .dynamic && !currentProfile.usesVideoWallpaper && !currentProfile.isAutoSwitching(.dynamic) && currentProfile.dynamicWallpaper == scene ? .on : .off
+            dynamicMenu.addItem(item)
+        }
+        dynamicItem.submenu = dynamicMenu
+        bgMenu.addItem(dynamicItem)
+        let stillItem = NSMenuItem(title: WallpaperKind.still.title(t), action: nil, keyEquivalent: "")
+        let stillMenu = NSMenu()
+        addAutoSwitchItem(to: stillMenu, kind: .still, profile: currentProfile)
+        for theme in BackgroundTheme.pickerThemes(hasCustomImage: currentProfile.customImage != nil) {
+            let item = NSMenuItem(title: theme.title(t), action: #selector(switchBackground(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = theme.rawValue
-            item.state = theme.rawValue == currentProfile.background ? .on : .off
-            bgMenu.addItem(item)
+            item.state = currentProfile.wallpaperKind == .still && !currentProfile.isAutoSwitching(.still) && theme.rawValue == currentProfile.background ? .on : .off
+            stillMenu.addItem(item)
         }
+        stillItem.submenu = stillMenu
+        bgMenu.addItem(stillItem)
+        bgMenu.addItem(.separator())
+        let backgroundSettings = NSMenuItem(title: t.t(.menuBackgroundSettings), action: #selector(openBackgroundSettings), keyEquivalent: "")
+        backgroundSettings.target = self
+        bgMenu.addItem(backgroundSettings)
         bgItem.submenu = bgMenu
         menu.addItem(bgItem)
 
-        let screensItem = NSMenuItem(title: "屏幕", action: nil, keyEquivalent: "")
+        let layoutItem = NSMenuItem(title: t.t(.menuLayout), action: nil, keyEquivalent: "")
+        let layoutMenu = NSMenu()
+        for preset in LayoutPreset.allCases {
+            let item = NSMenuItem(title: preset.title(t), action: #selector(applyPreset(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = preset.rawValue
+            let layout = binder.target.map { currentProfile.resolveLayout(for: $0) } ?? .compact
+            item.state = preset == currentProfile.selectedPreset(layout: layout) ? .on : .off
+            layoutMenu.addItem(item)
+        }
+        let custom = NSMenuItem(title: t.t(.presetCustom) + "…", action: #selector(openCustomLayout), keyEquivalent: "")
+        custom.target = self
+        let layout = binder.target.map { currentProfile.resolveLayout(for: $0) } ?? .compact
+        custom.state = currentProfile.selectedPreset(layout: layout) == nil ? .on : .off
+        layoutMenu.addItem(custom)
+        layoutItem.submenu = layoutMenu
+        layoutItem.isEnabled = binder.target != nil
+        menu.addItem(layoutItem)
+
+        let languageItem = NSMenuItem(title: t.t(.languageLabel), action: nil, keyEquivalent: "")
+        let languageMenu = NSMenu()
+        for language in AppLanguage.allCases {
+            let item = NSMenuItem(title: language.title(t), action: #selector(switchLanguage(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = language.rawValue
+            item.state = settings.language == language ? .on : .off
+            languageMenu.addItem(item)
+        }
+        languageItem.submenu = languageMenu
+        menu.addItem(languageItem)
+
+        let screensItem = NSMenuItem(title: t.t(.menuScreens), action: nil, keyEquivalent: "")
         let screensMenu = NSMenu()
         for screen in binder.screens {
             let item = NSMenuItem(
-                title: "\(screen.localizedName) · \(Int(screen.frame.width))×\(Int(screen.frame.height))",
+                title: "\(screen.displayName(t)) · \(Int(screen.frame.width))×\(Int(screen.frame.height))",
                 action: #selector(switchScreen(_:)),
                 keyEquivalent: ""
             )
@@ -174,50 +380,190 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         screensItem.submenu = screensMenu
         menu.addItem(screensItem)
 
-        let reselect = NSMenuItem(title: "重新选屏…", action: #selector(showPickerAction), keyEquivalent: "")
+        let reselect = NSMenuItem(title: t.t(.menuReselectScreen), action: #selector(showPickerAction), keyEquivalent: "")
         reselect.target = self
         menu.addItem(reselect)
 
-        let pin = NSMenuItem(title: "保持置顶（盖住菜单栏）", action: #selector(togglePinned), keyEquivalent: "")
+        let pin = NSMenuItem(title: t.t(.menuKeepOnTop), action: #selector(togglePinned), keyEquivalent: "")
         pin.target = self
-        pin.state = settings.pinned ? .on : .off
+        pin.state = isPinned ? .on : .off
         menu.addItem(pin)
 
+        if binder.target != nil {
+            let unlocked = binder.unlockedDisplayID != nil
+            let lock = NSMenuItem(title: unlocked ? t.t(.menuLockWindow) : t.t(.menuUnlockWindow), action: #selector(toggleWindowLock), keyEquivalent: "")
+            lock.target = self
+            menu.addItem(lock)
+        }
+
         menu.addItem(.separator())
-        let prefs = NSMenuItem(title: "偏好设置…", action: #selector(openPreferences), keyEquivalent: ",")
+        let check = NSMenuItem(title: t.t(.menuCheckUpdates), action: #selector(checkUpdatesAction), keyEquivalent: "")
+        check.target = self
+        menu.addItem(check)
+        let prefs = NSMenuItem(title: t.t(.menuPreferences), action: #selector(openPreferences), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
 
-        let logs = NSMenuItem(title: "打开日志文件", action: #selector(openLogs), keyEquivalent: "")
-        logs.target = self
-        menu.addItem(logs)
-
         menu.addItem(.separator())
-        let quitItem = NSMenuItem(title: "退出 bardesk", action: #selector(quit), keyEquivalent: "q")
+        let about = NSMenuItem(title: t.t(.menuAbout), action: #selector(openAbout), keyEquivalent: "")
+        about.target = self
+        menu.addItem(about)
+        let quitItem = NSMenuItem(title: t.t(.menuQuit), action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
-        statusItem.menu = menu
+        // 独立保存菜单，避免系统沿用图标重排前的自动弹出位置。
+        statusMenu = menu
+    }
+
+    private func addAutoSwitchItem(to menu: NSMenu, kind: WallpaperKind, profile: DisplayProfile) {
+        let item = NSMenuItem(title: l10n.t(.menuAutoSwitch), action: #selector(toggleBackgroundAutoSwitch(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = kind.rawValue
+        item.state = profile.isAutoSwitching(kind) ? .on : .off
+        item.isEnabled = binder.target != nil
+        menu.addItem(item)
+        menu.addItem(.separator())
     }
 
     private func applyMenubarIcon(for appearance: NSAppearance) {
         let name = appearance.bestMatch(from: [.darkAqua, .aqua])
         guard name != menubarIconAppearance, let button = statusItem.button else { return }
         menubarIconAppearance = name
+        // 发现新版本时，图标右下角带一枚微蓝提示点
+        let marked = updater.state.available != nil
         let resource = name == .darkAqua ? "menubar-dark" : "menubar-light"
-        if let cached = menubarIconCache[resource] {
+        let key = resource + (marked ? "+update" : "")
+        if let cached = menubarIconCache[key] {
             button.image = cached
             return
         }
-        if let url = Resources.url(forResource: resource, withExtension: "png"), let image = NSImage(contentsOf: url) {
-            image.size = NSSize(width: 18, height: 18)
-            menubarIconCache[resource] = image
+        if let url = Resources.url(forResource: resource, withExtension: "png"),
+           let image = Self.menubarImage(resourceURL: url, updateDot: marked) {
+            menubarIconCache[key] = image
             button.image = image
-            Log.info("menubar icon applied: \(resource)")
+            Log.info("menubar icon applied: \(key)")
         } else {
             button.image = NSImage(systemSymbolName: "rectangle.bottomthird.inset.filled", accessibilityDescription: "bardesk")
             Log.warn("menubar icon resource missing, using symbol fallback")
         }
+    }
+
+    /// 按标题查找任意层级的子菜单，供调试截图定位。
+    private static func findSubmenu(titled title: String, in menu: NSMenu?) -> NSMenu? {
+        for item in menu?.items ?? [] {
+            if item.title == title, let submenu = item.submenu { return submenu }
+            if let submenu = findSubmenu(titled: title, in: item.submenu) { return submenu }
+        }
+        return nil
+    }
+
+    /// 视图树里的第一个滚动视图（偏好页自截前滚动用）
+    private static func firstScrollView(in view: NSView) -> NSScrollView? {
+        if let scrollView = view as? NSScrollView { return scrollView }
+        for subview in view.subviews {
+            if let found = firstScrollView(in: subview) { return found }
+        }
+        return nil
+    }
+
+    /// 菜单栏图标（18×18 点）；`updateDot` 为真时在右下角画一枚微蓝提示点
+    static func menubarImage(resourceURL: URL, updateDot: Bool) -> NSImage? {
+        guard let base = NSImage(contentsOf: resourceURL) else { return nil }
+        base.size = NSSize(width: 18, height: 18)
+        guard updateDot else { return base }
+        let marked = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
+            base.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+            let dot = NSRect(x: rect.maxX - 6.5, y: rect.minY + 0.5, width: 6, height: 6)
+            NSColor.white.setStroke()
+            let outline = NSBezierPath(ovalIn: dot.insetBy(dx: -1, dy: -1))
+            outline.lineWidth = 1
+            outline.stroke()
+            NSColor.systemBlue.setFill()
+            NSBezierPath(ovalIn: dot).fill()
+            return true
+        }
+        return marked
+    }
+
+    /// 更新状态变化后强制重画菜单栏图标（带点 / 不带点是两张不同的缓存图）
+    private func refreshMenubarIcon() {
+        menubarIconAppearance = nil
+        if let button = statusItem.button {
+            applyMenubarIcon(for: button.effectiveAppearance)
+        }
+    }
+
+    private func observeUpdater() {
+        updater.$state
+            .receive(on: RunLoop.main)
+            .sink { [weak self] state in
+                guard let self else { return }
+                // 下载进度会连续发布，菜单栏只在「有没有更新」翻转时才需要重画
+                let hasUpdate = state.available != nil
+                if hasUpdate != self.menubarShowsUpdate {
+                    self.menubarShowsUpdate = hasUpdate
+                    self.refreshMenubarIcon()
+                    self.rebuildMenu()
+                }
+                // 演练：发现更新后打开更新窗口并自截
+                if let capture = ProcessInfo.processInfo.environment["BARDESK_UPDATE_WINDOW_CAPTURE"], state.available != nil {
+                    self.showUpdateWindow()
+                    // 第一张：发现更新的初始状态；第二张：约 3 秒后的下载或安装状态
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                        guard let window = self.updateWindow else { return }
+                        Self.capture(window: window, to: capture)
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.3) {
+                        guard let window = self.updateWindow, window.isVisible else { return }
+                        let second = (capture as NSString).deletingPathExtension + "-2." + (capture as NSString).pathExtension
+                        Self.capture(window: window, to: second)
+                    }
+                }
+            }
+            .store(in: &cancellables)
+        settings.$autoCheckUpdates
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] enabled in
+                guard let self else { return }
+                self.updater.startAutomaticChecks(enabled: enabled)
+                // 菜单里「检查更新…」行尾的「自动 / 手动」跟着变
+                self.rebuildMenu()
+            }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: .bardeskShowUpdateWindow)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.showUpdateWindow() }
+            .store(in: &cancellables)
+    }
+
+    @objc private func showUpdateAction() { showUpdateWindow() }
+
+    @objc private func checkUpdatesAction() { updater.checkNow() }
+
+    /// 更新窗口：版本号、更新内容、下载进度与安装状态（由菜单栏、偏好页与更新状态共同打开）
+    func showUpdateWindow() {
+        if updateWindow == nil {
+            let view = UpdateWindowView(
+                updater: updater,
+                onInstall: { ReleaseUpdater.shared.downloadAndInstall() },
+                onLater: { [weak self] in self?.updateWindow?.close() }
+            )
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 540, height: 500),
+                styleMask: [.titled, .closable],
+                backing: .buffered,
+                defer: false
+            )
+            window.contentView = NSHostingView(rootView: view)
+            window.center()
+            window.isReleasedWhenClosed = false
+            updateWindow = window
+        }
+        updateWindow?.title = l10n.t(.updateWindowTitle)
+        NSApp.activate(ignoringOtherApps: true)
+        updateWindow?.makeKeyAndOrderFront(nil)
     }
 
     private func setupHotkey() {
@@ -238,16 +584,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let screen {
                     self.hadTarget = true
                     let profile = self.profiles.profile(for: screen.displayID)
-                    Log.info("display \(screen.displayID) profile: skin=\(profile.skin.rawValue) background=\(profile.background) layout=\(profile.layout.rawValue) scale=\(profile.scale)")
-                    self.window.attach(to: screen)
-                    self.window.pinned = self.settings.pinned
-                    if self.visible { self.window.show(); Log.info("window shown on \(screen.localizedName)") }
+                    Log.info("display \(screen.displayID) profile: skin=\(profile.skin.rawValue) background=\(profile.background) motion=\(profile.backgroundMotion.rawValue) layout=\(profile.layout.rawValue) scale=\(profile.scale) canvas=\(profile.canvas.mode.rawValue) widgets=\(profile.enabledWidgets.count)")
+                    self.binder.unlockedDisplayID = nil
+                    self.appliedCanvas = nil
+                    self.applyWindowGeometry()
+                    if self.visible {
+                        self.window.show()
+                        Log.info("window shown on \(screen.localizedName)")
+                    }
+                    MotionEnvironment.shared.setWindowVisible(self.visible)
                 } else {
                     self.window.hide()
+                    MotionEnvironment.shared.setWindowVisible(false)
                     Log.warn("window hidden (no target)")
-                    if self.hadTarget { Log.warn("showing screen picker"); self.showPicker() }
+                    if self.hadTarget {
+                        Log.warn("showing screen picker")
+                        self.showPicker()
+                    }
                 }
                 self.rebuildMenu()
+                self.syncCarousel()
             }
             .store(in: &cancellables)
 
@@ -256,11 +612,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.rebuildMenu() }
             .store(in: &cancellables)
 
-        // 偏好设置或菜单栏修改皮肤/背景/布局/缩放后，同步刷新菜单栏勾选项
+        binder.$unlockedDisplayID
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.rebuildMenu() }
+            .store(in: &cancellables)
+
+        // 偏好设置或菜单栏修改组件、布局、画布、皮肤、背景后，同步窗口几何、数据源与菜单栏勾选项
         profiles.$revision
             .dropFirst()
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.rebuildMenu() }
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.applyWindowGeometry()
+                self.updateRequiredMetrics()
+                self.rebuildMenu()
+                self.syncCarousel()
+            }
             .store(in: &cancellables)
 
         // 保持置顶：菜单栏与偏好设置双向同步
@@ -269,18 +636,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] pinned in
                 guard let self else { return }
-                self.window.pinned = pinned
+                self.window.pinned = self.isPinned
                 Log.info("pinned=\(pinned)")
                 self.rebuildMenu()
             }
             .store(in: &cancellables)
 
-        // 刷新间隔变更：立即重启指标定时器
+        // 刷新间隔变更：重启定时器并按新节奏重建数据源
         settings.$refreshInterval
             .dropFirst()
             .receive(on: RunLoop.main)
             .sink { [weak self] interval in
-                guard let self else { return }
+                guard let self, !self.overrides.previewData else { return }
                 self.metrics.start(interval: interval)
                 Log.info("refresh interval -> \(interval)s")
             }
@@ -293,24 +660,165 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.rebuildMenu() }
             .store(in: &cancellables)
 
-        // 目标屏分辨率/旋转/排列变化：重新贴附并锁定新 frame
+        // 语言切换：菜单栏、选屏面板、偏好窗口标题即时刷新（仪表盘经 AppSettings 环境自行刷新）
+        settings.$resolvedLanguage
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.picker?.table = self.l10n
+                self.picker?.refreshTitle()
+                self.prefsWindow?.title = self.l10n.t(.prefsWindowTitle)
+                self.updateWindow?.title = self.l10n.t(.updateWindowTitle)
+                self.aboutWindow?.title = self.l10n.t(.menuAbout)
+                self.rebuildMenu()
+            }
+            .store(in: &cancellables)
+
+        // 硬件能力探测完成（是否有内置电池）：影响电池组件自动隐藏与数据源集合
+        metrics.$capabilities
+            .receive(on: RunLoop.main)
+            .sink { [weak self] capabilities in
+                guard let self else { return }
+                self.binder.hasBattery = capabilities.hasBattery
+                self.updateRequiredMetrics()
+            }
+            .store(in: &cancellables)
+
+        // 目标屏分辨率/旋转/排列变化：重新贴附并锁定新 frame（解锁态保留用户拖出的位置）
         NotificationCenter.default.publisher(for: .bardeskDisplayReattached)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self, let screen = self.binder.target else { return }
-                self.window.attach(to: screen)
-                self.window.pinned = self.settings.pinned
-                if self.visible { self.window.show() }
+                self.appliedCanvas = nil
+                self.applyWindowGeometry()
+                if self.visible, self.binder.unlockedDisplayID == nil {
+                    self.window.show()
+                }
                 self.rebuildMenu()
                 Log.info("reattached on \(screen.localizedName) frame=\(Int(screen.frame.width))x\(Int(screen.frame.height))")
             }
             .store(in: &cancellables)
     }
 
-    // MARK: - 调试截图辅助
+    // MARK: - 窗口几何与数据源
+
+    /// 当前目标屏实际生效的适配档（叠加调试覆盖）
+    private func activeProfile() -> DisplayProfile? {
+        guard let screen = binder.target else { return nil }
+        var profile = profiles.profile(for: screen.displayID).applying(overrides)
+        if BackgroundCarousel.shared.hasAdvanced {
+            profile.background = profiles.profile(for: screen.displayID).background
+            profile.dynamicWallpaper = profiles.profile(for: screen.displayID).dynamicWallpaper
+        }
+        return profile
+    }
+
+    /// 按目标屏的轮播配置重排计时器
+    private func syncCarousel() {
+        guard let screen = binder.target else {
+            BackgroundCarousel.shared.stopScheduling()
+            return
+        }
+        guard let profile = activeProfile(), !profile.usesVideoWallpaper else {
+            BackgroundCarousel.shared.stopScheduling()
+            return
+        }
+        BackgroundCarousel.shared.schedule(displayID: screen.displayID, config: profile.activeSlideshow, current: profile.activeWallpaperID, kind: profile.wallpaperKind)
+    }
+
+    /// 切到轮播序列的下一张（定时 / 唤醒 / 菜单手动触发）：写回适配档，设置页与菜单随之同步
+    func advanceBackground(reason: String) {
+        guard let screen = binder.target else { return }
+        guard let profile = activeProfile() else { return }
+        guard !profile.usesVideoWallpaper else { return }
+        let next = BackgroundCarousel.shared.nextWallpaper(after: profile.activeWallpaperID, kind: profile.wallpaperKind, config: profile.activeSlideshow)
+        BackgroundCarousel.shared.markAdvanced()
+        guard next != profile.activeWallpaperID else { return }
+        profiles.update(for: screen.displayID) {
+            if profile.wallpaperKind == .still { $0.background = next }
+            else if let scene = DynamicWallpaper(rawValue: next) { $0.dynamicWallpaper = scene }
+        }
+        Log.info("background carousel -> \(next) kind=\(profile.wallpaperKind.rawValue) reason=\(reason)")
+    }
+
+    /// 让窗口跟随目标屏的画布配置；解锁态或画布未变化时不重复 setFrame
+    private func applyWindowGeometry() {
+        guard let screen = binder.target else { return }
+        if binder.unlockedDisplayID == screen.displayID { return }
+        guard let profile = activeProfile() else { return }
+        if let applied = appliedCanvas, applied.displayID == screen.displayID,
+           applied.screenFrame == screen.frame, applied.canvas == profile.canvas {
+            return
+        }
+        window.attach(to: screen, canvas: profile.canvas)
+        appliedCanvas = (screen.displayID, screen.frame, profile.canvas)
+    }
+
+    /// 只为当前屏幕启用的组件启动数据源；停用的组件立即停止轮询
+    private func updateRequiredMetrics() {
+        guard !overrides.previewData else { return }
+        guard let screen = binder.target, let profile = activeProfile() else {
+            metrics.updateRequiredMetrics([])
+            return
+        }
+        let hasBattery = metrics.capabilities.hasBattery ?? overrides.hasBattery
+        metrics.updateRequiredMetrics(profile.requiredMetrics(layout: profile.resolveLayout(for: screen), hasBattery: hasBattery))
+    }
+
+    // MARK: - 窗口解锁与锁定
+
+    @objc private func toggleWindowLock() {
+        if binder.unlockedDisplayID != nil {
+            lockWindow()
+        } else {
+            unlockWindow()
+        }
+    }
+
+    private func unlockWindow() {
+        guard let screen = binder.target else { return }
+        binder.unlockedDisplayID = screen.displayID
+        window.unlockForEditing()
+        Log.info("window unlocked for drag/resize on display \(screen.displayID)")
+    }
+
+    /// 把用户拖动 / 缩放出的窗口位置写回适配档（尺寸 + 九宫格锚点 + 偏移）并重新锁定
+    private func lockWindow() {
+        guard let screen = binder.target else { return }
+        let canvas = CanvasConfig.capture(windowFrame: window.frame, screenFrame: screen.frame, previous: profiles.profile(for: screen.displayID).canvas)
+        profiles.update(for: screen.displayID) { $0.canvas = canvas }
+        binder.unlockedDisplayID = nil
+        appliedCanvas = nil
+        applyWindowGeometry()
+        Log.info("window locked canvas=\(Int(canvas.width))x\(Int(canvas.height)) anchor=\(canvas.anchor.rawValue) offset=\(Int(canvas.offsetX)),\(Int(canvas.offsetY))")
+    }
+
+    // MARK: - 调试截图与采集验收日志
 
     private func scheduleDebugCapturesIfRequested() {
         let env = ProcessInfo.processInfo.environment
+        if let directory = env["BARDESK_FRAME_CAPTURE_DIR"] {
+            let count = min(240, max(2, Int(env["BARDESK_FRAME_CAPTURE_COUNT"] ?? "") ?? 33))
+            let fps = min(24, max(1, Double(env["BARDESK_FRAME_CAPTURE_FPS"] ?? "") ?? 4))
+            let windowNumber = UInt32(truncatingIfNeeded: window.windowNumber)
+            debugFrameRecorder?.cancel()
+            let recorder = DebugFrameRecorder(
+                windowNumber: windowNumber, directory: directory, frameCount: count,
+                framesPerSecond: fps
+            )
+            debugFrameRecorder = recorder
+            recorder.start()
+        }
+        if let out = env["BARDESK_ABOUT_CAPTURE"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                self?.openAbout()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                    guard let window = self?.aboutWindow else { return }
+                    Self.capture(window: window, to: out)
+                }
+            }
+        }
         if let out = env["BARDESK_SELF_CAPTURE"] {
             let delay = env["BARDESK_CAPTURE_DELAY"].flatMap(Double.init) ?? 3
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
@@ -318,68 +826,241 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Self.capture(window: self.window, to: out)
             }
         }
+        // BARDESK_MENU_CAPTURE=/path.png（BARDESK_MENU_TARGET=子菜单标题）：弹出状态栏菜单并自截。
+        // popUp 是同步的：先排好截图定时器，它在菜单跟踪的嵌套事件循环里触发，截完收起菜单
         if let out = env["BARDESK_MENU_CAPTURE"] {
             let target = env["BARDESK_MENU_TARGET"] ?? "root"
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                guard let self, let button = self.statusItem.button else { return }
-                let timer = Timer(timeInterval: 0.9, repeats: false) { [weak self] _ in
-                    Task { @MainActor [weak self] in
-                        guard let self else { return }
+                guard let self, let button = self.statusItem.button, button.window != nil else { return }
+                let menu: NSMenu
+                if target == "root" {
+                    menu = self.statusMenu ?? NSMenu()
+                } else if let submenu = Self.findSubmenu(titled: target, in: self.statusMenu) {
+                    menu = submenu
+                } else {
+                    Log.warn("menu capture: no submenu titled \(target)")
+                    return
+                }
+                let timer = Timer(timeInterval: 1.0, repeats: false) { _ in
+                    // 定时器在主线程触发：同步截图并收起菜单，不经过并发调度
+                    MainActor.assumeIsolated {
+                        Log.info("menu capture: timer fired")
                         self.captureMenuRegion(to: out)
-                        self.statusItem.menu?.cancelTracking()
-                        self.statusItem.menu?.items.forEach { $0.submenu?.cancelTracking() }
+                        menu.cancelTracking()
                     }
                 }
                 RunLoop.main.add(timer, forMode: .common)
-                if target == "root" {
-                    button.performClick(nil)
-                } else if let item = self.statusItem.menu?.items.first(where: { $0.title == target }),
-                          let window = button.window {
-                    let rect = button.convert(button.bounds, to: nil)
-                    let anchor = window.convertToScreen(rect)
-                    item.submenu?.popUp(positioning: nil, at: NSPoint(x: anchor.minX, y: anchor.minY), in: nil)
+                Log.info("menu capture: popping up \(target) with \(menu.items.count) items")
+                if target == "root" { button.performClick(nil) }
+                else { self.presentStatusMenu(menu, from: button) }
+                Log.info("menu capture: tracking ended")
+            }
+        }
+        // BARDESK_STATUS_ICON_CAPTURE=/path.png：自截状态栏图标（核对更新提示点）。
+        // 菜单栏图标的窗口归系统的菜单栏进程所有，按本进程列不出来；只截图标自身那一小块屏幕。
+        if let out = env["BARDESK_STATUS_ICON_CAPTURE"] {
+            // BARDESK_CAPTURE_DELAY 可推迟到指定秒数再截（默认 3 秒），用来截之后发生的事
+            let delay = Double(env["BARDESK_CAPTURE_DELAY"] ?? "") ?? 3
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, let button = self.statusItem.button, let window = button.window else { return }
+                let anchor = window.convertToScreen(button.convert(button.bounds, to: nil)).insetBy(dx: -2, dy: -2)
+                let mainHeight = NSScreen.screens[0].frame.height
+                let cgRect = CGRect(x: anchor.minX, y: mainHeight - anchor.maxY, width: anchor.width, height: anchor.height)
+                guard let image = bd_create_screen_image(cgRect)?.takeRetainedValue() else {
+                    Log.warn("status icon capture failed")
+                    return
                 }
+                Self.writePNG(image, to: out, label: "status icon")
             }
         }
         if let out = env["BARDESK_PREFS_CAPTURE"] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                self?.openPreferences()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                    if let w = self?.prefsWindow { Self.capture(window: w, to: out) }
+            let scrollBeforeCapture = env["BARDESK_PREFS_SCROLL"] == "bottom"
+            let tab: PrefsState.Tab = switch env["BARDESK_PREFS_TAB"] {
+            case "canvas": .canvas
+            case "background": .canvas   // 背景设置已并入「屏幕尺寸 · 动态背景 · 语言」页，保留旧取值兼容
+            case "general": .general
+            default: .widgets
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                self?.showPreferences(initialTab: tab)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                    guard let window = self?.prefsWindow else { return }
+                    // BARDESK_PREFS_SCROLL=bottom：先把页面滚到底再截，用来核对页面下半部分
+                    if scrollBeforeCapture, let contentView = window.contentView,
+                       let scrollView = Self.firstScrollView(in: contentView) {
+                        let clip = scrollView.contentView
+                        // 文档视图原点在左上（flipped）时滚到最底下；否则原点就在顶上，不动
+                        let bottom = clip.isFlipped ? max(0, (scrollView.documentView?.bounds.height ?? 0) - scrollView.contentSize.height) : 0
+                        clip.scroll(to: CGPoint(x: 0, y: bottom))
+                        scrollView.reflectScrolledClipView(clip)
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (scrollBeforeCapture ? 0.6 : 0)) {
+                        Self.capture(window: window, to: out)
+                    }
                 }
+            }
+        }
+        // BARDESK_L10N_PROBE=1：同一进程内「中文 → English → 中文」切换两次，
+        // 每次打印状态栏菜单标题并自截窗口，验证运行态即时切换、无需重启。须配合独立调试套件使用。
+        if env["BARDESK_L10N_PROBE"] == "1" {
+            let directory = env["BARDESK_L10N_PROBE_DIR"] ?? NSTemporaryDirectory()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                guard let self else { return }
+                self.logMenuTitles(phase: "initial")
+                self.selectLanguageFromMenu(.en)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+                guard let self else { return }
+                self.logMenuTitles(phase: "after-switch-to-en")
+                Self.capture(window: self.window, to: directory + "/l10n-en.png")
+                self.selectLanguageFromMenu(.zhHans)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                guard let self else { return }
+                self.logMenuTitles(phase: "after-switch-to-zh")
+                Self.capture(window: self.window, to: directory + "/l10n-zh.png")
+            }
+        }
+        // BARDESK_THEME_SWITCH_AT=2,4：到点切到轮播序列的下一张，用于自截交叉淡化的中间态
+        for seconds in overrides.themeSwitchAt {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+                self?.advanceBackground(reason: "debug-timer")
+            }
+        }
+        // 调试运行：到达指定秒数后自动退出（配合自截使用，避免调试实例常驻菜单栏）
+        if let seconds = env["BARDESK_EXIT_AFTER"].flatMap(Double.init), seconds > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+                Log.info("debug run exiting after \(Int(seconds))s")
+                NSApp.terminate(nil)
+            }
+        }
+        if env["BARDESK_METRICS_DUMP"] == "1" {
+            let delay = env["BARDESK_DUMP_DELAY"].flatMap(Double.init) ?? 8
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                // 记录测量时窗口是否真实可见，避免把被遮挡时的低占用当成稳态数据
+                if let window = self?.window {
+                    Log.info("metrics dump context window visible=\(window.occlusionState.contains(.visible)) onScreen=\(window.isVisible) frame=\(Int(window.frame.width))x\(Int(window.frame.height)) canvas=\(self.map { $0.appliedCanvas.map { "\(Int($0.canvas.width))x\(Int($0.canvas.height)) \($0.canvas.mode.rawValue)" } ?? "-" } ?? "-")")
+                }
+                self?.logMetricsDump()
             }
         }
     }
 
-    @available(macOS, deprecated: 14.0, message: "Debug self-capture only")
-    static func capture(window: NSWindow, to path: String) {
-        guard let img = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution]),
-              let tiff = NSImage(cgImage: img, size: .zero).tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) else { return }
-        try? png.write(to: URL(fileURLWithPath: path))
+    /// 打印状态栏菜单的顶层标题（验证菜单随语言设置即时重建）
+    private func logMenuTitles(phase: String) {
+        let titles = statusMenu?.items.map { $0.title.isEmpty ? "-" : $0.title } ?? []
+        Log.info("menu titles [\(phase)] lang=\(settings.resolvedLanguage == .zhHans ? "zh-Hans" : "en"): \(titles.joined(separator: " | "))")
     }
 
-    @available(macOS, deprecated: 14.0, message: "Debug menu capture only")
+    /// 语言回归经过用户实际点击的菜单 action，避免只验证设置赋值。
+    private func selectLanguageFromMenu(_ language: AppLanguage) {
+        for item in statusMenu?.items ?? [] {
+            guard let submenu = item.submenu,
+                  let index = submenu.items.firstIndex(where: {
+                      $0.action == #selector(switchLanguage(_:)) && ($0.representedObject as? String) == language.rawValue
+                  }) else { continue }
+            submenu.performActionForItem(at: index)
+            Log.info("language menu action exercised -> \(language.rawValue)")
+            return
+        }
+        Log.error("language menu action missing -> \(language.rawValue)")
+    }
+
+    /// 把当前快照的采集结果写一行日志，用于验收「GPU / SoC 温度 / 整机瓦数 / 风扇 RPM 返回真实数值」
+    private func logMetricsDump() {
+        let s = metrics.snapshot
+        func value(_ d: Double?) -> String {
+            d.map { String(format: "%.1f", $0) } ?? "nil"
+        }
+        var parts: [String] = []
+        parts.append("gpu available=\(s.gpu.isAvailable) device=\(Int(s.gpu.devicePercent))% renderer=\(Int(s.gpu.rendererPercent))% tiler=\(Int(s.gpu.tilerPercent))% vramInUseMB=\(Int(s.gpu.vramInUseBytes / 1_048_576)) vramAllocatedMB=\(Int(s.gpu.vramAllocatedBytes / 1_048_576))")
+        let channels = s.thermal.channels.map { "\($0.id)=\($0.celsius)" }.joined(separator: ",")
+        parts.append("thermal soc=\(value(s.thermal.socCelsius))C peak=\(value(s.thermal.socPeakCelsius))C sensors=\(s.thermal.sensorCount) source=\(String(describing: s.thermal.source)) pressure=\(s.thermal.pressure.rawValue) channels=[\(channels)]")
+        parts.append("power watts=\(value(s.power.watts)) fallback=\(s.power.usesFallback) peak30s=\(value(s.power.peak30s)) historyBins=\(s.power.history.count) last=\(value(s.power.history.last))")
+        parts.append("fan available=\(s.fan.isAvailable) hasFan=\(s.fan.hasFan) rpm=\(s.fan.rpm) min=\(s.fan.minRpm) max=\(s.fan.maxRpm)")
+        parts.append("battery probed=\(s.battery.isAvailable) hasBattery=\(s.battery.hasBattery) onAC=\(s.battery.isOnAC) percent=\(s.battery.percent) charging=\(s.battery.isCharging) watts=\(value(s.battery.watts)) health=\(s.battery.healthPercent.map(String.init) ?? "nil") cycles=\(s.battery.cycleCount.map(String.init) ?? "nil")")
+        Log.info("metrics dump " + parts.joined(separator: " | "))
+    }
+
+    static func capture(window: NSWindow, to path: String) {
+        guard let image = bd_create_window_image(UInt32(truncatingIfNeeded: window.windowNumber))?.takeRetainedValue() else {
+            Log.warn("window capture failed windowNumber=\(window.windowNumber)")
+            return
+        }
+        Self.writePNG(image, to: path, label: "window")
+    }
+
+    /// 截取状态栏菜单本身：菜单是本进程的弹出窗口，按窗口编号截取，不带上菜单栏上的其它内容
     private func captureMenuRegion(to path: String) {
-        guard let button = statusItem.button, let screen = button.window?.screen ?? NSScreen.main else { return }
-        let rectInWindow = button.convert(button.bounds, to: nil)
-        guard let anchor = button.window?.convertToScreen(rectInWindow) else { return }
-        let origin = NSPoint(x: anchor.midX - 450, y: anchor.minY - 900)
-        let rect = NSRect(origin: origin, size: NSSize(width: 900, height: 900 + anchor.height))
-        let flipped = NSRect(x: rect.minX, y: screen.frame.maxY - rect.maxY + screen.frame.minY, width: rect.width, height: rect.height)
-        let mainHeight = NSScreen.screens[0].frame.height
-        let cgRect = NSRect(x: flipped.minX, y: mainHeight - flipped.maxY, width: flipped.width, height: flipped.height)
-        guard let img = CGWindowListCreateImage(cgRect, .optionOnScreenOnly, kCGNullWindowID, [.bestResolution]),
-              let tiff = NSImage(cgImage: img, size: .zero).tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) else { return }
-        try? png.write(to: URL(fileURLWithPath: path))
+        guard let image = Self.captureOwnWindow(matching: { $0 == Self.menuWindowLevel }) else {
+            Log.warn("menu capture failed: popup menu window not found")
+            return
+        }
+        Self.writePNG(image, to: path, label: "menu")
+    }
+
+    /// 将菜单与图标放在同一张真实屏幕截图里，核对实际点击后的锚点。
+    private func captureStatusMenuAlignment(buttonFrame: NSRect, to path: String) {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
+              let entry = list.first(where: {
+                  ($0[kCGWindowOwnerPID as String] as? Int) == Int(ProcessInfo.processInfo.processIdentifier)
+                      && ($0[kCGWindowLayer as String] as? Int) == Self.menuWindowLevel
+              }), let bounds = entry[kCGWindowBounds as String] as? [String: CGFloat],
+              let x = bounds["X"], let y = bounds["Y"], let width = bounds["Width"], let height = bounds["Height"],
+              let primary = NSScreen.screens.first else { return }
+        let menuFrame = CGRect(x: x, y: y, width: width, height: height)
+        let iconFrame = CGRect(x: buttonFrame.minX, y: primary.frame.maxY - buttonFrame.maxY,
+                               width: buttonFrame.width, height: buttonFrame.height)
+        let region = menuFrame.union(iconFrame).insetBy(dx: -6, dy: -6)
+        Log.info("status menu captured bounds=\(NSStringFromRect(menuFrame)) icon=\(NSStringFromRect(iconFrame))")
+        guard let image = bd_create_screen_image(region)?.takeRetainedValue() else { return }
+        Self.writePNG(image, to: path, label: "status menu alignment")
+    }
+
+    /// 弹出菜单的窗口层级（NSPopUpMenuWindowLevel）
+    private static let menuWindowLevel: Int = 101
+
+    /// 按层级截取本进程的某个在屏窗口
+    private static func captureOwnWindow(matching level: (Int) -> Bool) -> CGImage? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let candidates = list.filter {
+            ($0[kCGWindowOwnerPID as String] as? Int) == Int(pid) && level($0[kCGWindowLayer as String] as? Int ?? 0)
+        }
+        guard let window = candidates.max(by: {
+            ($0[kCGWindowBounds as String] as? [String: Any])?["Height"] as? Double ?? 0
+                < ($1[kCGWindowBounds as String] as? [String: Any])?["Height"] as? Double ?? 0
+        }), let number = window[kCGWindowNumber as String] as? UInt32 else { return nil }
+        return bd_create_window_image(number)?.takeRetainedValue()
+    }
+
+    private static func writePNG(_ image: CGImage, to path: String, label: String) {
+        let rep = NSBitmapImageRep(cgImage: image)
+        guard let png = rep.representation(using: .png, properties: [:]) else {
+            Log.warn("\(label) capture encode failed")
+            return
+        }
+        do {
+            try png.write(to: URL(fileURLWithPath: path))
+            Log.info("\(label) captured to \(path)")
+        } catch {
+            Log.warn("\(label) capture write failed: \(error.localizedDescription)")
+        }
     }
 
     // MARK: - 动作
 
     @objc private func toggleVisible() {
         visible.toggle()
-        if visible { window.show() } else { window.hide() }
+        if visible {
+            window.show()
+            MotionEnvironment.shared.setWindowVisible(binder.target != nil)
+        } else {
+            window.hide()
+            MotionEnvironment.shared.setWindowVisible(false)
+        }
         Log.info("toggle visible=\(visible)")
         rebuildMenu()
     }
@@ -403,11 +1084,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func switchBackground(_ sender: NSMenuItem) {
         guard let theme = (sender.representedObject as? String).flatMap(BackgroundTheme.init(rawValue:)),
               let id = binder.target?.displayID else { return }
-        profiles.setBackground(theme, for: id)
+        profiles.update(for: id) { $0.selectStillWallpaper(theme) }
         Log.info("background -> \(theme.rawValue) for display \(id)")
     }
 
+    @objc private func switchDynamicWallpaper(_ sender: NSMenuItem) {
+        guard let scene = (sender.representedObject as? String).flatMap(DynamicWallpaper.resolve),
+              let id = binder.target?.displayID else { return }
+        profiles.update(for: id) { $0.selectDynamicWallpaper(scene) }
+        Log.info("dynamic wallpaper -> \(scene.rawValue) for display \(id)")
+    }
+
+    @objc private func toggleBackgroundAutoSwitch(_ sender: NSMenuItem) {
+        guard let kind = (sender.representedObject as? String).flatMap(WallpaperKind.init(rawValue:)),
+              let id = binder.target?.displayID else { return }
+        profiles.update(for: id) { $0.toggleAutoSwitch(kind) }
+        Log.info("background auto-switch toggled kind=\(kind.rawValue) for display \(id)")
+    }
+
+    @objc private func applyPreset(_ sender: NSMenuItem) {
+        guard let preset = (sender.representedObject as? String).flatMap(LayoutPreset.init(rawValue:)),
+              let id = binder.target?.displayID else { return }
+        profiles.applyPreset(preset, for: id)
+        Log.info("layout preset -> \(preset.rawValue) for display \(id)")
+    }
+
     @objc private func showPickerAction() { showPicker() }
+
+    @objc private func switchLanguage(_ sender: NSMenuItem) {
+        guard let language = (sender.representedObject as? String).flatMap(AppLanguage.init(rawValue:)) else { return }
+        settings.language = language
+        // 即使两种偏好解析成同一种语言，也立即刷新勾选项。
+        rebuildMenu()
+        Log.info("language preference -> \(language.rawValue)")
+    }
+
+    @objc private func openCustomLayout() {
+        if let screen = binder.target {
+            let layout = profiles.profile(for: screen.displayID).resolveLayout(for: screen)
+            profiles.update(for: screen.displayID) { $0.useCustomLayout(layout: layout) }
+        }
+        showPreferences(initialTab: .widgets)
+    }
+
+    @objc private func openBackgroundSettings() {
+        showPreferences(initialTab: .canvas)
+    }
+
+    @objc private func openAbout() {
+        if aboutWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 380, height: 380),
+                styleMask: [.titled, .closable], backing: .buffered, defer: false
+            )
+            window.contentView = NSHostingView(rootView: AboutView())
+            window.center()
+            window.isReleasedWhenClosed = false
+            aboutWindow = window
+        }
+        aboutWindow?.title = l10n.t(.menuAbout)
+        NSApp.activate(ignoringOtherApps: true)
+        aboutWindow?.makeKeyAndOrderFront(nil)
+    }
 
     private func showPicker() {
         Log.info("screen picker shown")
@@ -415,26 +1153,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openPreferences() {
+        showPreferences(initialTab: nil)
+    }
+
+    private func showPreferences(initialTab: PrefsState.Tab?) {
+        prefsState.tab = initialTab ?? .widgets
         if prefsWindow == nil {
-            let view = PreferencesView(binder: binder)
+            let view = PreferencesView(
+                binder: binder,
+                metrics: metrics,
+                initialTab: initialTab ?? .widgets,
+                editing: editing,
+                onUnlock: { [weak self] in self?.unlockWindow() },
+                onShowUpdate: { [weak self] in self?.showUpdateWindow() },
+                prefsState: prefsState
+            )
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 520, height: 620),
+                contentRect: NSRect(x: 0, y: 0, width: 720, height: 910),
                 styleMask: [.titled, .closable, .resizable],
                 backing: .buffered,
                 defer: false
             )
-            window.minSize = NSSize(width: 480, height: 560)
-            window.title = "bardesk 偏好设置"
+            window.minSize = NSSize(width: 640, height: 640)
             window.contentView = NSHostingView(rootView: view)
             window.center()
             window.isReleasedWhenClosed = false
             prefsWindow = window
         }
+        prefsWindow?.title = l10n.t(.prefsWindowTitle)
         NSApp.activate(ignoringOtherApps: true)
         prefsWindow?.makeKeyAndOrderFront(nil)
     }
 
-    @objc private func openLogs() { Log.reveal() }
 
     @objc private func quit() {
         Log.info("quit")
@@ -442,77 +1192,164 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// 窗口根视图：根据目标屏、适配档与全局网络模式渲染指标页。
-/// 不直接订阅 metrics，避免每秒刷新触发根级 GeometryReader、UserDefaults 解码与静态背景重算。
+/// 窗口根视图：根据目标屏、适配档与自由网格渲染指标页。
+/// 不直接订阅 metrics 快照，避免每秒刷新触发根级 UserDefaults 解码与网格重算；只跟随适配档与硬件能力变化。
 struct DashboardRoot: View {
-    private struct EnvOverrides {
-        let layout: LayoutMode?
-        let scale: Double?
-        let background: String?
-        let skin: Skin?
-        let netPref: NetworkDisplayPreference?
-
-        init() {
-            let env = ProcessInfo.processInfo.environment
-            if env["BARDESK_LAYOUT"] == "regular" {
-                layout = .regular
-            } else if env["BARDESK_LAYOUT"] == "compact" {
-                layout = .compact
-            } else {
-                layout = nil
-            }
-            scale = env["BARDESK_SCALE_FACTOR"].flatMap(Double.init)
-            background = env["BARDESK_BACKGROUND"] ?? env["BARDESK_THEME"]
-            skin = env["BARDESK_SKIN"].flatMap(Skin.init(rawValue:))
-            if env["BARDESK_NET_MODE"] == "status" || env["BARDESK_NET_STATE"] != nil {
-                netPref = .statusOnly
-            } else if env["BARDESK_NET_MODE"] == "traffic" {
-                netPref = .auto
-            } else {
-                netPref = nil
-            }
-        }
-    }
-
-    private static let envOverrides = EnvOverrides()
-
     let metrics: MetricsService
     @ObservedObject var binder: DisplayBinder
+    @ObservedObject var editing: WindowEditingController
     @ObservedObject private var profiles = ProfileStoreModel.shared
     @ObservedObject private var settings = AppSettings.shared
     @Environment(\.bardeskOpenPrefs) private var openPrefs
 
+    private static let overrides = LaunchOverrides.current
+
+    /// 目标屏适配档叠加调试覆盖；轮播切换过之后，背景以写回适配档的值为准（调试覆盖只决定起始主题）
+    @MainActor
+    private static func resolvedProfile(id: CGDirectDisplayID) -> DisplayProfile {
+        var profile = ProfileStoreModel.shared.profile(for: id).applying(overrides)
+        if BackgroundCarousel.shared.hasAdvanced {
+            profile.background = ProfileStoreModel.shared.profile(for: id).background
+            profile.dynamicWallpaper = ProfileStoreModel.shared.profile(for: id).dynamicWallpaper
+        }
+        return profile
+    }
+
     var body: some View {
+        let table = L10nTable(lang: settings.resolvedLanguage)
         GeometryReader { geo in
             let _ = profiles.revision
-            let screen = binder.target
-            let id = screen?.displayID ?? 0
-            let profile = profiles.profile(for: id)
-            let ov = Self.envOverrides
-            let layout: LayoutMode = ov.layout ?? screen.map { profile.resolveLayout(for: $0) } ?? .compact
-            let effectiveScale = ov.scale ?? profile.scale
-            let baseDivisor: CGFloat = layout == .regular ? 40 : 24
-            let unit = geo.size.height / baseDivisor * CGFloat(effectiveScale)
-            let background = ov.background ?? profile.background
-            let skin = ov.skin ?? profile.skin
-            let netPref = ov.netPref ?? settings.networkDisplay
+            let id = binder.target?.displayID ?? 0
+            let profile = Self.resolvedProfile(id: id)
+            // 以实际窗口内容尺寸解析布局：自定义画布按画布自身的宽高比判断紧凑 / 常规
+            let layout = profile.resolveLayout(for: geo.size)
+            let hasBattery = binder.hasBattery ?? Self.overrides.hasBattery
+            let widgets = profile.effectiveWidgets(layout: layout, hasBattery: hasBattery)
+            let grid = GridLayoutEngine.resolve(
+                widgets: widgets,
+                layout: layout,
+                columns: profile.gridColumns,
+                rows: profile.gridRows,
+                spans: profile.widgetSpans,
+                canvas: geo.size
+            )
+            let unit = grid.cellUnit(canvas: geo.size, scale: profile.scale)
+            let netPref = Self.overrides.networkPreference ?? settings.networkDisplay
+            let radius: CGFloat = profile.canvas.mode == .custom ? CGFloat(profile.canvas.clamped().cornerRadius) : 0
 
             MetricsPage(
                 metrics: metrics,
                 layout: layout,
                 unit: unit,
-                scale: CGFloat(effectiveScale),
+                scale: CGFloat(profile.scale),
                 size: geo.size,
-                background: background,
-                skin: skin,
-                networkPreference: netPref
+                background: profile.background,
+                skin: profile.skin,
+                networkPreference: netPref,
+                grid: grid,
+                backdropMotion: profile.backgroundMotion,
+                wallpaperKind: profile.wallpaperKind,
+                dynamicWallpaper: profile.dynamicWallpaper,
+                backdropSpeed: profile.motionSpeed,
+                backdropDimming: profile.backgroundDimming,
+                backdropTransition: profile.slideshow.transitionSeconds,
+                videoSource: profile.videoSource,
+                customImage: profile.customImage,
+                presetTitle: profile.preset?.title(table)
             )
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay {
+                if radius > 0 {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                }
+            }
+            .overlay(alignment: .top) {
+                if binder.unlockedDisplayID != nil {
+                    WindowLockBar()
+                        .padding(.top, max(10, geo.size.height * 0.02))
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if binder.unlockedDisplayID != nil {
+                    WindowResizeHandle()
+                        .padding(6)
+                }
+            }
+            .environment(\.l10n, table)
             // 隐藏按钮承接 ⌘,（窗口为 key 时生效）
             Button("") { openPrefs?() }
                 .keyboardShortcut(",", modifiers: .command)
                 .opacity(0)
                 .frame(width: 0, height: 0)
         }
+    }
+}
+
+/// 解锁态悬浮在窗口顶部的操作条：左侧按住拖动窗口，右侧一键重新锁定
+private struct WindowLockBar: View {
+    @EnvironmentObject private var editing: WindowEditingController
+    @Environment(\.l10n) private var l10n
+
+    var body: some View {
+        let drag = DragGesture(minimumDistance: 2)
+            .onChanged { value in
+                editing.beginDrag()
+                editing.drag(translation: value.translation)
+            }
+            .onEnded { _ in
+                editing.endDrag()
+            }
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                    .font(.system(size: 12, weight: .bold))
+                Text(l10n.t(.unlockBarHint))
+            }
+            .contentShape(Rectangle())
+            .gesture(drag)
+
+            Rectangle()
+                .fill(Color.primary.opacity(0.18))
+                .frame(width: 1, height: 16)
+
+            Button {
+                editing.onLock?()
+            } label: {
+                Label(l10n.t(.lockWindow), systemImage: "lock.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+        }
+        .font(.system(size: 13, weight: .semibold))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial, in: Capsule())
+    }
+}
+
+/// 解锁态右下角的缩放手柄：无边框窗口不依赖系统的边缘缩放，显式提供拖拽入口
+private struct WindowResizeHandle: View {
+    @EnvironmentObject private var editing: WindowEditingController
+    @Environment(\.l10n) private var l10n
+
+    var body: some View {
+        let resize = DragGesture(minimumDistance: 2)
+            .onChanged { value in
+                editing.beginResize()
+                editing.resize(translation: value.translation)
+            }
+            .onEnded { _ in
+                editing.endResize()
+            }
+        Image(systemName: "arrow.down.right")
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(.primary)
+            .frame(width: 30, height: 30)
+            .background(.ultraThinMaterial, in: Circle())
+            .contentShape(Circle())
+            .gesture(resize)
+            .help(l10n.t(.unlockHint))
     }
 }
 
@@ -524,5 +1361,16 @@ extension EnvironmentValues {
     var bardeskOpenPrefs: (() -> Void)? {
         get { self[OpenPrefsKey.self] }
         set { self[OpenPrefsKey.self] = newValue }
+    }
+}
+
+extension LayoutPreset {
+    func title(_ t: L10nTable) -> String {
+        switch self {
+        case .lite4: return t.t(.presetLite4)
+        case .classic5: return t.t(.presetClassic5)
+        case .dev6: return t.t(.presetDev6)
+        case .wide4x2: return t.t(.presetWide4x2)
+        }
     }
 }

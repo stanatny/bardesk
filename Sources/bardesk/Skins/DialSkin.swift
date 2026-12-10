@@ -898,16 +898,20 @@ private struct DialNetworkWaveChart: View, Equatable {
     let icon: NetworkState.Icon
     let shortLabel: String
     let ceilingText: String
+    let pastLabel: String
+    let nowLabel: String
     let baseUnit: CGFloat
 
-    init(downHistory: [Double], upHistory: [Double], state: NetworkState, baseUnit: CGFloat) {
+    init(downHistory: [Double], upHistory: [Double], state: NetworkState, shortLabel: String, baseUnit: CGFloat, pastLabel: String, nowLabel: String) {
         let downCeiling = NetRateFormat.niceCeiling(values: downHistory)
         let upCeiling = NetRateFormat.niceCeiling(values: upHistory)
         let effUpCeiling = max(upCeiling, downCeiling * 0.25)
         self.downQuantized = Self.quantize(downHistory, ceiling: downCeiling)
         self.upQuantized = Self.quantize(upHistory, ceiling: effUpCeiling)
         self.icon = state.icon
-        self.shortLabel = state.shortLabel
+        self.shortLabel = shortLabel
+        self.pastLabel = pastLabel
+        self.nowLabel = nowLabel
         self.ceilingText = "↓ " + NetRateFormat.ceilingLabel(downCeiling)
         self.baseUnit = baseUnit
     }
@@ -926,6 +930,8 @@ private struct DialNetworkWaveChart: View, Equatable {
             && lhs.icon == rhs.icon
             && lhs.shortLabel == rhs.shortLabel
             && lhs.ceilingText == rhs.ceilingText
+            && lhs.pastLabel == rhs.pastLabel
+            && lhs.nowLabel == rhs.nowLabel
             && abs(lhs.baseUnit - rhs.baseUnit) < 0.25
     }
 
@@ -978,9 +984,9 @@ private struct DialNetworkWaveChart: View, Equatable {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             HStack {
-                Text("−30 s")
+                Text(pastLabel)
                 Spacer()
-                Text("NOW")
+                Text(nowLabel)
             }
             .font(SkinText.caption(captionSize, .medium))
             .foregroundColor(Theme.textMuted)
@@ -1035,420 +1041,572 @@ struct NetworkSymbol: View {
 
 // MARK: - A 皮肤布局
 
+/// 皮肤 A 页面：顶部品牌栏 +（宽屏）页首时钟 + 自由网格单元格。
+/// 顶层只订阅一次指标快照；各单元图形按显示量预量化并遵循 Equatable，数值不变时跳过重绘。
 struct DialSkinPage: View {
     @ObservedObject var metrics: MetricsService
     let layout: LayoutMode
+    /// 单元格排版基准（以画布高度为基准按行数等分）
     let unit: CGFloat
     var scale: CGFloat = 1.0
     let size: CGSize
     var networkPreference: NetworkDisplayPreference = .auto
+    let grid: GridLayout
+    /// 当前布局预设的名称；紧凑布局的顶栏写「布局: 开发者 6 格」，为空表示用户手动改过
+    var presetTitle: String? = nil
+    /// 背景主题的原始标识；长条屏顶栏的标签写「布局 · 主题（动效档位）」
+    var backgroundTheme: String = BackgroundTheme.nebula.rawValue
+    /// 用户选定的动效档位（实际档位还要套环境降级，规则与背景层一致）
+    var backdropMotion: BackgroundMotion = .still
+    var wallpaperKind: WallpaperKind = .still
+    var dynamicWallpaper: DynamicWallpaper = .aurora
+
     @Environment(\.bardeskStaticRender) private var staticRender
+    @Environment(\.l10n) private var l10n
+    @ObservedObject private var motionEnvironment = MotionEnvironment.shared
+    @ObservedObject private var engineStatus = BackgroundEngineStatus.shared
+
+    private var isRegular: Bool { layout == .regular }
+    /// 每列宽度低于阈值时，组件标题改用短写
+    private var narrowColumns: Bool { size.width / CGFloat(max(grid.columns, 1)) < WidgetDescriptor.narrowColumnWidth }
+
+    /// 宽屏顶栏的标签：版本号 +「列×行 · 信息密度」（设计板 03：v0.2.0 / 4×2 · 全量点亮）
+    private var regularChips: [String] {
+        var chips = AppVersion.short.map { ["v\($0)"] } ?? []
+        chips.append(l10n.f(.gridChipFormat, grid.columns, grid.rows, l10n.t(grid.density.titleKey)))
+        return chips
+    }
+
+    /// 长条屏顶栏的标签：「布局 · 主题（实际动效档位）」（设计板 05：自定义 6 列 · 动态极光背景（CA 60fps 轻量））
+    private var statusChip: String? {
+        let title: String
+        if wallpaperKind == .dynamic {
+            title = backdropMotion == .video ? l10n.t(.customVideoTitle) : dynamicWallpaper.title(l10n)
+        } else {
+            title = (BackgroundTheme(rawValue: backgroundTheme) ?? .nebula).title(l10n)
+        }
+        let layoutTitle = presetTitle ?? l10n.f(.layoutColumnsFormat, grid.columns)
+        let type = wallpaperKind == .dynamic ? l10n.t(.backgroundDynamic) : l10n.t(.backgroundStill)
+        return l10n.f(.statusChipFormat, layoutTitle, title, type)
+    }
+
+    private var textScale: CGFloat { max(0.75, min(scale, 1.45)) }
+    /// 画布基准单位：页首时钟、品牌栏等不按行数等分的元素使用
+    private var heroUnit: CGFloat { size.height / (isRegular ? 40 : 24) * CGFloat(scale) }
+    private var numSize: CGFloat { unit * (isRegular ? 2.45 : 3.05) * min(textScale, 1.24) }
+    private var captionSize: CGFloat { max(14, unit * (isRegular ? 0.60 : 0.72) * min(textScale, isRegular ? 1.15 : 1.18)) }
+    private var readoutHeight: CGFloat {
+        let base = unit * (isRegular ? max(2.2, 2.45 * min(textScale, 1.3)) : max(2.7, 2.9 * min(textScale, 1.35)))
+        return max(base, numSize * 1.12)
+    }
+    private var showLiveNet: Bool { metrics.snapshot.shouldShowLiveTraffic(preference: networkPreference) }
+    private var netColor: Color {
+        let state = metrics.snapshot.networkState
+        if state.isAlarm { return LoadColor.red }
+        return state.isConnected ? Color(red: 0.451, green: 0.894, blue: 0.725) : Theme.textMuted
+    }
 
     var body: some View {
-        switch layout {
-        case .compact: compact
-        default: regular
+        if isRegular {
+            regular
+        } else {
+            compact
         }
     }
 
-    private var baseU: CGFloat { size.height / (layout == .regular ? 40 : 24) }
-    private var textScale: CGFloat { max(0.75, min(scale, 1.45)) }
-
-    private func netCaption(for s: MetricsSnapshot, showLiveNet: Bool) -> String {
-        if showLiveNet {
-            if let iface = s.networkInterface { return "\(s.networkState.title) · \(iface)" }
-            return s.networkState.title
-        }
-        return s.inboundCounterStalled ? "接口入站计数不可用" : ""
-    }
-
-    /// 紧凑布局：顶部品牌栏 + 等宽五列
+    /// 紧凑布局：顶部品牌栏 + 单行（或多行）等宽网格
     private var compact: some View {
-        let s = metrics.snapshot
-        let dateEntry = CachedDateFormatters.entry(for: s.date)
-        let hour = dateEntry.hour
-        let minute = dateEntry.minute
-        let cores = s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16)
-        let memRatio = s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0
-        let diskRatio = s.diskTotalGB > 0 ? s.diskUsedGB / s.diskTotalGB : 0
-        let netColor: Color = s.networkState.isAlarm ? LoadColor.red : (s.networkState.isConnected ? Color(red: 0.451, green: 0.894, blue: 0.725) : Theme.textMuted)
-        let showLiveNet = s.shouldShowLiveTraffic(preference: networkPreference)
-        let captionNet = netCaption(for: s, showLiveNet: showLiveNet)
-
-        let u = baseU
-        let numSize = u * 3.05 * min(textScale, 1.24)
-        let capSize = max(14, u * 0.72 * min(textScale, 1.18))
+        let u = unit
         return VStack(spacing: u * 0.3) {
-            SkinTopBar(baseUnit: u)
+            SkinTopBar(
+                baseUnit: u,
+                chips: statusChip.map { [$0] } ?? [],
+                trailing: "\(l10n.t(.layoutLabel)): \(presetTitle ?? l10n.t(.layoutCustom))"
+            )
                 .equatable()
-            HStack(alignment: .top, spacing: 0) {
-                column("时间", "LOCAL", caption: "\(dateEntry.monthDayZh) · \(dateEntry.weekdayZh)", captionSize: capSize) { avail in
-                    DialClock(
-                        hour: hour,
-                        minute: minute,
-                        size: min(avail.width * 0.80, avail.height * 0.87),
-                        staticSecond: staticRender ? Calendar.autoupdatingCurrent.component(.second, from: s.date) : nil
-                    )
-                    .equatable()
-                } readout: {
-                    Readout(value: String(format: "%02d:%02d", hour, minute), unit: "", color: Color(red: 0.87, green: 0.94, blue: 1.0), numberSize: numSize * 1.08, alignment: .center)
-                        .equatable()
-                }
-                verticalDivider
-                column("处理器", "CPU", caption: "平均负载 · \(cores.count) 核心", captionSize: capSize) { avail in
-                    DialCPU(loads: cores, average: s.cpuTotal, size: min(avail.width * 0.92, avail.height * 0.96))
-                        .equatable()
-                } readout: {
-                    Readout(value: String(format: "%.0f", s.cpuTotal * 100), unit: "%", color: Color(red: 0.573, green: 0.945, blue: 0.804), numberSize: numSize, alignment: .center)
-                        .equatable()
-                }
-                verticalDivider
-                column("内存", "MEMORY", caption: "统一内存 · 已用 \(Int((memRatio * 100).rounded()))%", captionSize: capSize) { avail in
-                    DialMemoryStack(usedTenthGB: Int((s.memoryUsedGB * 10).rounded()), totalGB: s.memoryTotalGB, size: CGSize(width: avail.width * 0.92, height: avail.height * 0.90))
-                        .equatable()
-                } readout: {
-                    Readout(value: String(format: "%.0f", s.memoryUsedGB), unit: "/ \(Int(s.memoryTotalGB)) GB", color: Color(red: 0.843, green: 0.753, blue: 1.0), numberSize: numSize, alignment: .center)
-                        .equatable()
-                }
-                verticalDivider
-                column("网络", "NETWORK", caption: captionNet, captionSize: capSize) { avail in
-                    if showLiveNet {
-                        DialNetworkWaveChart(
-                            downHistory: s.netDownHistory,
-                            upHistory: s.netUpHistory,
-                            state: s.networkState,
-                            baseUnit: u
-                        )
-                        .equatable()
-                        .frame(maxWidth: avail.width * 0.94, maxHeight: avail.height * 0.92)
-                    } else {
-                        DialNetworkStatus(state: s.networkState, size: min(avail.width * 0.68, avail.height * 0.80))
-                            .equatable()
-                    }
-                } readout: {
-                    if showLiveNet {
-                        NetworkRateReadout(
-                            downBytesPerSec: s.netDownBytesPerSec,
-                            upBytesPerSec: s.netUpBytesPerSec,
-                            numberSize: numSize * 0.60,
-                            alignment: .center
-                        )
-                        .equatable()
-                    } else {
-                        Text(s.networkState.title)
-                            .font(SkinText.zh(u * 1.85 * min(textScale, 1.25), .bold))
-                            .glow(netColor, radius: 6)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                    }
-                }
-                verticalDivider
-                column("存储", "DISK", caption: String(format: "%.0f / %.0f GB · %@", s.diskUsedGB, s.diskTotalGB, s.diskName), captionSize: capSize) { avail in
-                    DialDisk(
-                        usedGBInt: Int(s.diskUsedGB.rounded()),
-                        totalGBInt: Int(s.diskTotalGB.rounded()),
-                        label: s.diskName == "Macintosh HD" ? "SSD" : s.diskName,
-                        size: min(avail.width * 0.90, avail.height * 0.94)
-                    )
-                    .equatable()
-                } readout: {
-                    Readout(value: String(format: "%.0f", diskRatio * 100), unit: "%", color: Color(red: 1.0, green: 0.824, blue: 0.627), numberSize: numSize, alignment: .center)
-                        .equatable()
-                }
-            }
-            .padding(.horizontal, u * 1.5)
-            .padding(.bottom, u * 0.9)
+            tileGrid
+                .padding(.horizontal, u * 1.5)
+                .padding(.bottom, u * 0.9)
         }
         .padding(.top, u * 0.65)
     }
 
-    /// 常规布局：对齐 `dial-regular-nebula.png`
+    /// 常规布局：顶部品牌栏 + 页首时钟 + 4 列网格
     private var regular: some View {
-        let s = metrics.snapshot
-        let dateEntry = CachedDateFormatters.entry(for: s.date)
-        let hour = dateEntry.hour
-        let minute = dateEntry.minute
-        let second = Calendar.autoupdatingCurrent.component(.second, from: s.date)
-        let cores = s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16)
-        let memRatio = s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0
-        let diskRatio = s.diskTotalGB > 0 ? s.diskUsedGB / s.diskTotalGB : 0
-        let netColor: Color = s.networkState.isAlarm ? LoadColor.red : (s.networkState.isConnected ? Color(red: 0.451, green: 0.894, blue: 0.725) : Theme.textMuted)
-        let dayPct = Int(((Double(hour) * 60 + Double(minute)) / 1440.0 * 100.0).rounded())
-        let isoWeekday = dateEntry.isoWeekdayIndex
-        let showLiveNet = s.shouldShowLiveTraffic(preference: networkPreference)
-        let captionNet = netCaption(for: s, showLiveNet: showLiveNet)
-
-        let u = baseU
-        let numSize = u * 2.45 * min(textScale, 1.24)
-        let capSize = max(14, u * 0.60 * min(textScale, 1.15))
-
+        let h = heroUnit
         return VStack(alignment: .leading, spacing: 0) {
-            SkinTopBar(baseUnit: u * 0.85)
+            SkinTopBar(baseUnit: h * 0.85, chips: regularChips)
                 .equatable()
-                .padding(.top, u * 0.6)
+                .padding(.top, h * 0.6)
 
-            // Hero 页首（秒数为柔和冷银蓝，非亮青）
-            HStack(alignment: .center, spacing: u * 2.4) {
-                VStack(alignment: .leading, spacing: u * 0.25) {
-                    Text("\(dateEntry.monthDayZh) · \(dateEntry.weekdayZh)")
-                        .font(SkinText.zh(max(15, u * 0.82 * min(textScale, 1.15)), .semibold))
-                        .foregroundColor(Theme.text.opacity(0.92))
-                    HStack(alignment: .firstTextBaseline, spacing: u * 0.16) {
-                        Text(String(format: "%02d:%02d", hour, minute))
-                            .font(SkinText.dialNumber(u * 5.4 * min(textScale, 1.2)))
-                            .monospacedDigit()
-                            .glow(Color(red: 0.90, green: 0.96, blue: 1.0), radius: u * 0.8)
-                        Text(String(format: ":%02d", second))
-                            .font(SkinText.dialNumber(u * 2.1 * min(textScale, 1.2)))
-                            .monospacedDigit()
-                            .foregroundColor(Color(red: 0.69, green: 0.76, blue: 0.86))
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                }
-                Spacer(minLength: u)
-                DialClock(
-                    hour: hour,
-                    minute: minute,
-                    size: u * 4.8,
-                    staticSecond: staticRender ? second : nil
-                )
-                .equatable()
-                VStack(alignment: .leading, spacing: u * 0.48) {
-                    HStack {
-                        Text("当日进度")
-                            .font(SkinText.zh(max(14, u * 0.60), .medium))
-                            .foregroundColor(Theme.textMuted)
-                        Spacer()
-                        Text("\(dayPct)%")
-                            .font(SkinText.caption(max(14, u * 0.60), .semibold))
-                            .monospacedDigit()
-                            .foregroundColor(Theme.text)
-                    }
-                    HStack {
-                        Text("本周进度")
-                            .font(SkinText.zh(max(14, u * 0.60), .medium))
-                            .foregroundColor(Theme.textMuted)
-                        Spacer()
-                        Text("\(isoWeekday) / 7")
-                            .font(SkinText.caption(max(14, u * 0.60), .semibold))
-                            .monospacedDigit()
-                            .foregroundColor(Theme.text)
-                    }
-                    HStack(spacing: 5) {
-                        ForEach(1...7, id: \.self) { day in
-                            Rectangle()
-                                .fill(day <= isoWeekday ? Color(red: 0.66, green: 0.78, blue: 0.86) : Theme.text.opacity(0.20))
-                                .frame(height: 4)
-                        }
-                    }
-                }
-                .frame(width: u * 8.4)
+            if grid.heroClock {
+                hero
+                    .padding(.horizontal, h * 2.2)
+                    .padding(.vertical, h * 0.9)
+                Rectangle().fill(Theme.text.opacity(0.16)).frame(height: 1).padding(.horizontal, h * 2.2)
             }
-            .padding(.horizontal, u * 2.2)
-            .padding(.vertical, u * 0.9)
 
-            Rectangle().fill(Theme.text.opacity(0.16)).frame(height: 1).padding(.horizontal, u * 2.2)
-
-            // 第一行：四项实时指标
-            HStack(alignment: .top, spacing: 0) {
-                gridCell("处理器", "CPU", caption: "平均负载 · \(cores.count) 核心", captionSize: capSize) { avail in
-                    DialCPU(loads: cores, average: s.cpuTotal, size: min(avail.width * 0.90, avail.height * 0.94))
-                        .equatable()
-                } readout: {
-                    Readout(value: String(format: "%.0f", s.cpuTotal * 100), unit: "%", color: Color(red: 0.573, green: 0.945, blue: 0.804), numberSize: numSize, alignment: .center)
-                        .equatable()
-                }
-                gridVerticalDivider
-                gridCell("内存", "MEMORY", caption: "统一内存 · 已用 \(Int((memRatio * 100).rounded()))%", captionSize: capSize) { avail in
-                    DialMemoryStack(usedTenthGB: Int((s.memoryUsedGB * 10).rounded()), totalGB: s.memoryTotalGB, size: CGSize(width: avail.width * 0.90, height: avail.height * 0.88))
-                        .equatable()
-                } readout: {
-                    Readout(value: String(format: "%.0f", s.memoryUsedGB), unit: "/ \(Int(s.memoryTotalGB)) GB", color: Color(red: 0.843, green: 0.753, blue: 1.0), numberSize: numSize, alignment: .center)
-                        .equatable()
-                }
-                gridVerticalDivider
-                gridCell("网络", "NETWORK", caption: captionNet, captionSize: capSize) { avail in
-                    if showLiveNet {
-                        DialNetworkWaveChart(
-                            downHistory: s.netDownHistory,
-                            upHistory: s.netUpHistory,
-                            state: s.networkState,
-                            baseUnit: u * 0.88
-                        )
-                        .equatable()
-                        .frame(maxWidth: avail.width * 0.94, maxHeight: avail.height * 0.92)
-                    } else {
-                        DialNetworkStatus(state: s.networkState, size: min(avail.width * 0.64, avail.height * 0.78))
-                            .equatable()
-                    }
-                } readout: {
-                    if showLiveNet {
-                        NetworkRateReadout(
-                            downBytesPerSec: s.netDownBytesPerSec,
-                            upBytesPerSec: s.netUpBytesPerSec,
-                            numberSize: numSize * 0.62,
-                            alignment: .center
-                        )
-                        .equatable()
-                    } else {
-                        Text(s.networkState.title)
-                            .font(SkinText.zh(u * 1.65 * min(textScale, 1.25), .bold))
-                            .glow(netColor, radius: 6)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                    }
-                }
-                gridVerticalDivider
-                gridCell("存储", "DISK", caption: String(format: "%.0f / %.0f GB · %@", s.diskUsedGB, s.diskTotalGB, s.diskName), captionSize: capSize) { avail in
-                    DialDisk(
-                        usedGBInt: Int(s.diskUsedGB.rounded()),
-                        totalGBInt: Int(s.diskTotalGB.rounded()),
-                        label: s.diskName == "Macintosh HD" ? "SSD" : s.diskName,
-                        size: min(avail.width * 0.88, avail.height * 0.94)
-                    )
-                    .equatable()
-                } readout: {
-                    Readout(value: String(format: "%.0f", diskRatio * 100), unit: "%", color: Color(red: 1.0, green: 0.824, blue: 0.627), numberSize: numSize, alignment: .center)
-                        .equatable()
-                }
-            }
-            .padding(.horizontal, u * 1.6)
-            .frame(maxHeight: .infinity)
-
-            Rectangle().fill(Theme.text.opacity(0.16)).frame(height: 1).padding(.horizontal, u * 2.2)
-
-            // 第二行：四项第二阶段占位（严格对齐 `dial-regular-nebula.png`：空心线框电池、仅展示“第二阶段”）
-            HStack(alignment: .top, spacing: 0) {
-                dialGhost("图形处理器", "GPU") {
-                    Image(systemName: "square.3.layers.3d")
-                        .font(.system(size: u * 2.7, weight: .ultraLight))
-                        .foregroundColor(.white.opacity(0.32))
-                }
-                gridVerticalDivider
-                dialGhost("电池", "BATTERY") {
-                    OutlineBatteryGlyph()
-                        .stroke(.white.opacity(0.36), style: StrokeStyle(lineWidth: 2.0, lineJoin: .round))
-                        .frame(width: u * 4.6, height: u * 3.1)
-                }
-                gridVerticalDivider
-                dialGhost("功耗与温度", "THERMALS") {
-                    Image(systemName: "thermometer.medium")
-                        .font(.system(size: u * 2.7, weight: .ultraLight))
-                        .foregroundColor(.white.opacity(0.32))
-                }
-                gridVerticalDivider
-                dialGhost("预留", "EXPANSION") {
-                    Image(systemName: "viewfinder")
-                        .font(.system(size: u * 2.7, weight: .ultraLight))
-                        .foregroundColor(.white.opacity(0.32))
-                }
-            }
-            .padding(.horizontal, u * 1.6)
-            .padding(.bottom, u * 0.9)
-            .frame(maxHeight: .infinity)
+            tileGrid
+                .padding(.horizontal, h * 1.6)
+                .padding(.bottom, h * 0.9)
+                .frame(maxHeight: .infinity)
         }
     }
 
-    // MARK: 辅助容器
+    /// 页首：日期与大字时间 + 三针表盘 + 当日 / 本周进度
+    private var hero: some View {
+        let e = entry()
+        let h = heroUnit
+        let second = Calendar.autoupdatingCurrent.component(.second, from: metrics.snapshot.date)
+        let dayPct = Int(((Double(e.hour) * 60 + Double(e.minute)) / 1440.0 * 100.0).rounded())
+        let isoWeekday = e.isoWeekdayIndex
+        return HStack(alignment: .center, spacing: h * 2.4) {
+            VStack(alignment: .leading, spacing: h * 0.25) {
+                // 设计板 03：星期三  2026.12.09（星期与日期之间隔得比一个空格宽）
+                HStack(alignment: .firstTextBaseline, spacing: h * 0.68) {
+                    Text(e.weekday)
+                    Text(e.dotYMD)
+                }
+                .font(SkinText.zh(max(15, h * 0.82 * min(textScale, 1.15)), .semibold))
+                .foregroundColor(Theme.text.opacity(0.92))
+                HStack(alignment: .firstTextBaseline, spacing: h * 0.16) {
+                    Text(String(format: "%02d:%02d", e.hour, e.minute))
+                        .font(SkinText.dialNumber(h * 5.4 * min(textScale, 1.2)))
+                        .monospacedDigit()
+                        .glow(Color(red: 0.90, green: 0.96, blue: 1.0), radius: h * 0.8)
+                    Text(String(format: ":%02d", second))
+                        .font(SkinText.dialNumber(h * 2.1 * min(textScale, 1.2)))
+                        .monospacedDigit()
+                        .foregroundColor(Color(red: 0.69, green: 0.76, blue: 0.86))
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            }
+            Spacer(minLength: h)
+            DialClock(
+                hour: e.hour,
+                minute: e.minute,
+                size: h * 4.8,
+                staticSecond: staticRender ? second : nil
+            )
+            .equatable()
+            VStack(alignment: .leading, spacing: h * 0.48) {
+                HStack {
+                    Text(l10n.t(.todayProgress))
+                        .font(SkinText.zh(max(14, h * 0.60), .medium))
+                        .foregroundColor(Theme.textMuted)
+                    Spacer()
+                    Text("\(dayPct)%")
+                        .font(SkinText.caption(max(14, h * 0.60), .semibold))
+                        .monospacedDigit()
+                        .foregroundColor(Theme.text)
+                }
+                HStack {
+                    Text(l10n.t(.weekProgress))
+                        .font(SkinText.zh(max(14, h * 0.60), .medium))
+                        .foregroundColor(Theme.textMuted)
+                    Spacer()
+                    Text("\(isoWeekday) / 7")
+                        .font(SkinText.caption(max(14, h * 0.60), .semibold))
+                        .monospacedDigit()
+                        .foregroundColor(Theme.text)
+                }
+                HStack(spacing: 5) {
+                    ForEach(1...7, id: \.self) { day in
+                        Rectangle()
+                            .fill(day <= isoWeekday ? Color(red: 0.66, green: 0.78, blue: 0.86) : Theme.text.opacity(0.20))
+                            .frame(height: 4)
+                    }
+                }
+            }
+            .frame(width: h * 8.4)
+        }
+    }
+
+    // MARK: 网格
+
+    private var tileGrid: some View {
+        TileGridLayout(columns: grid.columns, rows: grid.rows, placements: grid.placements) {
+            ForEach(grid.placements) { placement in
+                dialCell(placement)
+            }
+        }
+    }
+
+    /// 单元格：标题 / 舞台 / 读数 / 副文案四段，列间渐隐竖线与行间细线绘制在单元格边缘
+    private func dialCell(_ placement: WidgetPlacement) -> some View {
+        let descriptor = WidgetRegistry.descriptor(placement.widget)
+        let u = unit
+        let showCaption = grid.density != .minimal
+        return VStack(alignment: .leading, spacing: isRegular ? u * 0.32 : u * 0.35) {
+            // 列不够宽时标题与代号用短写（设计板 05 的 6 列）
+            DialColumnHeader(
+                zh: descriptor.title(l10n, narrow: narrowColumns),
+                en: descriptor.code(for: .dial, narrow: narrowColumns),
+                baseUnit: isRegular ? u * 0.92 : u
+            )
+                .equatable()
+            GeometryReader { geo in
+                dialStage(placement.widget, avail: geo.size)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
+                    .help(placement.widget.canonical == .thermalPower ? ThermalMetrics.zoneSummary(metrics.snapshot.thermal.channels) : "")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            dialReadout(placement.widget)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(height: readoutHeight)
+            Text(showCaption ? dialCaption(placement.widget) : " ")
+                .font(SkinText.zh(captionSize, .medium))
+                .foregroundColor(Theme.textMuted)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .minimumScaleFactor(min(1, 14 / captionSize))
+                .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, isRegular ? u * 1.0 : u * 0.85)
+        .padding(.vertical, isRegular ? u * 0.75 : 0)
+        .padding(.top, isRegular ? 0 : u * 0.45)
+        .overlay(alignment: .leading) {
+            if placement.column > 0 {
+                if isRegular {
+                    gridVerticalDivider
+                } else {
+                    verticalDivider
+                }
+            }
+        }
+        .overlay(alignment: .top) {
+            if isRegular && placement.row > 0 {
+                Rectangle().fill(Theme.text.opacity(0.16)).frame(height: 1)
+            }
+        }
+    }
+
+    /// 舞台：按组件 ID 分发到对应原生图形
+    @ViewBuilder
+    private func dialStage(_ id: WidgetID, avail: CGSize) -> some View {
+        let s = metrics.snapshot
+        switch id.canonical {
+        case .clock:
+            let e = entry()
+            DialClock(
+                hour: e.hour,
+                minute: e.minute,
+                size: min(avail.width * 0.80, avail.height * 0.87),
+                staticSecond: staticRender ? Calendar.autoupdatingCurrent.component(.second, from: s.date) : nil
+            )
+            .equatable()
+        case .cpu:
+            DialCPU(loads: s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16), average: s.cpuTotal, size: min(avail.width * 0.92, avail.height * 0.96))
+                .equatable()
+        case .memory:
+            DialMemoryStack(usedTenthGB: Int((s.memoryUsedGB * 10).rounded()), totalGB: s.memoryTotalGB, size: CGSize(width: avail.width * 0.92, height: avail.height * 0.90))
+                .equatable()
+        case .network:
+            if showLiveNet {
+                DialNetworkWaveChart(
+                    downHistory: s.netDownHistory,
+                    upHistory: s.netUpHistory,
+                    state: s.networkState,
+                    shortLabel: s.networkState.shortLabel(l10n),
+                    baseUnit: unit,
+                    pastLabel: l10n.t(.chartPast),
+                    nowLabel: l10n.t(.chartNow)
+                )
+                .equatable()
+                .frame(maxWidth: avail.width * 0.94, maxHeight: avail.height * 0.92)
+            } else {
+                DialNetworkStatus(state: s.networkState, size: min(avail.width * 0.68, avail.height * 0.80))
+                    .equatable()
+            }
+        case .disk:
+            DialDisk(
+                usedGBInt: Int(s.diskUsedGB.rounded()),
+                totalGBInt: Int(s.diskTotalGB.rounded()),
+                label: s.diskName == "Macintosh HD" ? "SSD" : s.diskName,
+                size: min(avail.width * (isRegular ? 0.88 : 0.90), avail.height * 0.94)
+            )
+            .equatable()
+        case .gpu:
+            DialGPUView(
+                devicePercent: Int(s.gpu.devicePercent),
+                tilerPercent: Int(s.gpu.tilerPercent),
+                vramText: MetricFormat.bytesShort(s.gpu.vramInUseBytes, available: s.gpu.isAvailable),
+                size: avail
+            )
+            .equatable()
+        case .battery:
+            DialBatteryView(
+                percent: s.battery.percent,
+                isCharging: s.battery.isCharging,
+                isFull: s.battery.isFull,
+                isOnAC: s.battery.isOnAC,
+                hasBattery: s.battery.hasBattery,
+                healthPercent: s.battery.healthPercent,
+                healthText: l10n.f(.batteryHealth, s.battery.healthPercent ?? 0),
+                size: avail
+            )
+            .equatable()
+        case .thermalPower:
+            DialThermalPowerView(
+                tempCelsius: s.thermal.socCelsius,
+                watts: s.power.watts,
+                rpm: s.fan.rpm.first,
+                maxRpm: s.fan.maxRpm.first,
+                statusText: pressureShortText(s.thermal.pressure),
+                statusColor: pressureColor(s.thermal.pressure),
+                size: avail
+            )
+            .equatable()
+        case .power:
+            DialPowerView(watts: s.power.watts, history: s.power.history, size: avail)
+                .equatable()
+        case .thermal:
+            DialThermalView(
+                tempCelsius: s.thermal.socCelsius,
+                peakCelsius: s.thermal.socPeakCelsius,
+                rpm: s.fan.rpm.first,
+                maxRpm: s.fan.maxRpm.first,
+                size: avail
+            )
+            .equatable()
+        }
+    }
+
+    /// 读数行：居中 DIN Alternate 等宽数字
+    @ViewBuilder
+    private func dialReadout(_ id: WidgetID) -> some View {
+        let s = metrics.snapshot
+        let num = numSize
+        switch id.canonical {
+        case .clock:
+            let e = entry()
+            Readout(value: String(format: "%02d:%02d", e.hour, e.minute), unit: "", color: Color(red: 0.87, green: 0.94, blue: 1.0), numberSize: num * 1.08, alignment: .center)
+                .equatable()
+        case .cpu:
+            Readout(value: String(format: "%.0f", s.cpuTotal * 100), unit: "%", color: Color(red: 0.573, green: 0.945, blue: 0.804), numberSize: num, alignment: .center)
+                .equatable()
+        case .memory:
+            Readout(value: String(format: "%.0f", s.memoryUsedGB), unit: "/ \(Int(s.memoryTotalGB)) GB", color: Color(red: 0.843, green: 0.753, blue: 1.0), numberSize: num, alignment: .center)
+                .equatable()
+        case .network:
+            if showLiveNet {
+                // 列太窄时只留下行读数，上行速率写在注解里（设计板 05 的 6 列）
+                NetworkRateReadout(
+                    downBytesPerSec: s.netDownBytesPerSec,
+                    upBytesPerSec: s.netUpBytesPerSec,
+                    numberSize: num * 0.60,
+                    alignment: .center,
+                    downloadOnly: narrowColumns
+                )
+                    .equatable()
+            } else {
+                Text(s.networkState.title(l10n))
+                    .font(SkinText.zh(unit * (isRegular ? 1.65 : 1.85) * min(textScale, 1.25), .bold))
+                    .glow(netColor, radius: 6)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+        case .disk:
+            let ratio = s.diskTotalGB > 0 ? s.diskUsedGB / s.diskTotalGB : 0
+            Readout(value: String(format: "%.0f", ratio * 100), unit: "%", color: Color(red: 1.0, green: 0.824, blue: 0.627), numberSize: num, alignment: .center)
+                .equatable()
+        case .gpu:
+            Readout(
+                value: s.gpu.isAvailable ? "\(Int(s.gpu.devicePercent))" : l10n.t(.unavailable),
+                unit: s.gpu.isAvailable ? "%" : "",
+                color: s.gpu.isAvailable ? DialV2Palette.load(s.gpu.devicePercent) : DialV2Palette.yellow,
+                numberSize: num,
+                alignment: .center
+            )
+            .equatable()
+        case .battery:
+            Readout(
+                value: s.battery.hasBattery ? "\(s.battery.percent)" : l10n.t(.unavailable),
+                unit: s.battery.hasBattery ? "%" : "",
+                color: s.battery.hasBattery ? DialV2Palette.battery(s.battery.percent) : DialV2Palette.green,
+                numberSize: num,
+                alignment: .center
+            )
+            .equatable()
+        case .thermalPower:
+            DualReadout(
+                first: s.thermal.socCelsius.map { String(format: "%.0f", $0.rounded()) } ?? l10n.t(.unavailable),
+                firstUnit: "°C",
+                firstColor: s.thermal.socCelsius.map { DialV2Palette.temperature($0) } ?? DialV2Palette.green,
+                second: s.power.watts.map { String(format: "%.1f", $0) } ?? l10n.t(.unavailable),
+                secondUnit: "W",
+                secondColor: s.power.watts.map { DialV2Palette.powerTone($0) } ?? DialV2Palette.violet,
+                numberSize: num * 0.83
+            )
+            .equatable()
+        case .power:
+            Readout(
+                value: s.power.watts.map { String(format: "%.1f", $0) } ?? l10n.t(.unavailable),
+                unit: s.power.watts == nil ? "" : "W",
+                color: s.power.watts.map { DialV2Palette.powerGauge($0) } ?? DialV2Palette.orange,
+                numberSize: num,
+                alignment: .center
+            )
+            .equatable()
+        case .thermal:
+            Readout(
+                value: s.thermal.socCelsius.map { String(format: "%.0f", $0.rounded()) } ?? l10n.t(.unavailable),
+                unit: s.thermal.socCelsius == nil ? "" : "°C",
+                color: s.thermal.socCelsius.map { DialV2Palette.temperature($0) } ?? DialV2Palette.green,
+                numberSize: num,
+                alignment: .center
+            )
+            .equatable()
+        }
+    }
+
+    // MARK: 文案
+
+    private func entry() -> CachedDateFormatters.MinuteEntry {
+        CachedDateFormatters.entry(for: metrics.snapshot.date, lang: l10n.lang)
+    }
+
+    /// 设计板写的是「有线以太网 · 实时双通道」：只说连接类型，不带接口名。
+    /// 列太窄时上行速率写进注解（设计板 05 的 6 列）
+    private var netCaption: String {
+        let s = metrics.snapshot
+        if showLiveNet {
+            if case .connected = s.networkState {
+                if narrowColumns {
+                    // 设计板 05 的 6 列：「有线 · ↑ 3.3 MB/s」，上行速率写在注解里
+                    let up = NetRateFormat.split(s.netUpBytesPerSec)
+                    return l10n.f(.netUploadFormat, s.networkState.shortLabel(l10n), up.value, up.unit)
+                }
+                return "\(s.networkState.kindTitle(l10n)) · \(l10n.t(.netLiveSuffix))"
+            }
+            return s.networkState.title(l10n)
+        }
+        return s.inboundCounterStalled ? l10n.t(.networkCaptionUnavailable) : ""
+    }
+
+    /// 单元格副文案
+    private func dialCaption(_ id: WidgetID) -> String {
+        let s = metrics.snapshot
+        switch id.canonical {
+        case .clock:
+            let e = entry()
+            return "\(e.monthDay) · \(e.weekday)"
+        case .cpu:
+            let cores = s.perCore.count > 1 ? s.perCore.count : 16
+            // 列不够宽时写成「16 核平均负载」（设计板 05 的 6 列）
+            return narrowColumns ? l10n.f(.cpuCaptionMatrix, cores) : l10n.f(.cpuCaption, cores)
+        case .memory:
+            let ratio = s.memoryTotalGB > 0 ? s.memoryUsedGB / s.memoryTotalGB : 0
+            return l10n.f(.memoryCaption, Int((ratio * 100).rounded()))
+        case .network:
+            return netCaption
+        case .disk:
+            return l10n.f(.diskCaption, DiskCapacityText.usedTotal(usedGB: s.diskUsedGB, totalGB: s.diskTotalGB), s.diskName)
+        case .gpu:
+            let vram = MetricFormat.bytesShort(s.gpu.vramInUseBytes, available: s.gpu.isAvailable)
+            // 列不够宽时用紧凑注解（设计板 05 的 6 列写「显存 4.8 GB · 瓦片 24%」）
+            if grid.density == .full && !narrowColumns {
+                return l10n.f(.gpuCaption, Int(s.gpu.rendererPercent), Int(s.gpu.tilerPercent), vram)
+            }
+            return l10n.f(.gpuCaptionCompact, vram, Int(s.gpu.tilerPercent))
+        case .battery:
+            return batteryCaption(s.battery)
+        case .thermalPower:
+            // 主表已显示温度、功耗、风扇与热压力，底部补充芯片分区。
+            if !s.thermal.channels.isEmpty {
+                return ThermalMetrics.zoneSummary(s.thermal.channels, limit: narrowColumns || grid.columns >= 5 ? 3 : 5)
+            }
+            if let peak = s.thermal.socPeakCelsius {
+                return l10n.f(.thermalCaption, Int(peak.rounded()), fanText(s))
+            }
+            return "\(fanText(s)) · \(pressureLongText(s.thermal.pressure))"
+        case .power:
+            if let peak = s.power.peak30s {
+                return l10n.f(.powerCaption, peak)
+            }
+            return l10n.t(.powerCaptionNoPeak)
+        case .thermal:
+            guard let peak = s.thermal.socPeakCelsius else {
+                return l10n.t(.thermalSourceFallback)
+            }
+            return l10n.f(.thermalCaption, Int(peak.rounded()), fanText(s))
+        }
+    }
+
+    private func fanText(_ s: MetricsSnapshot) -> String {
+        if let rpm = s.fan.rpm.first {
+            return l10n.f(.fanCaption, rpm)
+        }
+        if s.fan.isAvailable && !s.fan.hasFan {
+            return l10n.t(.fanless)
+        }
+        return l10n.t(.unavailable)
+    }
+
+    private func pressureLongText(_ pressure: ThermalPressure) -> String {
+        switch pressure {
+        case .nominal: return l10n.t(.thermalPressureNominal)
+        case .fair: return l10n.t(.thermalPressureFair)
+        case .serious: return l10n.t(.thermalPressureSerious)
+        case .critical: return l10n.t(.thermalPressureCritical)
+        case .unknown: return l10n.t(.thermalSourceFallback)
+        }
+    }
+
+    private func pressureShortText(_ pressure: ThermalPressure) -> String {
+        switch pressure {
+        case .nominal: return l10n.t(.thermalShortNominal)
+        case .fair: return l10n.t(.thermalShortFair)
+        case .serious: return l10n.t(.thermalShortSerious)
+        case .critical: return l10n.t(.thermalShortCritical)
+        case .unknown: return "—"
+        }
+    }
+
+    private func pressureColor(_ pressure: ThermalPressure) -> Color {
+        switch pressure {
+        case .nominal, .unknown: return DialV2Palette.green
+        case .fair: return DialV2Palette.yellow
+        case .serious, .critical: return DialV2Palette.red
+        }
+    }
+
+    private func batteryCaption(_ b: BatteryMetrics) -> String {
+        guard b.hasBattery else {
+            return l10n.t(.batteryCaptionNoBattery)
+        }
+        let watts = b.watts.map { String(format: "+%.0f W", $0) } ?? l10n.t(.unavailable)
+        if b.isCharging {
+            if let minutes = b.minutesRemaining {
+                return l10n.f(.batteryCaptionCharging, watts, minutes)
+            }
+            return l10n.f(.batteryCaptionChargingNoTime, watts)
+        }
+        if b.isOnAC {
+            return l10n.t(.batteryCaptionACFull)
+        }
+        if let minutes = b.minutesRemaining {
+            return l10n.f(.batteryCaptionDischarging, watts, minutes)
+        }
+        return l10n.f(.batteryCaptionDischargingNoTime, watts)
+    }
+
+    // MARK: 分隔线
 
     private var verticalDivider: some View {
         Rectangle()
             .fill(LinearGradient(colors: [.clear, Color.white.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom))
             .frame(width: 1)
-            .padding(.vertical, baseU * 1.2)
+            .padding(.vertical, unit * 1.2)
     }
 
     private var gridVerticalDivider: some View {
         Rectangle()
             .fill(LinearGradient(colors: [.clear, Color.white.opacity(0.14), .clear], startPoint: .top, endPoint: .bottom))
             .frame(width: 1)
-            .padding(.vertical, baseU * 0.8)
-    }
-
-    private func column<G: View, R: View>(
-        _ zh: String,
-        _ en: String,
-        caption: String,
-        captionSize: CGFloat,
-        @ViewBuilder graphic: @escaping (CGSize) -> G,
-        @ViewBuilder readout: () -> R
-    ) -> some View {
-        VStack(alignment: .leading, spacing: baseU * 0.35) {
-            DialColumnHeader(zh: zh, en: en, baseUnit: baseU)
-                .equatable()
-            GeometryReader { geo in
-                graphic(geo.size)
-                    .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            readout()
-                .frame(maxWidth: .infinity, alignment: .center)
-                .frame(height: max(baseU * 2.7, baseU * 2.9 * min(textScale, 1.35)))
-            Text(caption.isEmpty ? " " : caption)
-                .font(SkinText.zh(captionSize, .medium))
-                .foregroundColor(Theme.textMuted)
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-                .frame(maxWidth: .infinity, alignment: .center)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, baseU * 0.85)
-        .padding(.top, baseU * 0.45)
-    }
-
-    private func gridCell<G: View, R: View>(
-        _ zh: String,
-        _ en: String,
-        caption: String,
-        captionSize: CGFloat,
-        @ViewBuilder graphic: @escaping (CGSize) -> G,
-        @ViewBuilder readout: () -> R
-    ) -> some View {
-        VStack(alignment: .leading, spacing: baseU * 0.32) {
-            DialColumnHeader(zh: zh, en: en, baseUnit: baseU * 0.92)
-                .equatable()
-            GeometryReader { geo in
-                graphic(geo.size)
-                    .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            readout()
-                .frame(maxWidth: .infinity, alignment: .center)
-                .frame(height: max(baseU * 2.2, baseU * 2.45 * min(textScale, 1.3)))
-            Text(caption.isEmpty ? " " : caption)
-                .font(SkinText.zh(captionSize, .medium))
-                .foregroundColor(Theme.textMuted)
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-                .frame(maxWidth: .infinity, alignment: .center)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, baseU * 1.0)
-        .padding(.vertical, baseU * 0.75)
-    }
-
-    private func dialGhost<Icon: View>(_ zh: String, _ en: String, @ViewBuilder icon: () -> Icon) -> some View {
-        VStack(alignment: .leading, spacing: baseU * 0.4) {
-            HStack(alignment: .firstTextBaseline, spacing: baseU * 0.35) {
-                Text(zh)
-                    .font(SkinText.zh(max(15, baseU * 0.78), .semibold))
-                    .foregroundColor(Theme.textMuted.opacity(0.85))
-                Text(en)
-                    .font(SkinText.caption(max(13, baseU * 0.55), .medium))
-                    .foregroundColor(Theme.textMuted.opacity(0.62))
-            }
-            icon()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Text("第二阶段")
-                .font(SkinText.zh(max(14, baseU * 0.74), .medium))
-                .foregroundColor(Theme.textMuted.opacity(0.78))
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.bottom, baseU * 0.3)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, baseU * 1.0)
-        .padding(.vertical, baseU * 0.75)
+            .padding(.vertical, unit * 0.8)
     }
 }
 
@@ -1475,12 +1633,17 @@ private struct DialColumnHeader: View, Equatable {
     }
 }
 
-/// 皮肤 A 顶部品牌条：Tri-bar 标志 + bardesk | 芯片型号 | 内存总量 | macOS + 底部细分隔线
+/// 皮肤 A 顶部品牌条：Tri-bar 标志 + bardesk + 标签 | 芯片型号 | 内存总量 | 第三段 + 底部细分隔线
 struct SkinTopBar: View, Equatable {
     let baseUnit: CGFloat
+    /// 标志右侧的胶囊标签：宽屏是版本号与网格（设计板 03：v0.2.0 / 4×2 · 全量点亮），
+    /// 长条屏是布局与背景状态（设计板 05：自定义 6 列 · 动态极光背景（CA 60fps 轻量））
+    var chips: [String] = []
+    /// 右侧第三段：常规布局是系统版本（设计板 03），紧凑布局是当前布局名（设计板 05）
+    var trailing: String = HostHardwareInfo.osLabel
 
     static func == (lhs: SkinTopBar, rhs: SkinTopBar) -> Bool {
-        abs(lhs.baseUnit - rhs.baseUnit) < 0.25
+        abs(lhs.baseUnit - rhs.baseUnit) < 0.25 && lhs.trailing == rhs.trailing && lhs.chips == rhs.chips
     }
     var body: some View {
         VStack(spacing: baseUnit * 0.4) {
@@ -1489,13 +1652,16 @@ struct SkinTopBar: View, Equatable {
                 Text("bardesk")
                     .font(.system(size: max(18, baseUnit * 1.05), weight: .bold, design: .rounded))
                     .foregroundColor(Theme.text)
+                ForEach(chips, id: \.self) { chip in
+                    TopBarChip(text: chip, tint: Color(red: 0.56, green: 0.75, blue: 1.0), baseUnit: baseUnit)
+                }
                 Spacer()
                 HStack(spacing: baseUnit * 0.65) {
                     Text(HostHardwareInfo.chipBrand)
                     Rectangle().fill(Theme.text.opacity(0.28)).frame(width: 1, height: max(12, baseUnit * 0.72))
                     Text("\(HostHardwareInfo.memoryGB) GB")
                     Rectangle().fill(Theme.text.opacity(0.28)).frame(width: 1, height: max(12, baseUnit * 0.72))
-                    Text("macOS")
+                    Text(trailing)
                 }
                 .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
                 .foregroundColor(Theme.textMuted)

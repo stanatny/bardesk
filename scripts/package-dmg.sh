@@ -7,9 +7,10 @@ cd "$(dirname "$0")/.."
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" build/bardesk.app/Contents/Info.plist)
 mkdir -p dist
 DMG="dist/bardesk-${VERSION}-macOS-arm64.dmg"
-rm -f "$DMG"
+rm -f "$DMG" "$DMG.sha256"
 DMGBUILD="dmgbuild"
 command -v dmgbuild >/dev/null 2>&1 || { command -v uvx >/dev/null 2>&1 && DMGBUILD="uvx --from dmgbuild dmgbuild" || DMGBUILD="python3 -m dmgbuild"; }
 $DMGBUILD -s packaging/dmg/settings.py -D app=build/bardesk.app -D bg=packaging/dmg/background.png -D version="$VERSION" bardesk "$DMG"
+python3 scripts/verify-package-icons.py "$DMG"
 (cd dist && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256")
 echo "Packaged $DMG"

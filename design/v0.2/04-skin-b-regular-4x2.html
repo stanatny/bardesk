@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bardesk v0.2.0 · 皮肤 B「点阵刻度」宽屏 4×2 全量点亮</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:1728px;height:1117px;overflow:hidden;background:#191b17;color:#ececde;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;font-variant-numeric:tabular-nums}
+main{
+  position:relative;isolation:isolate;width:1728px;height:1117px;
+  padding:40px 46px 30px;display:grid;grid-template-rows:256px 1fr;gap:20px;
+  background:#191b17;
+}
+main::before{
+  content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;
+  background-image:
+    radial-gradient(ellipse at 7% 2%,#c3bf8a12,transparent 65%),
+    radial-gradient(#dfe4d00d .65px,transparent .8px);
+  background-size:auto,4px 4px;
+}
+
+.hero{
+  display:grid;grid-template-columns:1fr .78fr;align-items:center;
+  column-gap:160px;padding:0 28px 28px;border-bottom:1px solid #666c5b;
+}
+.micro{font:500 18px/1.4 Menlo,"PingFang SC",monospace;color:#ccd0c1;letter-spacing:.08em}
+.heroClock{width:560px;margin-top:14px}
+.heroClock svg{width:100%;height:auto;display:block}
+.heroMeta{align-self:end;padding-bottom:4px;display:grid;gap:12px}
+.metaTitle{display:flex;justify-content:space-between;align-items:baseline}
+.metaTitle strong{font:600 24px/1.1 -apple-system,"PingFang SC",sans-serif;letter-spacing:.01em}
+.axisline{font:500 15px/1.4 Menlo,monospace;color:#b4b9aa;letter-spacing:.045em}
+.heroMeta svg{width:100%;height:72px;overflow:visible;display:block}
+.ver-chip{
+  display:inline-block;margin-left:10px;vertical-align:2px;
+  font:500 12px/1 Menlo,monospace;color:#bcf485;
+  background:rgba(188,244,133,0.12);border:1px solid rgba(188,244,133,0.34);
+  padding:4px 8px;border-radius:2px;letter-spacing:.06em;
+}
+
+.grid{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-rows:repeat(2,minmax(0,1fr));
+  min-height:0;
+}
+.cell{
+  --accent:#ececde;position:relative;min-width:0;
+  display:grid;align-content:center;
+  grid-template-rows:42px 176px 80px 26px;
+  padding:10px 28px;
+}
+.cell:not(:first-child)::before{
+  content:"";position:absolute;left:0;top:10%;height:80%;width:1px;
+  background:linear-gradient(transparent,#a8ad963c 17%,#a8ad9640 80%,transparent);
+}
+.cell:nth-child(5)::before{display:none}
+.cell:nth-child(n+5){border-top:1px solid #74806d49}
+
+header.ch{
+  display:flex;align-items:baseline;justify-content:space-between;
+  border-top:2px solid var(--accent);padding-top:12px;line-height:1;
+}
+.ch-l{display:flex;align-items:center;gap:8px}
+h2{font-size:22px;letter-spacing:.015em;font-weight:660;margin:0}
+header.ch .code{font:500 15px/1 Menlo,monospace;color:#b4b9aa;letter-spacing:.12em}
+.new-tag{
+  font:500 10.5px/1 Menlo,monospace;color:#bcf485;
+  background:rgba(188,244,133,0.1);border:1px solid rgba(188,244,133,0.3);
+  padding:3px 6px;border-radius:2px;
+}
+
+.stage{display:flex;align-items:center;width:100%;height:100%}
+.stage svg{width:100%;height:100%;max-height:166px;display:block}
+
+.read{
+  display:flex;align-items:baseline;gap:10px;white-space:nowrap;
+  color:var(--accent);font-family:"Helvetica Neue",Arial,sans-serif;
+  font-size:68px;letter-spacing:-.05em;font-weight:660;line-height:1;
+  align-self:end;
+  text-shadow:0 0 14px color-mix(in srgb,var(--accent) 16%,transparent);
+}
+.read small{font:500 22px/1 Menlo,monospace;letter-spacing:-.03em;color:#d7d9cc}
+.read.net-read{font-size:56px;gap:6px}
+.read.net-read .arr{font-size:34px;font-weight:500}
+.read.net-read .up{color:#f59ec7;font-size:40px;margin-left:8px}
+p.sub{
+  align-self:end;margin:0;
+  font:500 15px/1.35 Menlo,"PingFang SC",monospace;
+  color:#b4b9aa;letter-spacing:.015em;white-space:nowrap;
+}
+
+.cpu{--accent:#bcf485}.mem{--accent:#bcf485}.net{--accent:#bcacff}.disk{--accent:#ffd478}
+.gpu{--accent:#ffd478}.bat{--accent:#bcf485}.pwr{--accent:#ffd478}.thm{--accent:#7ee8ff}
+</style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div>
+      <div class="micro">2026 年 12 月 09 日　/　星期三<span class="ver-chip">v0.2.0 · 4×2 全量点亮</span></div>
+      <div class="heroClock" id="h-clock"></div>
+    </div>
+    <div class="heroMeta">
+      <div class="metaTitle"><strong>本地时间</strong><span class="axisline">UTC +08</span></div>
+      <div id="h-ruler"></div>
+      <div class="axisline">M4 PRO　·　48 GB　·　macOS 15</div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <!-- Row 1 -->
+    <article class="cell cpu">
+      <header class="ch"><div class="ch-l"><h2>处理器</h2></div><span class="code">CPU</span></header>
+      <div class="stage" id="m-cpu"></div>
+      <div class="read"><b>38</b><small>%</small></div>
+      <p class="sub">16 核平均负载</p>
+    </article>
+
+    <article class="cell mem">
+      <header class="ch"><div class="ch-l"><h2>内存</h2></div><span class="code">RAM</span></header>
+      <div class="stage" id="m-mem"></div>
+      <div class="read"><b>28</b><small>/ 48 GB</small></div>
+      <p class="sub">已用容量 · 58%</p>
+    </article>
+
+    <article class="cell net">
+      <header class="ch"><div class="ch-l"><h2>网络</h2></div><span class="code">NET</span></header>
+      <div class="stage" id="m-net"></div>
+      <div class="read net-read"><span class="arr">↓</span><b>12.3</b><small>MB/s</small><span class="up">↑3.3</span></div>
+      <p class="sub">有线以太网 · 实时双通道</p>
+    </article>
+
+    <article class="cell disk">
+      <header class="ch"><div class="ch-l"><h2>存储</h2></div><span class="code">SSD</span></header>
+      <div class="stage" id="m-disk"></div>
+      <div class="read"><b>78</b><small>%</small></div>
+      <p class="sub">Macintosh HD · 780 GB / 1 TB</p>
+    </article>
+
+    <!-- Row 2: All 4 Phase-2 widgets lit up! -->
+    <article class="cell gpu">
+      <header class="ch"><div class="ch-l"><h2>图形处理器</h2><span class="new-tag">NEW</span></div><span class="code">GPU</span></header>
+      <div class="stage" id="m-gpu"></div>
+      <div class="read"><b>64</b><small>%</small></div>
+      <p class="sub">渲染 64% · 瓦片 24% · 4.8 GB</p>
+    </article>
+
+    <article class="cell bat">
+      <header class="ch"><div class="ch-l"><h2>电池</h2><span class="new-tag">NEW</span></div><span class="code">BAT</span></header>
+      <div class="stage" id="m-bat"></div>
+      <div class="read"><b>84</b><small>%</small></div>
+      <p class="sub">充电中 · +42 W · 剩余 38 分</p>
+    </article>
+
+    <article class="cell pwr">
+      <header class="ch"><div class="ch-l"><h2>整机功耗</h2><span class="new-tag">NEW</span></div><span class="code">PWR</span></header>
+      <div class="stage" id="m-pwr"></div>
+      <div class="read"><b>28.4</b><small>W</small></div>
+      <p class="sub">PSTR 整机 · 峰值 38.0 W</p>
+    </article>
+
+    <article class="cell thm">
+      <header class="ch"><div class="ch-l"><h2>温度与风扇</h2><span class="new-tag">NEW</span></div><span class="code">THM</span></header>
+      <div class="stage" id="m-thm"></div>
+      <div class="read"><b style="color:#bcf485">58</b><small>°C</small></div>
+      <p class="sub">6 路分区监控 · 1650 RPM</p>
+    </article>
+  </section>
+</main>
+<script src="matrix-v2.js"></script>
+<script>
+document.getElementById("h-clock").innerHTML = MatrixV2.dotClock("14:48");
+document.getElementById("h-ruler").innerHTML = MatrixV2.ruler24(14, 48);
+document.getElementById("m-cpu").innerHTML = MatrixV2.cpu();
+document.getElementById("m-mem").innerHTML = MatrixV2.memory(28, 48);
+document.getElementById("m-net").innerHTML = MatrixV2.network();
+document.getElementById("m-disk").innerHTML = MatrixV2.disk(78);
+document.getElementById("m-gpu").innerHTML = MatrixV2.gpu(64, 24, "4.8 GB");
+document.getElementById("m-bat").innerHTML = MatrixV2.battery(84, true, 96);
+document.getElementById("m-pwr").innerHTML = MatrixV2.powerStandalone(28.4);
+document.getElementById("m-thm").innerHTML = MatrixV2.thermalStandalone(1650, 4900);
+</script>
+</body>
+</html>

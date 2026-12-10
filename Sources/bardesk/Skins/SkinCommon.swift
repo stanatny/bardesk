@@ -33,6 +33,41 @@ enum HostHardwareInfo {
         }
         return String(cString: buf).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     }()
+    /// 「macOS 27」：顶栏只显示主版本号（设计稿写的是 macOS 15 这种形式）
+    static let osLabel: String = "macOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)"
+    /// 「UTC +08」「UTC -05」「UTC +05:30」：点阵页首 24 小时标尺的时区标注
+    static let utcOffset: String = {
+        let minutes = TimeZone.current.secondsFromGMT() / 60
+        let sign = minutes < 0 ? "-" : "+"
+        let absolute = abs(minutes)
+        let hours = String(format: "%02d", absolute / 60)
+        let rest = String(format: "%02d", absolute % 60)
+        return absolute % 60 == 0 ? "UTC \(sign)\(hours)" : "UTC \(sign)\(hours):\(rest)"
+    }()
+}
+
+/// 指标数值的紧凑格式化
+enum MetricFormat {
+    /// 显存字节数 → "4.8 GB" / "236 MB"；数据源不可用时为 "—"
+    static func bytesShort(_ bytes: Double, available: Bool) -> String {
+        guard available else { return "—" }
+        if bytes >= 1_073_741_824 {
+            return String(format: "%.1f GB", bytes / 1_073_741_824)
+        }
+        return String(format: "%d MB", Int(bytes / 1_048_576))
+    }
+}
+
+/// 存储容量的「已用 / 总量」：总量达到 1000 GB 时换成 TB 写法（设计稿写的是 780 GB / 1 TB）
+enum DiskCapacityText {
+    static func usedTotal(usedGB: Double, totalGB: Double) -> String {
+        func text(_ gb: Double) -> String {
+            guard gb >= 1000 else { return "\(Int(gb)) GB" }
+            let tb = gb / 1000
+            return tb == tb.rounded() ? "\(Int(tb)) TB" : String(format: "%.1f TB", tb)
+        }
+        return "\(text(usedGB)) / \(text(totalGB))"
+    }
 }
 
 /// 网络速率格式化：固定简洁档位，避免高频跳动
@@ -206,6 +241,8 @@ struct NetworkRateReadout: View, Equatable {
     var matrixStyle: Bool = false
     var downColor: Color = Theme.netDown
     var upColor: Color = Theme.netUp
+    /// 只显示下行：列太窄时上行速率挪到注解里（设计板 05 的 6 列）
+    var downloadOnly: Bool = false
 
     init(
         downBytesPerSec: Double,
@@ -214,7 +251,8 @@ struct NetworkRateReadout: View, Equatable {
         alignment: HorizontalAlignment = .center,
         matrixStyle: Bool = false,
         downColor: Color = Theme.netDown,
-        upColor: Color = Theme.netUp
+        upColor: Color = Theme.netUp,
+        downloadOnly: Bool = false
     ) {
         self.downParts = NetRateFormat.split(downBytesPerSec)
         self.upParts = NetRateFormat.split(upBytesPerSec)
@@ -223,6 +261,7 @@ struct NetworkRateReadout: View, Equatable {
         self.matrixStyle = matrixStyle
         self.downColor = downColor
         self.upColor = upColor
+        self.downloadOnly = downloadOnly
     }
 
     static func == (lhs: NetworkRateReadout, rhs: NetworkRateReadout) -> Bool {
@@ -233,6 +272,7 @@ struct NetworkRateReadout: View, Equatable {
             && lhs.matrixStyle == rhs.matrixStyle
             && lhs.downColor == rhs.downColor
             && lhs.upColor == rhs.upColor
+            && lhs.downloadOnly == rhs.downloadOnly
     }
 
     var body: some View {
@@ -257,23 +297,25 @@ struct NetworkRateReadout: View, Equatable {
                     .foregroundColor(Theme.textMuted)
             }
             .fixedSize(horizontal: true, vertical: false)
-            Rectangle()
-                .fill(Theme.text.opacity(0.22))
-                .frame(width: 1, height: numberSize * 0.54)
-                .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.bottom] }
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text("↑")
-                    .font(SkinText.zh(arrowSize, .bold))
-                    .foregroundColor(upColor)
-                Text(up.value)
-                    .font(upFont)
-                    .monospacedDigit()
-                    .glow(upColor, radius: numberSize * 0.14)
-                Text(up.unit)
-                    .font(SkinText.caption(unitSize * 0.94, .semibold))
-                    .foregroundColor(Theme.textMuted)
+            if !downloadOnly {
+                Rectangle()
+                    .fill(Theme.text.opacity(0.22))
+                    .frame(width: 1, height: numberSize * 0.54)
+                    .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.bottom] }
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("↑")
+                        .font(SkinText.zh(arrowSize, .bold))
+                        .foregroundColor(upColor)
+                    Text(up.value)
+                        .font(upFont)
+                        .monospacedDigit()
+                        .glow(upColor, radius: numberSize * 0.14)
+                    Text(up.unit)
+                        .font(SkinText.caption(unitSize * 0.94, .semibold))
+                        .foregroundColor(Theme.textMuted)
+                }
+                .fixedSize(horizontal: true, vertical: false)
             }
-            .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: 0)
         }
         .lineLimit(1)
@@ -292,16 +334,19 @@ extension EnvironmentValues {
     }
 }
 
-/// 静态缓存中文日期格式化器并按分钟 + 时区缓存结果，消除每秒重复格式化与跨时区滞后
+/// 静态缓存日期格式化器并按「分钟 + 时区 + 语言」缓存结果，消除每秒重复格式化与跨时区滞后
 enum CachedDateFormatters {
     struct MinuteEntry {
         let minuteKey: Int
         let tzOffset: Int
+        let lang: ResolvedLanguage
         let hour: Int
         let minute: Int
-        let weekdayZh: String
-        let monthDayZh: String
-        let compactMonthDayZh: String
+        let weekday: String
+        let monthDay: String
+        let compactMonthDay: String
+        /// 「2026 年 12 月 09 日」/ "Dec 09, 2026"：点阵皮肤宽屏页首的日期
+        let yearMonthDay: String
         let dotYMD: String
         let isoWeekdayIndex: Int
     }
@@ -309,70 +354,63 @@ enum CachedDateFormatters {
     private static let lock = NSLock()
     private static var cached: MinuteEntry?
 
-    static let weekdayZh: DateFormatter = {
+    private static func formatter(locale: String, format: String) -> DateFormatter {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
+        f.locale = Locale(identifier: locale)
         f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "EEEE"
+        f.dateFormat = format
         return f
-    }()
-    static let monthDayZh: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "MM 月 dd 日"
-        return f
-    }()
-    static let compactMonthDayZh: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "M月d日"
-        return f
-    }()
-    static let dotYMD: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "yyyy.MM.dd"
-        return f
-    }()
+    }
+
+    // 中文：星期三 · 12 月 09 日 · 12月9日
+    private static let weekdayZh = formatter(locale: "zh_CN", format: "EEEE")
+    private static let monthDayZh = formatter(locale: "zh_CN", format: "MM 月 dd 日")
+    private static let compactMonthDayZh = formatter(locale: "zh_CN", format: "M月d日")
+    private static let yearMonthDayZh = formatter(locale: "zh_CN", format: "yyyy 年 MM 月 dd 日")
+    private static let yearMonthDayEn = formatter(locale: "en_US", format: "MMM dd, yyyy")
+    // 英文：Wed · Dec 09 · Dec 9
+    private static let weekdayEn = formatter(locale: "en_US", format: "EEE")
+    private static let monthDayEn = formatter(locale: "en_US", format: "MMM dd")
+    private static let compactMonthDayEn = formatter(locale: "en_US", format: "MMM d")
+    /// 与语言无关的数字日期
+    private static let dotYMD = formatter(locale: "en_US_POSIX", format: "yyyy.MM.dd")
+
+    private static var allFormatters: [DateFormatter] {
+        [weekdayZh, monthDayZh, compactMonthDayZh, yearMonthDayZh, weekdayEn, monthDayEn, compactMonthDayEn, yearMonthDayEn, dotYMD]
+    }
 
     /// 系统时区或系统时钟变化时清空分钟缓存，确保立即与系统时间对齐
     static func invalidateCache() {
         lock.lock()
         cached = nil
         let tz = TimeZone.autoupdatingCurrent
-        weekdayZh.timeZone = tz
-        monthDayZh.timeZone = tz
-        compactMonthDayZh.timeZone = tz
-        dotYMD.timeZone = tz
+        for f in allFormatters {
+            f.timeZone = tz
+        }
         lock.unlock()
     }
 
-    static func entry(for date: Date) -> MinuteEntry {
+    static func entry(for date: Date, lang: ResolvedLanguage = .zhHans) -> MinuteEntry {
         let tz = TimeZone.autoupdatingCurrent
         let tzOffset = tz.secondsFromGMT(for: date)
         let key = Int(floor((date.timeIntervalSinceReferenceDate + Double(tzOffset)) / 60.0))
         lock.lock()
-        if let cached, cached.minuteKey == key, cached.tzOffset == tzOffset {
+        if let cached, cached.minuteKey == key, cached.tzOffset == tzOffset, cached.lang == lang {
             lock.unlock()
             return cached
         }
-        weekdayZh.timeZone = tz
-        monthDayZh.timeZone = tz
-        compactMonthDayZh.timeZone = tz
-        dotYMD.timeZone = tz
         let comps = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute, .weekday], from: date)
         let w = comps.weekday ?? 1
         let fresh = MinuteEntry(
             minuteKey: key,
             tzOffset: tzOffset,
+            lang: lang,
             hour: comps.hour ?? 0,
             minute: comps.minute ?? 0,
-            weekdayZh: weekdayZh.string(from: date),
-            monthDayZh: monthDayZh.string(from: date),
-            compactMonthDayZh: compactMonthDayZh.string(from: date),
+            weekday: (lang == .zhHans ? weekdayZh : weekdayEn).string(from: date),
+            monthDay: (lang == .zhHans ? monthDayZh : monthDayEn).string(from: date),
+            compactMonthDay: (lang == .zhHans ? compactMonthDayZh : compactMonthDayEn).string(from: date),
+            yearMonthDay: (lang == .zhHans ? yearMonthDayZh : yearMonthDayEn).string(from: date),
             dotYMD: dotYMD.string(from: date),
             isoWeekdayIndex: ((w + 5) % 7) + 1
         )
@@ -385,11 +423,57 @@ enum CachedDateFormatters {
 extension Date {
     var cachedHour: Int { CachedDateFormatters.entry(for: self).hour }
     var cachedMinute: Int { CachedDateFormatters.entry(for: self).minute }
-    var weekdayZh: String { CachedDateFormatters.entry(for: self).weekdayZh }
-    var monthDayZh: String { CachedDateFormatters.entry(for: self).monthDayZh }
-    var compactMonthDayZh: String { CachedDateFormatters.entry(for: self).compactMonthDayZh }
     var dotYMD: String { CachedDateFormatters.entry(for: self).dotYMD }
 
     /// ISO 周序（周一 = 1 … 周日 = 7），符合中文周进度习惯
     var isoWeekdayIndex: Int { CachedDateFormatters.entry(for: self).isoWeekdayIndex }
+
+    func weekday(_ lang: ResolvedLanguage) -> String { CachedDateFormatters.entry(for: self, lang: lang).weekday }
+    func monthDay(_ lang: ResolvedLanguage) -> String { CachedDateFormatters.entry(for: self, lang: lang).monthDay }
+    func compactMonthDay(_ lang: ResolvedLanguage) -> String { CachedDateFormatters.entry(for: self, lang: lang).compactMonthDay }
+}
+
+/// 运行中的版本号：读 App 包的 Info.plist；直接运行构建产物时没有 App 包，为 nil。
+/// 离屏导出可用 `BARDESK_APP_VERSION` 指定，让截图与打包后的画面一致。
+enum AppVersion {
+    static let short: String? = {
+        if let raw = ProcessInfo.processInfo.environment["BARDESK_APP_VERSION"], !raw.isEmpty { return raw }
+        let bundled = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        return bundled.flatMap { $0.isEmpty ? nil : $0 }
+    }()
+
+}
+
+/// 顶栏 / 页首的胶囊标签（设计板 03、04、05）：描边圆角框 + 单行文字
+struct TopBarChip: View, Equatable {
+    let text: String
+    let tint: Color
+    let baseUnit: CGFloat
+
+    static func == (lhs: TopBarChip, rhs: TopBarChip) -> Bool {
+        lhs.text == rhs.text && lhs.tint == rhs.tint && abs(lhs.baseUnit - rhs.baseUnit) < 0.25
+    }
+
+    var body: some View {
+        // 与徽标一样按首行基线和旁边的文字对齐
+        let padTop = max(2, baseUnit * 0.2)
+        let padBottom = max(2, baseUnit * 0.14)
+        Text(text)
+            .font(SkinText.caption(max(13, baseUnit * 0.66), .medium))
+            .foregroundColor(tint.opacity(0.92))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, baseUnit * 0.5)
+            .padding(.top, padTop)
+            .padding(.bottom, padBottom)
+            .background(
+                RoundedRectangle(cornerRadius: baseUnit * 0.3, style: .continuous)
+                    .fill(tint.opacity(0.13))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: baseUnit * 0.3, style: .continuous)
+                    .stroke(tint.opacity(0.55), lineWidth: 1)
+            )
+            .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.firstTextBaseline] - padTop }
+    }
 }

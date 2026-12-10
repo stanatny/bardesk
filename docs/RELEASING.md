@@ -14,6 +14,26 @@
 
 版本号 = git tag 去掉 `v` 前缀（如 `v0.1.1` → `0.1.1`）。`CFBundleShortVersionString`、`CFBundleVersion`、产物文件名三者必须一致。
 
+### 1.1 预发布版本（Alpha）
+
+- **版本号**：`v<下一个正式版本号>-alpha.<序号>`，序号从 1 起递增，例如 `v0.2.0-alpha.1`、`v0.2.0-alpha.2`。这是 SemVer 2.0.0 的预发布版本，大小关系是 `0.2.0-alpha.2 < 0.2.0-alpha.10 < 0.2.0`。
+- **三处一致照样适用**：tag、`CFBundleShortVersionString`、产物文件名都带 `-alpha.<序号>`，例如 `bardesk-0.2.0-alpha.1-macOS-arm64.dmg`。
+- **打在开发分支上**（现在是 `feat/v0.2.0`），不合入 `main`。正式版仍然只从 `main` 打 tag。
+- **Release 从首次公开起就必须是 Pre-release。** 当前工作流仍使用普通 `gh release create`，本机令牌没有 `workflow` 权限。兼容路径：本地预演通过并推送 annotated tag 后，在 CI 构建期间立即用 `gh release create <tag> --verify-tag --prerelease --latest=false --target feat/v0.2.0 --notes-file <构建中说明>` 建立公开预发布条目；旧 CI 创建同名公开 Release 会失败，随后走既有附件上传分支。附件齐全且回收校验通过后，用 `gh release edit <tag> --prerelease --latest=false --notes-file .github/release-notes-prerelease.md` 设置最终英文说明。交付链接只在验证完成后发出，核对 `/releases/latest` 仍指向稳定版。不依赖同名草稿的 CLI 行为。
+- **更新器不会提示任何预发布版**：它只看 `/releases/latest`（GitHub 只返回最新的非预发布版），并过滤 `prerelease == true`。所以装着正式版的用户不会被推到 Alpha；装着 Alpha 的机器在各个 Alpha 之间要手动下载安装，等正式版发布后会正常收到更新提示。
+- **发 Alpha 的步骤**：确认开发分支构建与测试通过 → 本地预演 `./scripts/package.sh && ./scripts/package-dmg.sh` → `git tag -a v0.2.0-alpha.N -m "bardesk v0.2.0-alpha.N — <一句话>" && git push origin v0.2.0-alpha.N` → 立即建立 Pre-release 条目（上述兼容路径）→ 等 Actions → 按第 6 节第 5 步回收校验，并确认 Pre-release 标记。
+- **发出去过的 Alpha 不重用序号**：修好后发下一个序号；要撤回就按第 6 节删除 Release 与 tag。构建失败、没有产生 Release 的 tag 可以删除后重打同一个序号。
+- **Release 页面的说明用英文**：Alpha 使用 `.github/release-notes-prerelease.md`；正式版使用当次维护的英文说明，本次为 `.github/release-notes-v0.2.0.md`。当前 CI 会先生成提交说明，回收验收后写入最终版本。
+- **打 tag 之前先在本地预演**（第 6 节第 2 步），并从预演包里启动一次。工作流的改动生效之后，还可以用手动触发（`workflow_dispatch`）在 runner 上做一次只构建不发布的预检；**生效之前不要手动触发**，旧的流程会直接拿分支名去建 Release（2026-12-10 误触发过一次，已及时取消，发布那一步没有执行）。
+
+### 1.2 正式版本与推广为 Latest
+
+- 正式版使用 `MAJOR.MINOR.PATCH` 三段号：不兼容变化递增 MAJOR，兼容的新功能递增 MINOR，兼容修复递增 PATCH。Alpha 去掉预发布后缀才是对应正式版，例如 `0.2.0-alpha.4 < 0.2.0`。已正式发布的版本不重用 tag，后续修复递增版本。
+- 正式 tag 只从 `main` 创建。合入与发布须有用户明确授权；本次授权为 D-046，发布前先处理菜单定位反馈，同步 README 和实际截图。M3 与目标机器复测的未完成状态单独记录，不能因获准正式发布就标为已通过。
+- 旧 CI 会直接创建公开 Release。为避免尚未验收的包被应用内更新器发现，本次在推送 `v0.2.0` 后立即创建公开临时条目：`gh release create v0.2.0 --verify-tag --prerelease --latest=false --target main --notes-file <构建中说明>`。CI 通过既有同名附件上传分支补齐四个文件。
+- CI 成功后回收 DMG、ZIP 和两份校验和，核对版本字段、源码修订、包标识、arm64、严格签名、图标、Applications 链接及实际启动。全部通过后执行 `gh release edit v0.2.0 --prerelease=false --latest=true --notes-file .github/release-notes-v0.2.0.md`，再核对 `/releases/latest` 指向 v0.2.0。从创建到推广的中间状态不交付为正式下载结果。
+- 不依赖草稿保留未发布状态，也不手动触发当前工作流。推广前如有失败，停止推广并修正；正式发出后的修复使用下一个版本号。
+
 ## 2. 脚本
 
 | 脚本 | 做什么 | 依赖 |
@@ -21,13 +41,15 @@
 | `scripts/make-app.sh` | `swift build -c release` → 组装 `build/bardesk.app`（Info.plist、资源包、AppIcon.icns）→ ad-hoc 签名 | Command Line Tools（`codesign`） |
 | `scripts/package.sh` | `ditto` 打 zip + sha256 → `dist/` | make-app |
 | `scripts/package-dmg.sh` | `dmgbuild` 生成带窗口布局的 DMG + sha256 → `dist/` | make-app；`dmgbuild`（`uvx --from dmgbuild` 自动获取，或已安装的 `dmgbuild`） |
+| `scripts/verify-package-icons.py` | 解开 ZIP / 只读挂载 DMG，核对图标声明、ICNS 实际解码及卷的自定义图标标记 | Python 3、`sips`、`ditto`、`hdiutil` |
 | `scripts/install.sh` | 本机安装到 `/Applications` 并启动（不是发版步骤） | make-app |
 
 硬性规则：
 - **AppIcon.icns 必须存在**。`make-app.sh` 先在构建出的资源包里找，找不到用 `Sources/bardesk/Resources/AppIcon.icns` 兜底，仍缺则直接失败——不允许再出现"无图标的 CI 包"。
+- ZIP 与 DMG 生成后都运行 `verify-package-icons.py`，失败时不生成新的校验和。检查实际分发包里的 `CFBundleIconFile` 和可解码的 ICNS；DMG 还检查 `.VolumeIcon.icns` 与卷根目录的 custom-icon Finder 标记。可直接传 `.app` 做本地核对。已有挂载只复用、不卸载；脚本自行挂载的卷在结束时卸载。
 - zip 用 `ditto -c -k --sequesterRsrc --keepParent`，不要用 `zip -r`（会丢 bundle 结构与签名）。
 - 签名固定为 ad-hoc（`codesign --sign -`），不使用任何证书；这是有意的，见第 5 节。
-- 版本号只从 git tag 读取；未打 tag 的构建一律是 `0.1.0`，仅限本地使用。
+- 版本号只从 git tag 读取；未打 tag 的构建沿用最近一个 tag 的版本号（一个 tag 都没有时是 `0.0.0`），仅限本地使用。不回退到写死的旧版本号：那样更新器会把开发构建当成可以「升级」到更老的正式版。
 
 ## 3. DMG 窗口
 
@@ -35,11 +57,21 @@
 - 窗口 660×400，图标 128 px；`bardesk.app` 在左（165, 205），`Applications` 快捷方式在右（495, 205），背景含箭头与提示文字。
 - 布局通过直接写 `.DS_Store` 实现，**不依赖 Finder 自动化**，因此能在 CI runner 上运行。改布局只改 settings.py 和背景图，不要手工调 Finder。
 
+### 3.1 三处图标的区别
+
+- **应用图标**：`bardesk.app/Contents/Resources/AppIcon.icns`，由 `CFBundleIconFile` 声明；安装窗口里的应用与安装后的应用使用它。
+- **挂载卷图标**：DMG 内的 `.VolumeIcon.icns` 与卷的 custom-icon Finder 标记；由 `settings.py` 的 `icon` 设置，挂载后显示品牌图标。
+- **下载文件图标**：尚未挂载的 `.dmg` 文件在 Finder 中使用系统磁盘映像图标。给文件设置的自定义图标依赖资源叉和扩展属性，直接从 GitHub Releases 下载 DMG 不保留这类本机元数据，不能用本机贴图标的截图声称下载端已经修复。当前继续直接分发 DMG 与应用 ZIP，不额外套一层 ZIP。
+
+2026-12-10 已回收核对 `v0.2.0-alpha.2` 发布实包：应用图标、卷图标及 Finder 标记均完整，系统可正常解码；外层 DMG 文件显示系统图标。`dmgbuild` 的 `icon` / `badge_icon` 均针对挂载卷，见 [dmgbuild 设置文档](https://dmgbuild.readthedocs.io/en/stable/settings/)。
+
 ## 4. 自动发版流程（GitHub Actions）
 
 工作流：`.github/workflows/release.yml`，触发条件：推送 `v*` tag（或手动 `workflow_dispatch`）。
 
 步骤：checkout → `swift --version` → `astral-sh/setup-uv@v5` 安装 uv → `uvx --from dmgbuild dmgbuild --version` 预热 → `./scripts/package.sh` + `./scripts/package-dmg.sh` → `gh release create` 上传 `dist/*.zip *.dmg *.sha256`（tag 已存在 Release 时改为 upload --clobber）。
+
+**当前工作流不会自动标记预发布，手动触发也会执行发布。** 本机令牌没有 `workflow` 权限，暂不修改该文件；Alpha 按第 1.1 节、正式版按第 1.2 节先建立非 Latest 的 Pre-release 条目，再让工作流补齐附件。正式版回收验收后才推广，不用手动触发当只构建预检。
 
 已踩过并已固化的 runner 约束（不要改回去）：
 - runner 用 `macos-latest`。`macos-14` 已不可用（报 "configuration 'macos-14-arm64-us-default' is not supported"）。
@@ -50,17 +82,27 @@
 
 不发 Developer ID、不公证（需要 Apple Developer Program，当前不做）。用户首次启动走 **系统设置 → 隐私与安全性 → 仍要打开**（macOS 15+ 唯一途径；macOS 14 及更早可右键 → 打开）。README 的安装步骤必须与此一致。调研全文见 [distribution.md](distribution.md)。
 
+### 5.1 应用内更新（v0.2.0 起）
+
+- 应用启动 10 秒后与之后每 6 小时请求 `https://api.github.com/repos/stanatny/bardesk/releases/latest`（`User-Agent: bardesk/<版本>`），只接受 `draft == false && prerelease == false` 且版本严格大于当前版本的发布。
+- 每个正式 Release **必须同时带 zip 与同名的 `.sha256`**（客户端优先取 `bardesk-<版本>-macOS-arm64.zip`），缺一则客户端不提示这次更新。DMG 不参与应用内更新。
+- 客户端的校验顺序：SHA-256 → `ditto -x -k` 解压 → `CFBundleIdentifier` → `CFBundleShortVersionString` 等于发布版本 → `codesign --verify --deep --strict` → 签名身份与运行中的应用一致（identifier、team identifier、签名类型）→ 运行位置可写。
+- 第 1 节「版本号三处一致」因此多了一层含义：`CFBundleShortVersionString` 必须等于 tag 去掉 `v`，否则更新包会被拒。
+- ad-hoc 签名的应用带着下载隔离标记启动时会被 Gatekeeper 拦下（M2 演练有实测截图）。替换脚本在全部校验通过之后去掉新版的隔离标记。**将来若改为 Developer ID 签名并公证，要去掉这一步，并把签名身份比对收紧到 team identifier**（见 `DECISIONS.md` D-034）。
+- 端到端演练：`./scripts/update-drill.sh`，核对 `python3 scripts/verify-update-drill.py build/update-drill`。模拟旧版本号的副本用于测试替换与回滚，不证明真正的旧版具备更新器。
+- v0.1.x 没有更新器，需手动安装 v0.2.0 一次。本次正式版推广后，从隔离运行的真实 Alpha.4 包使用「检查更新」验证可检出 v0.2.0；后续正式发布沿用上一可更新版本做实测。
+
 ## 6. 发版步骤（维护者）
 
-1. 确认 `dev` 上要发的提交已通过：`swift build -c release` 零错误、本地 `./scripts/install.sh` 真机可运行、菜单栏与副屏显示正常。
+1. 确认候选提交构建、回归和真实启动通过，菜单栏与仪表盘显示正常；正式候选经明确授权合入 `main`。预演从解包副本启动，不为发版覆盖维护者日常安装。
 2. 本地预演：`./scripts/package.sh && ./scripts/package-dmg.sh`，挂载 DMG 检查图标与 Applications 快捷方式存在。
-3. 打 tag 并推送：`git tag -a vX.Y.Z -m "bardesk vX.Y.Z — <一句话>" && git push origin vX.Y.Z`。
+3. 从 `main` 创建并推送带注释的正式 tag：`git tag -a vX.Y.Z -m "bardesk vX.Y.Z — <一句话>" && git push origin vX.Y.Z`；立即按第 1.2 节建立临时 Pre-release。Alpha 另按第 1.1 节处理。
 4. 等待 Actions：`gh run watch <id> --exit-status`，然后 `gh release view vX.Y.Z`。
 5. 回收校验：`gh release download vX.Y.Z` → `shasum -a 256 -c *.sha256` → `hdiutil attach` 检查 `bardesk.app/Contents/Resources/AppIcon.icns`、`Contents/Info.plist` 版本号、`codesign -dv` 为 ad-hoc。
-6. 以上任一失败：删除 Release 与 tag（`gh release delete` + `git push :refs/tags/...`），修复后重新打同一版本号；不要发一个"已知有缺陷"的版本号再去补。
+6. 推广前任一失败都停止成为 Latest，修正后重新验收。全部通过后按第 1.2 节推广正式版并验证真实 Alpha 的更新入口；已正式发出的 tag 不重用，后续修复递增版本。
 
-当前状态：`v0.1.2` 打在 `dev`（预发布质量）。正式版从 `main` 打 tag。
+当前状态：`v0.2.0` 按 D-046 准备正式发布，先修正菜单定位；尚未发布或推广。稳定基线仍为 `v0.1.2`（Latest）；`v0.2.0-alpha.1`、`v0.2.0-alpha.2` 为已发布的 Pre-release。`v0.2.0-alpha.3` 与 `v0.2.0-alpha.4` 已在开发分支发布为 Pre-release，Alpha.4 提交为 `aea6f351`，回收校验通过；正式版仍从 `main` 打 tag。
 
 ## 7. 变更本文的时机
 
-runner 标签、工具安装方式、签名策略、DMG 布局、产物命名任一变化，必须同步修改本文与对应脚本，在同一次提交里完成。
+runner 标签、工具安装方式、签名策略、DMG 布局、产物命名、客户端更新校验链（第 5.1 节）任一变化，必须同步修改本文与对应脚本，在同一次提交里完成。
