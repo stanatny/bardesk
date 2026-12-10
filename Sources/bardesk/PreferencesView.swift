@@ -975,6 +975,24 @@ private struct CanvasBackgroundTab: View {
                 }
                 .pickerStyle(.segmented)
                 .disabled(config.interval == .off)
+                if profile.wallpaperKind == .still {
+                    HStack {
+                        Text(l10n.t(.slideshowTransitionDuration))
+                        Spacer()
+                        Slider(value: profileBinding(\.slideshow.transitionSeconds),
+                               in: SlideshowConfig.transitionSecondsRange, step: 0.1)
+                            .frame(maxWidth: 220)
+                        Text(l10n.f(.slideshowTransitionSecondsFormat, profile.slideshow.transitionSeconds))
+                            .monospacedDigit()
+                            .frame(width: 66, alignment: .trailing)
+                        Stepper("", value: profileBinding(\.slideshow.transitionSeconds),
+                                in: SlideshowConfig.transitionSecondsRange, step: 0.1)
+                            .labelsHidden()
+                    }
+                    Text(l10n.t(.slideshowTransitionHint))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), alignment: .leading, spacing: 6) {
                     ForEach(rotationChoices) { choice in
                         Toggle(choice.title, isOn: Binding(

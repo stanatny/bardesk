@@ -45,6 +45,7 @@ enum PreviewRenderer {
             dynamicWallpaper: profile.dynamicWallpaper,
             backdropSpeed: profile.motionSpeed,
             backdropDimming: profile.backgroundDimming,
+            backdropTransition: profile.slideshow.transitionSeconds,
             videoSource: profile.videoSource,
             customImage: profile.customImage,
             presetTitle: profile.preset?.title(L10nTable(lang: PreviewData.language()))

@@ -21,6 +21,7 @@ struct MetricsPage: View {
     var dynamicWallpaper: DynamicWallpaper = .aurora
     var backdropSpeed: Double = 1
     var backdropDimming: Double = 1
+    var backdropTransition: TimeInterval = SlideshowConfig.defaultTransitionSeconds
     var videoSource: VideoBackdropSource?
     var customImage: CustomImageSource?
     /// 当前布局预设的名称；皮肤 A 的紧凑布局把它写在顶栏（设计板 05 的「布局: 开发者 6 格」）
@@ -37,7 +38,8 @@ struct MetricsPage: View {
                 videoSource: videoSource,
                 customImage: customImage,
                 wallpaperKind: wallpaperKind,
-                dynamicWallpaper: dynamicWallpaper
+                dynamicWallpaper: dynamicWallpaper,
+                transitionSeconds: backdropTransition
             )
             .equatable()
             // 自定义布局可以全部关闭；此时只保留背景，不显示皮肤的品牌栏或页首时钟。

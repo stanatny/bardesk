@@ -1,9 +1,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 背景层按类型独立渲染：静态图库，或不依赖照片的程序化动态场景 / 用户视频。
-/// 主题切换用两个常驻槽位交叉淡化：先给不可见的槽位换内容，再翻转活动槽位，
-/// 两张图的透明度由 Core Animation 插值；离屏截图没有动画，直接呈现新图。
+/// 背景层按类型独立渲染：静态图库，或程序化动态场景 / 用户视频。
+/// 静态主题切换保留不透明底图，新图在上层淡入；连续点击时只保留最后一个待切换目标。
+/// 两个图层常驻，透明度由 Core Animation 插值；离屏截图直接呈现所选图片。
 /// 同步读取位图缓存，避免每秒重复解码，也保证 ImageRenderer 截图模式即时出图。
 struct BackdropView: View, Equatable {
     let theme: String
@@ -17,9 +17,7 @@ struct BackdropView: View, Equatable {
     var customImage: CustomImageSource?
     var wallpaperKind: WallpaperKind = .still
     var dynamicWallpaper: DynamicWallpaper = .aurora
-
-    /// 主题切换的交叉淡化时长
-    static let crossfade: TimeInterval = 1.2
+    var transitionSeconds: TimeInterval = SlideshowConfig.defaultTransitionSeconds
 
     @ObservedObject private var environment = MotionEnvironment.shared
     @Environment(\.bardeskStaticRender) private var staticRender
@@ -33,6 +31,7 @@ struct BackdropView: View, Equatable {
             && lhs.motion == rhs.motion && lhs.motionSpeed == rhs.motionSpeed && lhs.videoSource == rhs.videoSource
             && lhs.customImage == rhs.customImage && lhs.wallpaperKind == rhs.wallpaperKind
             && lhs.dynamicWallpaper == rhs.dynamicWallpaper
+            && lhs.transitionSeconds == rhs.transitionSeconds
     }
 
     /// 动态节能时保留所选场景的当前帧，绝不切换到静态图库里的另一张图片。
@@ -77,28 +76,36 @@ struct BackdropView: View, Equatable {
         }
     }
 
-    /// 静态图库的双缓冲淡化；此分支不创建任何动态背景引擎。
+    private var stillSource: StillBackdropSource {
+        StillBackdropSource(theme: theme,
+                            customImage: theme == BackgroundTheme.customImage.rawValue ? customImage : nil)
+    }
+
+    /// 底层始终不透明，上层从 0 淡入到 1，避免两层同时半透明时露出暗底。
     private var stillContent: some View {
-        let pair = crossfade.slots.count == 2 ? crossfade.slots : [theme, theme]
+        let source = stillSource
+        let base = crossfade.base ?? source
+        let incoming = crossfade.incoming ?? base
         return ZStack {
-            BackdropImage(theme: pair[0], regular: regular, customImage: customImage)
-                .opacity(crossfade.active == 0 ? 1 : 0)
-            BackdropImage(theme: pair[1], regular: regular, customImage: customImage)
-                .opacity(crossfade.active == 1 ? 1 : 0)
+            stillLayer(base)
+            stillLayer(incoming)
+                .compositingGroup()
+                .opacity(crossfade.incomingOpacity)
         }
-        .animation(.easeInOut(duration: Self.crossfade), value: crossfade.active)
-        .onAppear {
-            if crossfade.slots.isEmpty {
-                crossfade.slots = [theme, theme]
-                crossfade.active = 0
-            }
+        .onAppear { crossfade.reset(to: source) }
+        .onChange(of: source) { _, new in
+            crossfade.request(new, duration: transitionSeconds, immediate: staticRender)
         }
-        .onChange(of: theme) { _, new in
-            var pair = crossfade.slots.count == 2 ? crossfade.slots : [new, new]
-            guard pair[crossfade.active] != new else { return }
-            pair[1 - crossfade.active] = new
-            crossfade.slots = pair
-            crossfade.active = 1 - crossfade.active
+        .onChange(of: transitionSeconds) { _, new in
+            if SlideshowConfig.clampedTransitionSeconds(new) == 0 { crossfade.reset(to: source) }
+        }
+        .onDisappear { crossfade.reset(to: source) }
+    }
+
+    private func stillLayer(_ source: StillBackdropSource) -> some View {
+        ZStack {
+            Self.solidBackground
+            BackdropImage(theme: source.theme, regular: regular, customImage: source.customImage)
         }
     }
 
@@ -178,9 +185,65 @@ struct BackdropImage: View {
     }
 }
 
-/// 背景交叉淡化的双缓冲状态：两个常驻槽位各自显示的主题，以及当前完全显示的槽位
+/// 源文件随图层保存，切换两张自定义图片时不会把旧图层提前替换成新文件。
+struct StillBackdropSource: Equatable {
+    let theme: String
+    var customImage: CustomImageSource?
+}
+
+/// 静态背景的两层淡化状态：先完成当前过渡，再处理最近一次请求。
+/// 完成回调带代次校验，切换分类、离开视图或设置为立即切换后不会再触发旧请求。
 @MainActor
 final class CrossfadeState: ObservableObject {
-    @Published var slots: [String] = []
-    @Published var active = 0
+    @Published private(set) var base: StillBackdropSource?
+    @Published private(set) var incoming: StillBackdropSource?
+    @Published private(set) var incomingOpacity: Double = 0
+    private var pending: (source: StillBackdropSource, duration: TimeInterval)?
+    private var generation = UUID()
+    private var transitioning = false
+
+    func reset(to source: StillBackdropSource) {
+        generation = UUID()
+        pending = nil
+        transitioning = false
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            base = source
+            incoming = source
+            incomingOpacity = 0
+        }
+    }
+
+    func request(_ source: StillBackdropSource, duration: TimeInterval, immediate: Bool) {
+        let seconds = SlideshowConfig.clampedTransitionSeconds(duration)
+        guard base != nil, !immediate, seconds > 0 else {
+            reset(to: source)
+            return
+        }
+        if transitioning {
+            pending = source == incoming ? nil : (source, seconds)
+            return
+        }
+        guard base != source else { return }
+        let token = UUID()
+        generation = token
+        transitioning = true
+        incoming = source
+        withAnimation(.easeInOut(duration: seconds), completionCriteria: .logicallyComplete) {
+            incomingOpacity = 1
+        } completion: { [weak self] in
+            guard let self, self.generation == token else { return }
+            let next = self.pending
+            self.reset(to: source)
+            if let next {
+                let ready = self.generation
+                // 先提交不透明的新底图，再复用隐藏的上层；保留一帧避免两次状态写入被合并成硬切。
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+                    guard let self, self.generation == ready else { return }
+                    self.request(next.source, duration: next.duration, immediate: false)
+                }
+            }
+        }
+    }
 }

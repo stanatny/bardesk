@@ -13,7 +13,7 @@
       "runtime": {
         "long_edge_limit": 1024,
         "compositing": "premultiplied RGBA8 with underwater tint",
-        "animation": "whole-body swimming with small tail deformation"
+        "animation": "articulated UV swimming: caudal fluke beat, pectoral stroke, slight body pitch, slow forward movement"
       },
       "sha256": "f972139873ce9778f3f633961d78b93251bd99b1db97158e7f3e713d7b48b04c"
     }

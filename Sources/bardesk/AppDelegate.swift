@@ -220,7 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let hotkeyLabel = HotkeyService.shared.current.label
         let toggle = NSMenuItem(
-            title: visible ? "\(t.t(.menuHide))  (\(hotkeyLabel))" : "\(t.t(.menuShow))  (\(hotkeyLabel))",
+            title: t.t(visible ? .menuHide : .menuShow),
             action: #selector(toggleVisible),
             keyEquivalent: ""
         )
@@ -1157,6 +1157,7 @@ struct DashboardRoot: View {
                 dynamicWallpaper: profile.dynamicWallpaper,
                 backdropSpeed: profile.motionSpeed,
                 backdropDimming: profile.backgroundDimming,
+                backdropTransition: profile.slideshow.transitionSeconds,
                 videoSource: profile.videoSource,
                 customImage: profile.customImage,
                 presetTitle: profile.preset?.title(table)

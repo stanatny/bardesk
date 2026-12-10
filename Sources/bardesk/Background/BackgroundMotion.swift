@@ -88,32 +88,42 @@ enum SlideshowOrder: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// 轮播配置（按屏保存）：间隔、播放顺序与参与轮播的主题子集（空 = 全部主题图）。
+/// 轮播配置（按屏保存）：间隔、播放顺序、主题子集及静态图的过渡时长。
 struct SlideshowConfig: Codable, Equatable {
     static let customSecondsRange: ClosedRange<Double> = 10...86400
+    static let transitionSecondsRange: ClosedRange<Double> = 0...10
+    static let defaultTransitionSeconds: Double = 1.2
     var interval: SlideshowInterval = .off
     var themes: [String] = []
     var order: SlideshowOrder = .sequential
     var customSeconds: Double = 300
-
-    private enum CodingKeys: String, CodingKey {
-        case interval, themes, order, customSeconds
+    /// 0 表示立即切换；仅静态图库使用，动态场景的选择与轮播规则不变。
+    var transitionSeconds: Double = SlideshowConfig.defaultTransitionSeconds {
+        didSet { transitionSeconds = Self.clampedTransitionSeconds(transitionSeconds) }
     }
 
-    init(interval: SlideshowInterval = .off, themes: [String] = [], order: SlideshowOrder = .sequential, customSeconds: Double = 300) {
+    private enum CodingKeys: String, CodingKey {
+        case interval, themes, order, customSeconds, transitionSeconds
+    }
+
+    init(interval: SlideshowInterval = .off, themes: [String] = [], order: SlideshowOrder = .sequential,
+         customSeconds: Double = 300, transitionSeconds: Double = SlideshowConfig.defaultTransitionSeconds) {
         self.interval = interval
         self.themes = themes
         self.order = order
         self.customSeconds = Self.clampedSeconds(customSeconds)
+        self.transitionSeconds = Self.clampedTransitionSeconds(transitionSeconds)
     }
 
-    /// 旧配置没有播放顺序与自定义时长时保留原来的按序播放行为。
+    /// 旧配置缺少新字段时分别沿用历史默认值，不丢弃其它轮播设置。
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         interval = (try? c.decodeIfPresent(SlideshowInterval.self, forKey: .interval)) ?? .off
         themes = (try? c.decodeIfPresent([String].self, forKey: .themes)) ?? []
         order = (try? c.decodeIfPresent(SlideshowOrder.self, forKey: .order)) ?? .sequential
         customSeconds = Self.clampedSeconds((try? c.decodeIfPresent(Double.self, forKey: .customSeconds)) ?? 300)
+        transitionSeconds = Self.clampedTransitionSeconds(
+            (try? c.decodeIfPresent(Double.self, forKey: .transitionSeconds)) ?? Self.defaultTransitionSeconds)
     }
 
     var seconds: TimeInterval? {
@@ -122,6 +132,11 @@ struct SlideshowConfig: Codable, Equatable {
 
     static func clampedSeconds(_ value: Double) -> Double {
         min(customSecondsRange.upperBound, max(customSecondsRange.lowerBound, value.isFinite ? value : 300))
+    }
+
+    static func clampedTransitionSeconds(_ value: Double) -> Double {
+        min(transitionSecondsRange.upperBound,
+            max(transitionSecondsRange.lowerBound, value.isFinite ? value : defaultTransitionSeconds))
     }
 }
 

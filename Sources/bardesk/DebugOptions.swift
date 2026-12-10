@@ -34,6 +34,7 @@ enum BardeskDefaults {
 /// | `BARDESK_MOTION_SPEED=2` / `BARDESK_DIMMING=0.8` | 动效流速 / 暗化遮罩强度 |
 /// | `BARDESK_SLIDESHOW=off\|15m\|30m\|1h\|custom\|wake` | 轮播间隔 |
 /// | `BARDESK_SLIDESHOW_SECONDS=10` / `BARDESK_SLIDESHOW_ORDER=sequential\|shuffle` | 自定义轮播秒数与顺序 |
+/// | `BARDESK_TRANSITION_SECONDS=3` | 静态图库的淡化秒数（0–10，0 为立即切换，不写入设置） |
 /// | `BARDESK_VIDEO=/path/clip.mp4` | 视频背景的源文件（不写入设置） |
 /// | `BARDESK_CUSTOM_IMAGE=/path/photo.jpg` | 自定义图片背景的源文件（不写入设置） |
 /// | `BARDESK_THEME_SWITCH_AT=2,4` | 启动后第 N 秒切到轮播序列的下一张（自截交叉淡化用） |
@@ -86,6 +87,7 @@ struct LaunchOverrides {
     let slideshowInterval: SlideshowInterval?
     let slideshowOrder: SlideshowOrder?
     let slideshowSeconds: Double?
+    let transitionSeconds: Double?
     let video: VideoBackdropSource?
     let customImage: CustomImageSource?
     let themeSwitchAt: [Double]
@@ -128,6 +130,7 @@ struct LaunchOverrides {
         slideshowInterval = Self.parseSlideshow(env["BARDESK_SLIDESHOW"])
         slideshowOrder = env["BARDESK_SLIDESHOW_ORDER"].flatMap(SlideshowOrder.init(rawValue:))
         slideshowSeconds = env["BARDESK_SLIDESHOW_SECONDS"].flatMap(Double.init).map(SlideshowConfig.clampedSeconds)
+        transitionSeconds = env["BARDESK_TRANSITION_SECONDS"].flatMap(Double.init).map(SlideshowConfig.clampedTransitionSeconds)
         if let raw = env["BARDESK_VIDEO"], !raw.isEmpty {
             video = VideoBackdropSource.make(url: URL(fileURLWithPath: raw))
         } else {
@@ -249,6 +252,7 @@ extension DisplayProfile {
         if let interval = overrides.slideshowInterval { next.slideshow.interval = interval; next.dynamicSlideshow.interval = interval }
         if let order = overrides.slideshowOrder { next.slideshow.order = order; next.dynamicSlideshow.order = order }
         if let seconds = overrides.slideshowSeconds { next.slideshow.customSeconds = seconds; next.dynamicSlideshow.customSeconds = seconds }
+        if let seconds = overrides.transitionSeconds { next.slideshow.transitionSeconds = seconds }
         if let video = overrides.video { next.videoSource = video; next.wallpaperKind = .dynamic; next.backgroundMotion = .video }
         if let image = overrides.customImage { next.customImage = image }
         return next

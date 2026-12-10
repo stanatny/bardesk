@@ -438,6 +438,37 @@ final class ProceduralWallpaperMetalView: MTKView {
         return max(body,tail);
     }
 
+    // 在材质的等比例空间做逆向骨骼旋转，一次采样保留原图透明轮廓，避免旧鳍与新鳍重叠。
+    float2 inverseWhaleJoint(float2 at, float2 hinge, float angle, float assetAspect) {
+        float2 p = (at - hinge) * float2(assetAspect,1.0);
+        float c = cos(angle), s = sin(angle);
+        return hinge + float2(c * p.x + s * p.y,-s * p.x + c * p.y) / float2(assetAspect,1.0);
+    }
+
+    float2 swimmingWhaleUV(float2 at, float assetAspect, float stroke) {
+        // 以头部附近为支点轻微俯仰，眼睛与吻部基本稳定，躯干起伏向尾柄传递。
+        at = inverseWhaleJoint(at,float2(0.86,0.30),0.024 * sin(stroke - 0.55),assetAspect);
+        float tailWeight = 1.0 - smoothstep(0.13,0.72,at.x);
+        float lag = (0.72 - at.x) * 2.1;
+        float tailStroke = 0.082 * sin(stroke - lag) + 0.018 * sin(stroke * 2.0 - lag - 0.35);
+        at.y += tailStroke * tailWeight * tailWeight;
+        // 尾鳍绕尾柄上下拍水；权重在尾柄前平滑归零，不牵动头部和胸鳍。
+        float flukeWeight = 1.0 - smoothstep(0.10,0.30,at.x);
+        at = inverseWhaleJoint(at,float2(0.21,0.43),0.14 * sin(stroke - 1.35) * flukeWeight,assetAspect);
+
+        // 胸鳍采用平滑极坐标扇区，根部固定、鳍尖错相划水，避免矩形遮罩的梯度造成皮肤折叠。
+        float2 hinge = float2(0.72,0.46);
+        float2 p = (at - hinge) * float2(assetAspect,1.0);
+        float2 axis = normalize(float2(-0.34 * assetAspect,0.45));
+        float radius = length(p);
+        float angle = atan2(cross2(axis,p),dot(axis,p));
+        float radial = smoothstep(0.10,0.32,radius) * (1.0 - smoothstep(1.02,1.30,radius));
+        float sector = smoothstep(-0.95,-0.15,angle) * (1.0 - smoothstep(0.03,0.58,angle));
+        float finWeight = radial * sector;
+        float finStroke = 0.22 * sin(stroke + 0.65) + 0.035 * sin(stroke * 2.0 + 0.30);
+        return inverseWhaleJoint(at,hinge,finStroke * finWeight,assetAspect);
+    }
+
     float3 marineLife(float3 color, texture2d<float> whale, float2 uv, float aspect, float t) {
         float2 screen = float2(uv.x,1.0 - uv.y);
         float schoolPhase = fract(t / 185.0 + 0.36);
@@ -454,14 +485,14 @@ final class ProceduralWallpaperMetalView: MTKView {
                 color = mix(color,float3(0.014,0.069,0.082),mask * 0.72);
             }
         }
-        // 身体保持摄影材质的轮廓，仅尾部有小幅摆动；整只鲸鱼缓慢游过水体。
-        float whalePhase = fract(t / 150.0 + 0.46);
-        float2 center = float2(-0.22 + whalePhase * 1.44,0.320 + 0.008 * sin(t * 0.32));
+        // 约四秒一次尾部推进，胸鳍错相划水；降低前进速度，让游泳姿态成为主要动作。
+        float stroke = t * 1.50;
+        float whalePhase = fract(t / 320.0 + 0.46);
+        float2 center = float2(-0.22 + whalePhase * 1.44,0.305 + 0.004 * sin(stroke - 0.30));
         float assetAspect = float(whale.get_width()) / max(1.0,float(whale.get_height()));
         float2 spriteSize = float2(0.84,0.84 / assetAspect);
         float2 at = (screen - center) * float2(aspect,1.0) / spriteSize + 0.5;
-        float tail = 1.0 - smoothstep(0.20,0.52,at.x);
-        at.y += 0.020 * sin(t * 1.45 + at.x * 3.0) * tail;
+        at = swimmingWhaleUV(at,assetAspect,stroke);
         if (all(at >= 0.0) && all(at <= 1.0)) {
             float4 animal = whale.sample(detailSampler,at);
             float opacity = 0.86;

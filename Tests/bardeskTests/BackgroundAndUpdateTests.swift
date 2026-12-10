@@ -240,6 +240,64 @@ struct BackgroundMotionPolicyTests {
         #expect(corrupt.order == .sequential && corrupt.seconds == 10)
     }
 
+    @Test("静态淡化时长兼容旧档，非法字段不会丢掉其它轮播设置")
+    func slideshowTransitionMigration() throws {
+        let old = try JSONDecoder().decode(SlideshowConfig.self,
+            from: Data(#"{"interval":"minutes30","themes":["aurora"],"order":"shuffle"}"#.utf8))
+        #expect(old.transitionSeconds == 1.2)
+        #expect(old.seconds == 1800 && old.order == .shuffle && old.themes == ["aurora"])
+        let invalid = try JSONDecoder().decode(SlideshowConfig.self,
+            from: Data(#"{"interval":"custom","customSeconds":45,"transitionSeconds":"slow"}"#.utf8))
+        #expect(invalid.transitionSeconds == 1.2 && invalid.seconds == 45)
+        let configured = SlideshowConfig(interval: .custom, themes: ["nebula", "aurora"],
+                                        order: .shuffle, customSeconds: 20, transitionSeconds: 3.7)
+        let decoded = try JSONDecoder().decode(SlideshowConfig.self, from: JSONEncoder().encode(configured))
+        #expect(decoded == configured)
+    }
+
+    @Test("静态淡化时长为 0 至 10 秒，初始化与后续修改均挡掉非有限值")
+    func slideshowTransitionBounds() throws {
+        #expect(SlideshowConfig(transitionSeconds: -3).transitionSeconds == 0)
+        #expect(SlideshowConfig(transitionSeconds: 50).transitionSeconds == 10)
+        #expect(SlideshowConfig(transitionSeconds: .nan).transitionSeconds == 1.2)
+        #expect(SlideshowConfig(transitionSeconds: .infinity).transitionSeconds == 1.2)
+        var config = SlideshowConfig(transitionSeconds: 2)
+        config.transitionSeconds = -.infinity
+        #expect(config.transitionSeconds == 1.2)
+        config.transitionSeconds = 99
+        #expect(config.transitionSeconds == 10)
+        config.transitionSeconds = 0
+        #expect(config.transitionSeconds == 0)
+        let decoded = try JSONDecoder().decode(SlideshowConfig.self,
+            from: Data(#"{"transitionSeconds":-1}"#.utf8))
+        #expect(decoded.transitionSeconds == 0)
+        #expect(try JSONDecoder().decode(SlideshowConfig.self, from: JSONEncoder().encode(config)) == config)
+    }
+
+    @Test("过渡时长按屏保存且静态动态设置互不覆盖，调试覆盖只作用于静态")
+    func slideshowTransitionIsolation() throws {
+        var first = DisplayProfile()
+        first.slideshow.transitionSeconds = 4.2
+        first.wallpaperKind = .dynamic
+        first.activeSlideshow.transitionSeconds = 7
+        #expect(first.slideshow.transitionSeconds == 4.2)
+        first.wallpaperKind = .still
+        #expect(first.activeSlideshow.transitionSeconds == 4.2)
+        var second = DisplayProfile()
+        second.slideshow.transitionSeconds = 0
+        let profiles: [String: DisplayProfile] = ["first": first, "second": second]
+        let decoded = try JSONDecoder().decode([String: DisplayProfile].self,
+                                               from: JSONEncoder().encode(profiles))
+        #expect(decoded["first"]?.slideshow.transitionSeconds == 4.2)
+        #expect(decoded["first"]?.dynamicSlideshow.transitionSeconds == 7)
+        #expect(decoded["second"]?.slideshow.transitionSeconds == 0)
+        let override = first.applying(LaunchOverrides(environment: ["BARDESK_TRANSITION_SECONDS": "2.5"]))
+        #expect(override.slideshow.transitionSeconds == 2.5)
+        #expect(override.dynamicSlideshow == first.dynamicSlideshow)
+        #expect(LaunchOverrides(environment: ["BARDESK_TRANSITION_SECONDS": "99"]).transitionSeconds == 10)
+        #expect(LaunchOverrides(environment: ["BARDESK_TRANSITION_SECONDS": "bad"]).transitionSeconds == nil)
+    }
+
     @Test("随机轮播：一轮不重复、相邻不重复、切换子集后不出现旧主题")
     func shuffledSlideshow() {
         var shuffle = BackgroundShuffle()
