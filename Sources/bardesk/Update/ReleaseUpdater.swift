@@ -29,6 +29,21 @@ enum UpdateState: Equatable {
         default: return false
         }
     }
+
+    /// 检查失败后的状态：之前已有更新在提示就保持它（一次网络波动不能把提示擦掉），否则才是失败态
+    static func afterFailedCheck(previous shown: UpdateState?, failure: UpdateFailure, message: String) -> UpdateState {
+        guard let shown, shown.available != nil else { return .failed(failure, message) }
+        return shown
+    }
+
+    /// 检查结果回来时要不要改状态：已有更新在提示时后台检查不置 `.checking`，
+    /// 用户可能在检查返回前就点了下载，这时以安装流程为准
+    static func acceptsCheckResult(in current: UpdateState) -> Bool {
+        switch current {
+        case .downloading, .verifying, .installing: return false
+        default: return true
+        }
+    }
 }
 
 /// 正式版静默更新器：对接仓库自己的 GitHub Releases（zip + sha256），不引入任何三方更新框架。
@@ -44,6 +59,12 @@ final class ReleaseUpdater: NSObject, ObservableObject {
 
     @Published private(set) var state: UpdateState = .idle
     @Published private(set) var lastChecked: Date?
+    /// 最近一次检查没有成功的原因。已有更新在提示时状态保持不变，原因记在这里给偏好页看
+    @Published private(set) var lastCheckFailure: (failure: UpdateFailure, message: String)?
+    /// 一次检查正在进行；已有更新在提示时自动检查不改状态，靠它防止重复发起
+    private var checkInFlight = false
+    /// 自动检查的代次：重新安排或关闭时加一，之前排好的首次检查发现代次变了就不再执行
+    private var scheduleGeneration = 0
 
     let apiURL: URL
     /// 当前运行的版本；直接运行构建产物（没有 Info.plist）时为 nil，此时跳过检查
@@ -59,6 +80,8 @@ final class ReleaseUpdater: NSObject, ObservableObject {
     private let showWindowOnUpdate: Bool
     private let reopenMode: String
     private let injectedFault: String
+    /// 演练用：缩短自动检查的间隔（秒），用来验证定时检查遇到断网时的表现；正常运行时不设置
+    private let debugRepeatInterval: TimeInterval?
 
     private enum Kind {
         static let checksum = "checksum"
@@ -75,6 +98,7 @@ final class ReleaseUpdater: NSObject, ObservableObject {
         reopenMode = env["BARDESK_UPDATE_REOPEN"] == "exec" ? "exec" : "open"
         let fault = env["BARDESK_UPDATE_FAULT"] ?? ""
         injectedFault = ["swap", "post-swap"].contains(fault) ? fault : ""
+        debugRepeatInterval = env["BARDESK_UPDATE_REPEAT"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 20
         configuration.timeoutIntervalForResource = 600
@@ -85,6 +109,7 @@ final class ReleaseUpdater: NSObject, ObservableObject {
 
     /// 启动后的静默检查：`initialDelay` 秒后一次，之后每 6 小时一次
     func startAutomaticChecks(enabled: Bool) {
+        scheduleGeneration += 1
         timer?.cancel()
         timer = nil
         guard enabled else {
@@ -93,11 +118,15 @@ final class ReleaseUpdater: NSObject, ObservableObject {
         }
         let debugNow = ProcessInfo.processInfo.environment["BARDESK_UPDATE_NOW"] == "1"
         let first = debugNow ? 1.0 : Self.initialDelay
+        let generation = scheduleGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + first) { [weak self] in
-            self?.check(reason: debugNow ? "debug-startup" : "startup")
+            // 这 10 秒里关掉了自动检查，或者重新安排过：这一次不再执行
+            guard let self, generation == self.scheduleGeneration else { return }
+            self.check(reason: debugNow ? "debug-startup" : "startup")
         }
         let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + first + Self.repeatInterval, repeating: Self.repeatInterval, leeway: .seconds(60))
+        let repeatEvery = debugRepeatInterval ?? Self.repeatInterval
+        timer.schedule(deadline: .now() + first + repeatEvery, repeating: repeatEvery, leeway: .seconds(60))
         timer.setEventHandler { [weak self] in self?.check(reason: "schedule") }
         timer.resume()
         self.timer = timer
@@ -137,7 +166,7 @@ final class ReleaseUpdater: NSObject, ObservableObject {
     // MARK: - 检查
 
     private func check(reason: String) {
-        guard !state.isBusy else { return }
+        guard !checkInFlight, !state.isBusy else { return }
         guard let currentVersion else {
             Log.info("update check skipped: version unknown (not running from an app bundle)")
             if reason == "manual" {
@@ -145,38 +174,54 @@ final class ReleaseUpdater: NSObject, ObservableObject {
             }
             return
         }
-        state = .checking
+        // 已经有更新在提示时：自动检查期间和检查失败后都保持原状态，菜单栏的提示点与首行不闪也不丢；
+        // 手动检查在偏好页显示「正在检查」，失败后同样回到原来的提示
+        let shown = state.available != nil ? state : nil
+        if shown == nil || reason == "manual" { state = .checking }
+        if reason == "manual" { lastCheckFailure = nil }
+        checkInFlight = true
         var request = URLRequest(url: apiURL)
         request.setValue("bardesk/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let task = session.dataTask(with: request) { [weak self] data, response, error in
-            DispatchQueue.main.async { self?.handleCheck(data: data, response: response, error: error) }
+            DispatchQueue.main.async { self?.handleCheck(data: data, response: response, error: error, shown: shown) }
         }
         task.resume()
     }
 
-    private func handleCheck(data: Data?, response: URLResponse?, error: Error?) {
+    /// 检查失败：之前已有更新在提示就保持它，否则进入失败态
+    private func failCheck(_ failure: UpdateFailure, _ message: String, shown: UpdateState?) {
+        if shown != nil { Log.info("update check failed (\(failure.rawValue)) while an update is shown: the prompt stays") }
+        lastCheckFailure = (failure, message)
+        state = UpdateState.afterFailedCheck(previous: shown, failure: failure, message: message)
+    }
+
+    private func handleCheck(data: Data?, response: URLResponse?, error: Error?, shown: UpdateState?) {
+        checkInFlight = false
         lastChecked = Date()
+        // 检查返回前用户已经开始下载或安装：这次检查的结果丢弃
+        guard UpdateState.acceptsCheckResult(in: state) else { return }
+        lastCheckFailure = nil
         if let error {
             // 网络异常静默记日志：自动检查不打扰用户，手动检查在偏好页显示原因
             Log.warn("update check failed (network): \(error.localizedDescription)")
-            state = .failed(.network, error.localizedDescription)
+            failCheck(.network, error.localizedDescription, shown: shown)
             return
         }
         guard let http = response as? HTTPURLResponse else {
             Log.warn("update check failed: no HTTP response")
-            state = .failed(.badResponse, "no HTTP response")
+            failCheck(.badResponse, "no HTTP response", shown: shown)
             return
         }
         guard http.statusCode == 200 else {
             Log.warn("update check failed: HTTP \(http.statusCode)")
-            state = .failed(.network, "HTTP \(http.statusCode)")
+            failCheck(.network, "HTTP \(http.statusCode)", shown: shown)
             return
         }
         guard let data, let release = try? JSONDecoder().decode(ReleaseInfo.self, from: data) else {
             Log.warn("update check failed: malformed release payload")
-            state = .failed(.badResponse, "malformed release payload")
+            failCheck(.badResponse, "malformed release payload", shown: shown)
             return
         }
         let current = currentVersion.map(String.init(describing:)) ?? "?"
@@ -188,7 +233,7 @@ final class ReleaseUpdater: NSObject, ObservableObject {
         guard let version = SemVer(release.tagName),
               let update = ReleasePicking.pick(assets: release.assets, version: version.description, notes: release.body ?? "") else {
             Log.warn("update check: release \(release.tagName) has no zip + sha256 pair")
-            state = .failed(.noCompatibleAsset, release.tagName)
+            failCheck(.noCompatibleAsset, release.tagName, shown: shown)
             return
         }
         let installable = UpdateInstaller.isInstallableLocation(UpdateInstaller.runningAppBundle())

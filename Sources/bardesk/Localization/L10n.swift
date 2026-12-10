@@ -46,7 +46,7 @@ enum L10nKey: String, CaseIterable {
     case menuSwitchSkin, menuQuickBackground
     case menuNextBackground, menuUpdateAvailable, menuCheckUpdates, menuCheckUpdatesFormat
     case menuUnlockWindow, menuLockWindow
-    case menuPreferences, menuOpenLog, menuQuit
+    case menuPreferences, menuOpenLog, menuQuit, menuCheckAuto, menuCheckManual
     case prefsWindowTitle, pickerWindowTitle, pickerTitle, pickerBody, pickerMain, pickerRecommended, pickerPoints, pickerRetina, pickerChoose
     case skinDial, skinMatrix
     case themeSolid, themeAuroraSoft, themeAurora, themeSynthwave, themeChrome, themeNebula, themeAbyss, themeDatastream
@@ -83,7 +83,7 @@ enum L10nKey: String, CaseIterable {
     case slideshowSection, slideshowOff, slideshow15m, slideshow30m, slideshow1h, slideshowOnWake, slideshowThemes, slideshowAllHint
     case demotedLowPower, demotedReduceMotion, demotedNoShader
     // 软件更新
-    case updateSection, autoCheckUpdates, checkNow, checkingUpdate, upToDate, updateCheckFailed, lastCheckedNever, lastCheckedAt
+    case updateSection, autoCheckUpdates, checkNow, checkingUpdate, upToDate, updateCheckFailed, lastCheckedNever, lastCheckedAt, lastCheckedFailed
     case updateWindowTitle, updateVersionFormat, releaseNotes, updateSizeFormat, updateDownloadAndInstall, updateLater
     case updateStageDownloading, updateStageVerifying, updateStageInstalling, updateReadOnlyHint, updateFailed, updateCurrentVersion
     case updateFoundFormat, updateOpenButton
@@ -134,6 +134,8 @@ struct L10nTable: Equatable {
         case .menuUpdateAvailable: return "发现新版本 %@ · 点击更新"
         case .menuCheckUpdates: return "检查更新…"
         case .menuCheckUpdatesFormat: return "检查更新…（当前 %@）"
+        case .menuCheckAuto: return "自动"
+        case .menuCheckManual: return "手动"
         case .menuUnlockWindow: return "解锁窗口（拖动 / 缩放）"
         case .menuLockWindow: return "重新锁定窗口位置"
         case .menuPreferences: return "偏好设置与布局…"
@@ -351,6 +353,7 @@ struct L10nTable: Equatable {
         case .updateCheckFailed: return "检查失败：%@"
         case .lastCheckedNever: return "尚未检查"
         case .lastCheckedAt: return "上次检查：%@"
+        case .lastCheckedFailed: return "上次检查：%@，没有成功（%@）"
         case .updateWindowTitle: return "更新 bardesk"
         case .updateVersionFormat: return "版本 %@"
         case .releaseNotes: return "更新内容"
@@ -395,6 +398,8 @@ struct L10nTable: Equatable {
         case .menuUpdateAvailable: return "Update available %@ · Click to install"
         case .menuCheckUpdates: return "Check for Updates…"
         case .menuCheckUpdatesFormat: return "Check for Updates… (now %@)"
+        case .menuCheckAuto: return "Auto"
+        case .menuCheckManual: return "Manual"
         case .menuUnlockWindow: return "Unlock Window (drag / resize)"
         case .menuLockWindow: return "Lock Window Again"
         case .menuPreferences: return "Preferences & Layout…"
@@ -612,6 +617,7 @@ struct L10nTable: Equatable {
         case .updateCheckFailed: return "Check failed: %@"
         case .lastCheckedNever: return "Not checked yet"
         case .lastCheckedAt: return "Last checked: %@"
+        case .lastCheckedFailed: return "Last check: %@, not successful (%@)"
         case .updateWindowTitle: return "Update bardesk"
         case .updateVersionFormat: return "Version %@"
         case .releaseNotes: return "Release Notes"

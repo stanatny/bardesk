@@ -42,6 +42,7 @@ enum BardeskDefaults {
 /// | `BARDESK_UPDATE_SHOW_WINDOW=1`（`BARDESK_UPDATE_WINDOW_CAPTURE=/path.png`） | 发现更新后打开更新窗口并自截 |
 /// | `BARDESK_UPDATE_FAULT=swap\|post-swap` | 让替换脚本在换包步骤注入失败，演练回滚 |
 /// | `BARDESK_UPDATE_REOPEN=exec` | 替换脚本直接运行新版的可执行文件（继承调试环境），而不是 `open` |
+/// | `BARDESK_UPDATE_REPEAT=3` | 把自动检查的间隔缩成 3 秒（验证定时检查断网时提示不丢） |
 /// | `BARDESK_DEFAULTS_SUITE=name` | 使用独立的 UserDefaults 套件，调试运行不读写用户真实设置 |
 /// | `BARDESK_APP_VERSION=0.2.0` | 顶栏的版本标签按它显示（直接运行构建产物时读不到 App 包里的版本号） |
 /// | `BARDESK_PINNED=0\|1` | 本次运行的置顶状态（不写入设置） |
@@ -49,7 +50,7 @@ enum BardeskDefaults {
 /// | `BARDESK_METRICS_PROBE=1\|2` | 无界面采集验收：为宽屏全量组件采样后写日志退出；`=2` 时中途切到经典 5 格，验证停用组件即停采样 |
 /// | `BARDESK_EXIT_AFTER=10` | 到点自动退出（配合自截，避免调试实例常驻） |
 /// | `BARDESK_L10N_PROBE=1`（`BARDESK_L10N_PROBE_DIR=/dir`） | 同一进程内中 → 英 → 中切换，打印菜单标题并截窗；须配合 `BARDESK_DEFAULTS_SUITE` |
-/// | `BARDESK_SELF_CAPTURE=/path.png` | 启动后自截真实窗口（`BARDESK_CAPTURE_DELAY` 秒后，默认 3） |
+/// | `BARDESK_SELF_CAPTURE=/path.png` | 启动后自截真实窗口（`BARDESK_CAPTURE_DELAY` 秒后，默认 3；状态栏图标自截 `BARDESK_STATUS_ICON_CAPTURE` 也按这个延迟） |
 /// | `BARDESK_PREFS_CAPTURE=/path.png`（`BARDESK_PREFS_TAB=widgets\|canvas\|general`，`BARDESK_PREFS_SCROLL=bottom`） | 自截偏好设置页 |
 struct LaunchOverrides {
     let layout: LayoutMode?

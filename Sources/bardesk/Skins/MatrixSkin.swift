@@ -1080,8 +1080,14 @@ struct MatrixSkinPage: View {
         switch id {
         case .clock:
             let e = entry()
-            Readout(value: String(format: "%02d:%02d", e.hour, e.minute), unit: "", color: MatrixPalette.clockWhite, numberSize: num, alignment: .leading, matrixStyle: true)
-                .equatable()
+            // 长条屏：舞台里已经是点阵时钟，读数区放 24 小时标尺（v0.1.2 的排法），不再把时间写第二遍
+            if !isRegular {
+                Ruler24(hour: e.hour, minute: e.minute, labelSize: axisSize)
+                    .equatable()
+            } else {
+                Readout(value: String(format: "%02d:%02d", e.hour, e.minute), unit: "", color: MatrixPalette.clockWhite, numberSize: num, alignment: .leading, matrixStyle: true)
+                    .equatable()
+            }
         case .cpu:
             Readout(value: String(format: "%.0f", s.cpuTotal * 100), unit: "%", color: MatrixPalette.loadColor(for: s.cpuTotal), numberSize: num, alignment: .leading, matrixStyle: true)
                 .equatable()

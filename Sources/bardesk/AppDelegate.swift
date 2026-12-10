@@ -310,6 +310,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let checkTitle = updater.currentVersion.map { t.f(.menuCheckUpdatesFormat, "v\($0)") } ?? t.t(.menuCheckUpdates)
         let check = NSMenuItem(title: checkTitle, action: #selector(checkUpdatesAction), keyEquivalent: "")
         check.target = self
+        // 设计板 05：行尾的「自动」。原生菜单项自带的 badge（macOS 14 起）；关闭自动检查时写「手动」
+        check.badge = NSMenuItemBadge(string: settings.autoCheckUpdates ? t.t(.menuCheckAuto) : t.t(.menuCheckManual))
         menu.addItem(check)
         let prefs = NSMenuItem(title: t.t(.menuPreferences), action: #selector(openPreferences), keyEquivalent: ",")
         prefs.target = self
@@ -417,7 +419,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$autoCheckUpdates
             .dropFirst()
             .receive(on: RunLoop.main)
-            .sink { [weak self] enabled in self?.updater.startAutomaticChecks(enabled: enabled) }
+            .sink { [weak self] enabled in
+                guard let self else { return }
+                self.updater.startAutomaticChecks(enabled: enabled)
+                // 菜单里「检查更新…」行尾的「自动 / 手动」跟着变
+                self.rebuildMenu()
+            }
             .store(in: &cancellables)
         NotificationCenter.default.publisher(for: .bardeskShowUpdateWindow)
             .receive(on: RunLoop.main)
@@ -723,7 +730,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // BARDESK_STATUS_ICON_CAPTURE=/path.png：自截状态栏图标（核对更新提示点）。
         // 菜单栏图标的窗口归系统的菜单栏进程所有，按本进程列不出来；只截图标自身那一小块屏幕。
         if let out = env["BARDESK_STATUS_ICON_CAPTURE"] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            // BARDESK_CAPTURE_DELAY 可推迟到指定秒数再截（默认 3 秒），用来截之后发生的事
+            let delay = Double(env["BARDESK_CAPTURE_DELAY"] ?? "") ?? 3
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self, let button = self.statusItem.button, let window = button.window else { return }
                 let anchor = window.convertToScreen(button.convert(button.bounds, to: nil)).insetBy(dx: -2, dy: -2)
                 let mainHeight = NSScreen.screens[0].frame.height

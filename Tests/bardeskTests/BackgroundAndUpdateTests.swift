@@ -93,6 +93,27 @@ struct ReleasePickingTests {
         #expect(update.notes == "notes")
     }
 
+    @Test("检查失败时的状态：已有更新在提示就保持它，否则才是失败态")
+    func failedCheckKeepsShownUpdate() throws {
+        let update = try #require(ReleasePicking.pick(
+            assets: [asset("bardesk-0.2.0-macOS-arm64.zip"), asset("bardesk-0.2.0-macOS-arm64.zip.sha256")],
+            version: "0.2.0", notes: ""
+        ))
+        // 后台每 6 小时查一次，断网时不能把已经检出的更新提示擦掉（菜单栏提示点与首行会跟着消失）
+        #expect(UpdateState.afterFailedCheck(previous: .available(update), failure: .network, message: "offline") == .available(update))
+        #expect(UpdateState.afterFailedCheck(previous: .needsInstallableLocation(update), failure: .network, message: "offline") == .needsInstallableLocation(update))
+        // 没有更新在提示、或之前是别的状态：照常进入失败态
+        #expect(UpdateState.afterFailedCheck(previous: nil, failure: .network, message: "offline") == .failed(.network, "offline"))
+        #expect(UpdateState.afterFailedCheck(previous: .upToDate(version: "v0.1.2"), failure: .network, message: "offline") == .failed(.network, "offline"))
+        // 检查返回前已经开始下载或安装：结果丢弃，不改状态
+        #expect(!UpdateState.acceptsCheckResult(in: .downloading(received: 10, total: 100)))
+        #expect(!UpdateState.acceptsCheckResult(in: .verifying))
+        #expect(!UpdateState.acceptsCheckResult(in: .installing))
+        #expect(UpdateState.acceptsCheckResult(in: .checking))
+        #expect(UpdateState.acceptsCheckResult(in: .available(update)))
+        #expect(UpdateState.acceptsCheckResult(in: .idle))
+    }
+
     @Test("没有 zip 或没有同名校验和都不能装")
     func refusesWithoutPair() {
         #expect(ReleasePicking.pick(assets: [asset("bardesk-0.2.0-macOS-arm64.dmg")], version: "0.2.0", notes: "") == nil)

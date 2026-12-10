@@ -434,12 +434,19 @@ private struct GeneralTab: View {
                         Spacer()
                     }
                 }
-                Text(l10n.f(.lastCheckedAt, updater.lastChecked?.formatted(date: .abbreviated, time: .shortened) ?? l10n.t(.lastCheckedNever)))
+                Text(lastCheckedText)
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// 「上次检查」一行：检查没有成功时带上原因（已有更新在提示时状态行不变，靠这一行说明）
+    private var lastCheckedText: String {
+        let when = updater.lastChecked?.formatted(date: .abbreviated, time: .shortened) ?? l10n.t(.lastCheckedNever)
+        guard let failure = updater.lastCheckFailure else { return l10n.f(.lastCheckedAt, when) }
+        return l10n.f(.lastCheckedFailed, when, UpdateFailure.text(failure.failure, detail: failure.message, table: l10n))
     }
 
     private var updateStatusText: String {
