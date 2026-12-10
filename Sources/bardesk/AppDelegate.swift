@@ -7,6 +7,9 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
+    private var statusMenu: NSMenu?
+    private var statusMenuIsTracking = false
+    private var debugStatusMenuCaptureCount = 0
     private let binder = DisplayBinder()
     private let metrics = MetricsService()
     private let network = NetworkStatusService()
@@ -181,7 +184,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.menu = nil
         if let button = statusItem.button {
+            button.setAccessibilityLabel("bardesk")
+            button.target = self
+            button.action = #selector(openStatusMenu(_:))
+            button.sendAction(on: [.leftMouseDown, .rightMouseDown])
             applyMenubarIcon(for: button.effectiveAppearance)
             // 多屏菜单栏外观各异时 KVO 会短时间连发，做轻量防抖避免重复读图与刷日志
             appearanceObserver = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] button, _ in
@@ -192,6 +200,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         rebuildMenu()
+        Log.info("status menu button action=\(statusItem.button?.action.map(NSStringFromSelector) ?? "none")")
+    }
+
+    @objc private func openStatusMenu(_ button: NSStatusBarButton) {
+        guard let menu = statusMenu else { return }
+        let click: NSPoint?
+        switch NSApp.currentEvent?.type {
+        case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp:
+            click = NSEvent.mouseLocation
+        default:
+            click = nil
+        }
+        presentStatusMenu(menu, from: button, clickLocation: click)
+    }
+
+    private func presentStatusMenu(_ menu: NSMenu, from button: NSStatusBarButton, clickLocation: NSPoint? = nil) {
+        guard !statusMenuIsTracking, let buttonWindow = button.window else { return }
+        statusMenuIsTracking = true
+        button.highlight(true)
+        defer {
+            button.highlight(false)
+            statusMenuIsTracking = false
+        }
+        let frame = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
+        let fallback = StatusMenuAnchor.fallbackLocation(buttonFrame: frame, clickLocation: clickLocation)
+        Log.info("status menu anchor mode=\(fallback == nil ? "button" : "click") button=\(NSStringFromRect(frame)) click=\(clickLocation.map(NSStringFromPoint) ?? "none")")
+        if let directory = ProcessInfo.processInfo.environment["BARDESK_STATUS_MENU_CAPTURE_DIR"] {
+            debugStatusMenuCaptureCount += 1
+            let path = URL(fileURLWithPath: directory).appendingPathComponent("status-menu-\(debugStatusMenuCaptureCount).png").path
+            let timer = Timer(timeInterval: 0.8, repeats: false) { _ in
+                MainActor.assumeIsolated {
+                    self.captureStatusMenuAlignment(buttonFrame: frame, to: path)
+                    menu.cancelTracking()
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+        }
+        if let fallback {
+            // 菜单栏图标可能被代理显示；此时以真实点击位置替代旧按钮窗口的位置。
+            menu.popUp(positioning: nil, at: fallback, in: nil)
+        } else {
+            let bottom = button.isFlipped ? button.bounds.maxY : button.bounds.minY
+            menu.popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: bottom), in: button)
+        }
     }
 
     private func scheduleMenubarIconUpdate(for appearance: NSAppearance) {
@@ -360,7 +412,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitItem.target = self
         menu.addItem(quitItem)
 
-        statusItem.menu = menu
+        // 独立保存菜单，避免系统沿用图标重排前的自动弹出位置。
+        statusMenu = menu
     }
 
     private func addAutoSwitchItem(to menu: NSMenu, kind: WallpaperKind, profile: DisplayProfile) {
@@ -778,11 +831,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let out = env["BARDESK_MENU_CAPTURE"] {
             let target = env["BARDESK_MENU_TARGET"] ?? "root"
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                guard let self, let button = self.statusItem.button, let window = button.window else { return }
+                guard let self, let button = self.statusItem.button, button.window != nil else { return }
                 let menu: NSMenu
                 if target == "root" {
-                    menu = self.statusItem.menu ?? NSMenu()
-                } else if let submenu = Self.findSubmenu(titled: target, in: self.statusItem.menu) {
+                    menu = self.statusMenu ?? NSMenu()
+                } else if let submenu = Self.findSubmenu(titled: target, in: self.statusMenu) {
                     menu = submenu
                 } else {
                     Log.warn("menu capture: no submenu titled \(target)")
@@ -797,9 +850,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
                 RunLoop.main.add(timer, forMode: .common)
-                let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
                 Log.info("menu capture: popping up \(target) with \(menu.items.count) items")
-                menu.popUp(positioning: nil, at: NSPoint(x: anchor.minX, y: anchor.minY), in: nil)
+                if target == "root" { button.performClick(nil) }
+                else { self.presentStatusMenu(menu, from: button) }
                 Log.info("menu capture: tracking ended")
             }
         }
@@ -895,13 +948,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 打印状态栏菜单的顶层标题（验证菜单随语言设置即时重建）
     private func logMenuTitles(phase: String) {
-        let titles = statusItem.menu?.items.map { $0.title.isEmpty ? "-" : $0.title } ?? []
+        let titles = statusMenu?.items.map { $0.title.isEmpty ? "-" : $0.title } ?? []
         Log.info("menu titles [\(phase)] lang=\(settings.resolvedLanguage == .zhHans ? "zh-Hans" : "en"): \(titles.joined(separator: " | "))")
     }
 
     /// 语言回归经过用户实际点击的菜单 action，避免只验证设置赋值。
     private func selectLanguageFromMenu(_ language: AppLanguage) {
-        for item in statusItem.menu?.items ?? [] {
+        for item in statusMenu?.items ?? [] {
             guard let submenu = item.submenu,
                   let index = submenu.items.firstIndex(where: {
                       $0.action == #selector(switchLanguage(_:)) && ($0.representedObject as? String) == language.rawValue
@@ -944,6 +997,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         Self.writePNG(image, to: path, label: "menu")
+    }
+
+    /// 将菜单与图标放在同一张真实屏幕截图里，核对实际点击后的锚点。
+    private func captureStatusMenuAlignment(buttonFrame: NSRect, to path: String) {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
+              let entry = list.first(where: {
+                  ($0[kCGWindowOwnerPID as String] as? Int) == Int(ProcessInfo.processInfo.processIdentifier)
+                      && ($0[kCGWindowLayer as String] as? Int) == Self.menuWindowLevel
+              }), let bounds = entry[kCGWindowBounds as String] as? [String: CGFloat],
+              let x = bounds["X"], let y = bounds["Y"], let width = bounds["Width"], let height = bounds["Height"],
+              let primary = NSScreen.screens.first else { return }
+        let menuFrame = CGRect(x: x, y: y, width: width, height: height)
+        let iconFrame = CGRect(x: buttonFrame.minX, y: primary.frame.maxY - buttonFrame.maxY,
+                               width: buttonFrame.width, height: buttonFrame.height)
+        let region = menuFrame.union(iconFrame).insetBy(dx: -6, dy: -6)
+        Log.info("status menu captured bounds=\(NSStringFromRect(menuFrame)) icon=\(NSStringFromRect(iconFrame))")
+        guard let image = bd_create_screen_image(region)?.takeRetainedValue() else { return }
+        Self.writePNG(image, to: path, label: "status menu alignment")
     }
 
     /// 弹出菜单的窗口层级（NSPopUpMenuWindowLevel）

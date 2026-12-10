@@ -23,8 +23,16 @@
 - **更新器不会提示任何预发布版**：它只看 `/releases/latest`（GitHub 只返回最新的非预发布版），并过滤 `prerelease == true`。所以装着正式版的用户不会被推到 Alpha；装着 Alpha 的机器在各个 Alpha 之间要手动下载安装，等正式版发布后会正常收到更新提示。
 - **发 Alpha 的步骤**：确认开发分支构建与测试通过 → 本地预演 `./scripts/package.sh && ./scripts/package-dmg.sh` → `git tag -a v0.2.0-alpha.N -m "bardesk v0.2.0-alpha.N — <一句话>" && git push origin v0.2.0-alpha.N` → 立即建立 Pre-release 条目（上述兼容路径）→ 等 Actions → 按第 6 节第 5 步回收校验，并确认 Pre-release 标记。
 - **发出去过的 Alpha 不重用序号**：修好后发下一个序号；要撤回就按第 6 节删除 Release 与 tag。构建失败、没有产生 Release 的 tag 可以删除后重打同一个序号。
-- **Release 页面的说明用英文**：`.github/release-notes-prerelease.md` 是英文模板（单硕 2026-12-10 要求 Release 页面统一英文）；正式版的说明仍由 GitHub 从提交自动生成（英文）。
+- **Release 页面的说明用英文**：Alpha 使用 `.github/release-notes-prerelease.md`；正式版使用当次维护的英文说明，本次为 `.github/release-notes-v0.2.0.md`。当前 CI 会先生成提交说明，回收验收后写入最终版本。
 - **打 tag 之前先在本地预演**（第 6 节第 2 步），并从预演包里启动一次。工作流的改动生效之后，还可以用手动触发（`workflow_dispatch`）在 runner 上做一次只构建不发布的预检；**生效之前不要手动触发**，旧的流程会直接拿分支名去建 Release（2026-12-10 误触发过一次，已及时取消，发布那一步没有执行）。
+
+### 1.2 正式版本与推广为 Latest
+
+- 正式版使用 `MAJOR.MINOR.PATCH` 三段号：不兼容变化递增 MAJOR，兼容的新功能递增 MINOR，兼容修复递增 PATCH。Alpha 去掉预发布后缀才是对应正式版，例如 `0.2.0-alpha.4 < 0.2.0`。已正式发布的版本不重用 tag，后续修复递增版本。
+- 正式 tag 只从 `main` 创建。合入与发布须有用户明确授权；本次授权为 D-046，发布前先处理菜单定位反馈，同步 README 和实际截图。M3 与目标机器复测的未完成状态单独记录，不能因获准正式发布就标为已通过。
+- 旧 CI 会直接创建公开 Release。为避免尚未验收的包被应用内更新器发现，本次在推送 `v0.2.0` 后立即创建公开临时条目：`gh release create v0.2.0 --verify-tag --prerelease --latest=false --target main --notes-file <构建中说明>`。CI 通过既有同名附件上传分支补齐四个文件。
+- CI 成功后回收 DMG、ZIP 和两份校验和，核对版本字段、源码修订、包标识、arm64、严格签名、图标、Applications 链接及实际启动。全部通过后执行 `gh release edit v0.2.0 --prerelease=false --latest=true --notes-file .github/release-notes-v0.2.0.md`，再核对 `/releases/latest` 指向 v0.2.0。从创建到推广的中间状态不交付为正式下载结果。
+- 不依赖草稿保留未发布状态，也不手动触发当前工作流。推广前如有失败，停止推广并修正；正式发出后的修复使用下一个版本号。
 
 ## 2. 脚本
 
@@ -63,7 +71,7 @@
 
 步骤：checkout → `swift --version` → `astral-sh/setup-uv@v5` 安装 uv → `uvx --from dmgbuild dmgbuild --version` 预热 → `./scripts/package.sh` + `./scripts/package-dmg.sh` → `gh release create` 上传 `dist/*.zip *.dmg *.sha256`（tag 已存在 Release 时改为 upload --clobber）。
 
-**当前工作流不会自动标记预发布，手动触发也会执行发布。** 本机令牌没有 `workflow` 权限，暂不修改该文件；Alpha 按第 1.1 节先建立公开 Pre-release 条目，再让工作流补齐附件。不要用手动触发当只构建预检。
+**当前工作流不会自动标记预发布，手动触发也会执行发布。** 本机令牌没有 `workflow` 权限，暂不修改该文件；Alpha 按第 1.1 节、正式版按第 1.2 节先建立非 Latest 的 Pre-release 条目，再让工作流补齐附件。正式版回收验收后才推广，不用手动触发当只构建预检。
 
 已踩过并已固化的 runner 约束（不要改回去）：
 - runner 用 `macos-latest`。`macos-14` 已不可用（报 "configuration 'macos-14-arm64-us-default' is not supported"）。
@@ -81,18 +89,19 @@
 - 客户端的校验顺序：SHA-256 → `ditto -x -k` 解压 → `CFBundleIdentifier` → `CFBundleShortVersionString` 等于发布版本 → `codesign --verify --deep --strict` → 签名身份与运行中的应用一致（identifier、team identifier、签名类型）→ 运行位置可写。
 - 第 1 节「版本号三处一致」因此多了一层含义：`CFBundleShortVersionString` 必须等于 tag 去掉 `v`，否则更新包会被拒。
 - ad-hoc 签名的应用带着下载隔离标记启动时会被 Gatekeeper 拦下（M2 演练有实测截图）。替换脚本在全部校验通过之后去掉新版的隔离标记。**将来若改为 Developer ID 签名并公证，要去掉这一步，并把签名身份比对收紧到 team identifier**（见 `DECISIONS.md` D-034）。
-- 端到端演练：`./scripts/update-drill.sh`，核对 `python3 scripts/verify-update-drill.py build/update-drill`。发版前除了第 6 节的回收校验，还要在装着上一个正式版的机器上实际点一次「检查更新…」。
+- 端到端演练：`./scripts/update-drill.sh`，核对 `python3 scripts/verify-update-drill.py build/update-drill`。模拟旧版本号的副本用于测试替换与回滚，不证明真正的旧版具备更新器。
+- v0.1.x 没有更新器，需手动安装 v0.2.0 一次。本次正式版推广后，从隔离运行的真实 Alpha.4 包使用「检查更新」验证可检出 v0.2.0；后续正式发布沿用上一可更新版本做实测。
 
 ## 6. 发版步骤（维护者）
 
-1. 确认 `dev` 上要发的提交已通过：`swift build -c release` 零错误、本地 `./scripts/install.sh` 真机可运行、菜单栏与副屏显示正常。
+1. 确认候选提交构建、回归和真实启动通过，菜单栏与仪表盘显示正常；正式候选经明确授权合入 `main`。预演从解包副本启动，不为发版覆盖维护者日常安装。
 2. 本地预演：`./scripts/package.sh && ./scripts/package-dmg.sh`，挂载 DMG 检查图标与 Applications 快捷方式存在。
-3. 打 tag 并推送：`git tag -a vX.Y.Z -m "bardesk vX.Y.Z — <一句话>" && git push origin vX.Y.Z`。
+3. 从 `main` 创建并推送带注释的正式 tag：`git tag -a vX.Y.Z -m "bardesk vX.Y.Z — <一句话>" && git push origin vX.Y.Z`；立即按第 1.2 节建立临时 Pre-release。Alpha 另按第 1.1 节处理。
 4. 等待 Actions：`gh run watch <id> --exit-status`，然后 `gh release view vX.Y.Z`。
 5. 回收校验：`gh release download vX.Y.Z` → `shasum -a 256 -c *.sha256` → `hdiutil attach` 检查 `bardesk.app/Contents/Resources/AppIcon.icns`、`Contents/Info.plist` 版本号、`codesign -dv` 为 ad-hoc。
-6. 以上任一失败：删除 Release 与 tag（`gh release delete` + `git push :refs/tags/...`），修复后重新打同一版本号；不要发一个"已知有缺陷"的版本号再去补。
+6. 推广前任一失败都停止成为 Latest，修正后重新验收。全部通过后按第 1.2 节推广正式版并验证真实 Alpha 的更新入口；已正式发出的 tag 不重用，后续修复递增版本。
 
-当前状态：稳定基线为 `v0.1.2`（Latest）；`v0.2.0-alpha.1`、`v0.2.0-alpha.2` 为已发布的 Pre-release。`v0.2.0-alpha.3` 与 `v0.2.0-alpha.4` 已在开发分支发布为 Pre-release，Alpha.4 提交为 `aea6f351`，回收校验通过；正式版仍从 `main` 打 tag。
+当前状态：`v0.2.0` 按 D-046 准备正式发布，先修正菜单定位；尚未发布或推广。稳定基线仍为 `v0.1.2`（Latest）；`v0.2.0-alpha.1`、`v0.2.0-alpha.2` 为已发布的 Pre-release。`v0.2.0-alpha.3` 与 `v0.2.0-alpha.4` 已在开发分支发布为 Pre-release，Alpha.4 提交为 `aea6f351`，回收校验通过；正式版仍从 `main` 打 tag。
 
 ## 7. 变更本文的时机
 

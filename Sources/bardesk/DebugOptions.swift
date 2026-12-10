@@ -57,6 +57,7 @@ enum BardeskDefaults {
 /// | `BARDESK_FRAME_CAPTURE_DIR=/dir`（`BARDESK_FRAME_CAPTURE_COUNT=33`、`BARDESK_FRAME_CAPTURE_FPS=4`） | 从启动 1 秒后开始按指定帧率自截真实窗口，用于核对背景确实在动 |
 /// | `BARDESK_MOTION_DIAGNOSTICS=1` | 每秒记录 Metal 绘制次数、场景时钟和窗口可见性，不自动截图 |
 /// | `BARDESK_ABOUT_CAPTURE=/path.png` | 打开 About 窗口并自截版本信息 |
+/// | `BARDESK_STATUS_MENU_CAPTURE_DIR=/dir` | 每次实际点击图标后自截图标与菜单，并自动收起菜单 |
 /// | `BARDESK_SELF_CAPTURE=/path.png` | 启动后自截真实窗口（`BARDESK_CAPTURE_DELAY` 秒后，默认 3；状态栏图标自截 `BARDESK_STATUS_ICON_CAPTURE` 也按这个延迟） |
 /// | `BARDESK_PREFS_CAPTURE=/path.png`（`BARDESK_PREFS_TAB=widgets\|canvas\|general`，`BARDESK_PREFS_SCROLL=bottom`） | 自截偏好设置页 |
 struct LaunchOverrides {

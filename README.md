@@ -2,125 +2,136 @@
 
 **English | [简体中文](README.zh-CN.md)**
 
-Turn any display — an ultra-wide strip monitor under your main screen, or the main screen itself — into a always-on-top system dashboard with two switchable skins, per-display themes, and a global show/hide hotkey.
+An always-on-top system dashboard for your Mac. Put it on an ultra-wide strip monitor or a regular display, choose a skin and wallpaper, and show or hide it with one shortcut.
 
-![Skin A · Dial on a 1920×480 strip display](docs/assets/readme/skin-a-strip.png)
+**v0.2.0** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.0/bardesk-0.2.0-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.0/bardesk-0.2.0-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.0)
+
+Requires an **Apple Silicon Mac with macOS 14 or later**. Developed by **Stan Shan**.
+
+Screenshots below show the native app with sample metrics.
+
+![Dial Desk on a 1920×480 strip display](docs/assets/readme/skin-a-strip.png)
 
 ## Highlights
 
-- **Works on any display.** Auto-detects an ultra-wide strip (1920×480 or any ≥ 4:1 panel) or pick a screen on first launch; the choice is remembered per display.
-- **Two skins, one data set.**
-  - **Skin A · Dial** — 12-hour 3-hand analog clock (smooth Core Animation sweep + 24-hour outer day-progress ring), radial per-core CPU gauge, isometric memory stack, concentric disk arcs, dual-curve network chart.
-  - **Skin B · Matrix** — dot-matrix clock with 24-hour ruler, 14-row LED CPU bars, DIMM-tray memory cells, 100-cell disk grid, 30-bar network chart.
-- **Skins and backgrounds are independent.** Solid color or any of 12 bundled themes — Nebula, Aurora, Soft Aurora, Synthwave, Chrome Flow, Abyss, Datastream, Solar Corona, Cyber Night, Arctic Glacier, Amethyst Dust, Jade Mist — picked from a thumbnail gallery, or an image of your own; saved per display.
-- **Separate dynamic and still wallpapers.** Dynamic has four backgrounds: Flowing Aurora, Cosmic Nebula, Solar Corona and Ocean Glow, plus local video playback. Bundled artwork supplies their texture; local deformation, light and material changes create the animation. The four-background set is under visual review. Still has the bundled photo themes, solid color and your own image. Each type remembers its own selection and rotation settings per display. Auto-switch stays within the selected type, with sequential or shuffle order and 15 / 30 / 60 minute, wake or custom 10-second–24-hour intervals. Dynamic scenes freeze under low power or Reduce Motion and pause while hidden or asleep.
-- **Pinned on top.** The dashboard covers the whole display, including the menu bar and Dock, and stays above other apps. Toggle "Stay on top" off to use it as a normal window.
-- **Global hotkey.** `⌥ Esc` (configurable) shows or hides the dashboard from any app.
-- **Live metrics, low footprint.** Clock, per-core CPU, unified memory, network status and throughput, disk, GPU, battery, thermals + power, and power history — nine widgets in all. The combined thermal tile includes fan speed and temperature zones; the history tile shows a 30-second power trend. Enable only what you need and only those are sampled. Load-colored elements turn green → yellow → red at 60 % / 85 %.
-- **Silent updates.** bardesk checks GitHub Releases in the background and never posts system notifications: a small dot on the menu bar icon and a highlighted menu item appear when a new version is ready. The download is verified against its checksum and code signature, swapped in atomically, and rolled back automatically if the swap fails.
-- **Native, lightweight build.** Pure Swift (SwiftUI + AppKit), Swift Package, no Xcode project, no third-party runtime dependencies. Runs on Apple Silicon Macs with macOS 14 or later.
+- **Two skins.** Dial Desk uses analog gauges and a smooth three-hand clock. Dot Matrix uses LED bars, grids and a dot-matrix clock with a 24-hour ruler. Both show the same metrics.
+- **Nine widgets.** Clock, CPU, Memory, Network, Storage, GPU, Battery, Thermals & Power, and Power History. Thermals & Power combines temperature zones, fan speed, live power and thermal pressure; Power History shows a 30-second trend. Only enabled widgets are sampled.
+- **Custom layouts.** Start with a preset or choose Custom, then toggle widgets, change their order and column spans, and set the grid and scale. Disabled widgets stay in the editor so you can add them back.
+- **Four dynamic wallpapers.** Flowing Aurora, Cosmic Nebula, Solar Corona and Ocean Glow, including a drifting galaxy, a planet and comet, and a swimming whale with fish. Still wallpapers have a separate gallery of 12 bundled themes, solid color and your own image. Local video playback is also supported.
+- **Independent auto-switching.** Dynamic and Still remember separate selections and rotation settings per display. Choose sequential or shuffle order, a subset of bundled wallpapers, and an interval. Still images have an adjustable 0–10 second crossfade.
+- **Display and window controls.** Pick a display, cover it or use a custom canvas, dock to any of nine positions, and unlock the window to drag or resize it. Keep on Top and the global `⌥ Esc` shortcut control visibility.
+- **English and 简体中文.** Switch immediately from Language. A dedicated About window shows the app version, build and developer.
+- **Silent updates.** New stable releases appear as a menu-bar indicator, without system notifications. Downloads are verified before replacement, with rollback if installation fails.
 
-![Skin B · Matrix on a strip display](docs/assets/readme/skin-b-strip.png)
+![Dot Matrix on a strip display](docs/assets/readme/skin-b-strip.png)
 
-## Download & install
+## Layouts and widgets
 
-Prebuilt builds are published on the [Releases](https://github.com/stanatny/bardesk/releases) page: a `.dmg` with the classic drag-to-Applications window, plus a plain `.zip` (`bardesk-<version>-macOS-arm64.*`).
+Four presets cover common arrangements: **Lite (4)**, **Classic (5)**, **Developer (6)** and **Wide 4×2 Full**. Custom mode keeps the current arrangement as a starting point. You can disable every widget to leave just the wallpaper, and the empty layout is preserved after restart.
 
-bardesk is **not signed with an Apple Developer certificate** and is not notarized. macOS will therefore block the first launch. This is expected and the app works normally once you allow it:
+The layout adapts to the display's aspect ratio. Regular displays use a large clock header above the widget grid; ultra-wide displays use a strip layout. Each display remembers its own widgets, order, spans, scale, skin, wallpaper and canvas geometry.
 
-1. Open the `.dmg` and drag `bardesk.app` to **Applications** (or unzip the `.zip` and move the app to Applications).
-2. Double-click `bardesk.app`. macOS shows a warning and refuses to open it — that is fine, it registers the attempt.
-3. Open **System Settings → Privacy & Security**, scroll to the **Security** section and click **Open Anyway** next to the bardesk message. Authenticate with your password (or Touch ID).
-4. Double-click `bardesk.app` again and confirm **Open**.
+<table>
+  <tr><th>Dial Desk · regular display</th><th>Dot Matrix · regular display</th></tr>
+  <tr>
+    <td><img src="docs/assets/readme/skin-a-regular.png" alt="Dial Desk with a clock header and widget grid" width="100%"></td>
+    <td><img src="docs/assets/readme/skin-b-regular.png" alt="Dot Matrix with a clock header and widget grid" width="100%"></td>
+  </tr>
+</table>
 
-You only do this once. On macOS 14 or older you can instead right-click the app and choose **Open**.
+Sensor availability depends on the Mac. Battery is hidden automatically on desktops unless explicitly enabled; unavailable readings appear as `—`. The network widget shows connection status and, when the driver provides byte counters, live upload and download rates.
 
-Once installed, bardesk keeps itself up to date: it checks for new releases 10 seconds after launch and then every 6 hours (turn it off in Preferences → General), and installs on request after a checksum and signature check. In-app updates need bardesk to live in a writable location such as Applications.
+## Wallpapers
 
-Alternative from Terminal (removes the download quarantine flag):
+Choose **Background → Dynamic wallpapers** or **Still wallpapers**. Skin and wallpaper are independent choices.
 
-```bash
-xattr -dr com.apple.quarantine /Applications/bardesk.app
+![The four dynamic wallpaper scenes](docs/assets/readme/wallpaper-scenes.png)
+
+**Auto-switch** is the first item in each wallpaper menu, separated from fixed wallpaper choices. It rotates bundled wallpapers within that type, never between Dynamic and Still. Choose 15 / 30 / 60 minutes, every wake, or a custom interval from 10 seconds to 24 hours; first use defaults to 15 minutes.
+
+Selecting a fixed wallpaper pauses that type's rotation. Turning Auto-switch back on restores its saved interval, order and selection. **Motion & Auto-switch…** opens the galleries and detailed settings, including still-image transition duration. Solid color, custom images and local video are selected individually; video loops on its own.
+
+Dynamic scenes freeze in Low Power Mode or with Reduce Motion enabled. Rendering pauses when the dashboard is hidden or the system is suspended.
+
+## Configure bardesk
+
+Click the menu-bar icon to open the controls:
+
+| Menu | What it controls |
+| --- | --- |
+| **Skin** | Dial Desk or Dot Matrix |
+| **Background** | Dynamic / Still galleries, fixed wallpapers and Auto-switch |
+| **Layout** | Presets and Custom mode |
+| **Widget Layout…** (`⌘ ,`) | Widget toggles, order, spans, grid and scale |
+| **Screens / Reselect Screen…** | Which display hosts the dashboard |
+| **Keep on Top / Unlock Window** | Window level, dragging and resizing |
+| **Language** | System, 简体中文 or English |
+| **Check for update / About bardesk** | Software updates, version and build information |
+
+The settings window has three tabs: **Widget Layout**, **Background & Screen**, and **General**. General contains launch at login, refresh interval, network display mode, language, hotkey and update settings.
+
+<table>
+  <tr><th>Custom widget layout</th><th>Wallpaper gallery and settings</th></tr>
+  <tr>
+    <td><img src="docs/assets/readme/custom-layout.png" alt="Custom layout editor with enabled and disabled widgets" width="100%"></td>
+    <td><img src="docs/assets/readme/wallpaper-gallery.png" alt="Wallpaper gallery with separate dynamic and still choices" width="100%"></td>
+  </tr>
+</table>
+
+## Install and update
+
+Download the [v0.2.0 DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.0/bardesk-0.2.0-macOS-arm64.dmg), open it and drag `bardesk.app` into **Applications**. The [ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.0/bardesk-0.2.0-macOS-arm64.zip) contains the same app. Checksums and release history are on [Releases](https://github.com/stanatny/bardesk/releases).
+
+Upgrading from v0.1.x? Install v0.2.0 manually once; v0.1.x did not include the in-app updater. Existing v0.2.0 Alpha installations can use **Check for update**.
+
+bardesk uses **ad-hoc signing**, without an Apple Developer certificate or notarization. If macOS blocks first launch:
+
+1. Try opening `bardesk.app` once.
+2. Open **System Settings → Privacy & Security** and choose **Open Anyway** beside bardesk.
+3. Authenticate and confirm **Open**.
+
+Once running, bardesk checks for stable releases 10 seconds after launch and every 6 hours. You choose when to install. It verifies the checksum, bundle version and code signature before replacing the app, and restores the previous copy if replacement fails. Keep the app in a writable location such as Applications. Automatic checks can be disabled in **General**; **Check for update** runs a manual check. Pre-releases are excluded.
+
+To verify a downloaded DMG, download its matching checksum file into the same folder and run:
+
+```sh
+shasum -a 256 -c bardesk-0.2.0-macOS-arm64.dmg.sha256
 ```
-
-> On macOS 15 (Sequoia) and later Apple removed the right-click → Open shortcut for unidentified apps; the **Open Anyway** button in System Settings is the official route. No Apple Developer account is needed on your side.
-
-## Getting started
-
-On first launch bardesk asks which display to cover (hover a row to flash that screen). After that it starts directly on the chosen display; it only asks again if that display is removed.
-
-Everything lives in the menu bar icon:
-
-- **Show / hide** — `⌥ Esc`
-- **Skin** — Dial or Matrix
-- **Background** — separate Dynamic and Still menus, each with *Auto-switch* above the fixed wallpapers. Picking a wallpaper pauses that type's rotation; enabling Auto-switch restores its saved interval, order and selection. *Motion & Auto-switch…* opens the galleries, video import and rotation settings
-- **Screen** — move the dashboard to another display, or *Choose display again…*
-- **Stay on top** — cover the menu bar and other apps, or behave like a normal window
-- **Language / 界面语言** — System, 简体中文 or English, applied immediately
-- **Check for update** — version information is in *About bardesk…*
-- **Widget Layout…** — `⌘ ,`, opens widget presets, Custom mode, widget toggles, order, column spans, grid and scaling. Background & Screen holds canvas and motion settings; General holds language, stay on top, launch at login, refresh interval, network mode, hotkey and software updates
-- **About bardesk** — app icon, version, build and developer information
-- **Quit**
-
-![Skin A on a regular display](docs/assets/readme/skin-a-regular.png)
-
-## Layouts
-
-**Strip layout (1920×480 and other ultra-wide panels)** — one row (or several) of equal cells. Four presets — Lite (4), Classic (5), Developer (6) and Wide 4×2 — plus an explicit Custom mode. Choose Custom to edit the current layout, enable any widget, drag enabled widgets into order, let one span two columns, or set the column and row counts by hand. Every available widget stays in the editor after it is disabled, so it can be added back. Turning off every widget keeps an empty Custom layout, including after restart.
-
-**Regular layout (standard displays)** — large clock header with day/week progress, then a grid that can hold all nine widgets.
-
-**Custom canvas** — instead of covering the whole display, dock a window of a given size to any of nine anchor points, with an offset and a corner radius. Unlock it to drag or resize, lock it again, and the position is remembered per display.
-
-The layout is chosen automatically from the display's aspect ratio and can be forced in Preferences. Content scales with the display height, so the same dashboard reads well on 1× low-DPI panels and on Retina screens; a 75 %–200 % scale override is available per display.
-
-![Skin B on a regular display](docs/assets/readme/skin-b-regular.png)
-
-## Network cell
-
-The network cell shows the system connection state — Wi-Fi, wired, cellular, other, waiting, or offline — driven by `NWPathMonitor`, so it reacts instantly when you connect or disconnect.
-
-Where the operating system reports interface byte counters, the cell also draws live download/upload charts (64-bit IFMIB counters). Some Wi-Fi drivers do not report inbound bytes; bardesk detects this and automatically falls back to the status-only view, which can also be forced in Preferences.
 
 ## Build from source
 
-Requirements: a Mac with Apple Silicon and the **Command Line Tools** only (`xcode-select --install`). No Xcode needed.
+Only Apple's **Command Line Tools** are required; there is no Xcode project or third-party runtime dependency.
 
-```bash
+```sh
 git clone https://github.com/stanatny/bardesk.git
 cd bardesk
-./scripts/make-app.sh        # → build/bardesk.app
-./scripts/install.sh         # copy to /Applications and launch
-./scripts/package.sh         # → dist/bardesk-<version>-macOS-arm64.zip (for distribution)
+./scripts/make-app.sh        # build/bardesk.app
+./scripts/install.sh         # install in /Applications and launch
+./scripts/package.sh         # distribution ZIP and checksum
+./scripts/package-dmg.sh     # distribution DMG and checksum
+./scripts/test.sh            # Swift Testing suite
 ```
 
-The build script assembles the `.app` bundle from the Swift Package release build and applies an ad-hoc code signature, which is required on Apple Silicon but needs no certificate.
+The app uses SwiftUI and AppKit, Core Animation for clock motion, Metal for dynamic wallpapers, and AVPlayer for local video. Metric providers run off the main thread and are enabled only as needed. AppleSMC and IOHID access is read-only through a small C bridge.
 
-Unit tests use Swift Testing and likewise need only the Command Line Tools: `./scripts/test.sh`.
+Hardware readings and settings stay on this Mac. There is no analytics SDK. Optional update checks and downloads contact GitHub; automatic checks can be disabled in **General**.
 
-## How it works
-
-- **App shell** — AppKit lifecycle with a menu-bar item; the dashboard is a borderless `NSWindow` locked to the target display's frame and raised above the menu bar when pinned.
-- **Rendering** — SwiftUI shapes and paths for the dashboard (no `Canvas`, no web views), Core Animation for dial motion, and Metal for dynamic wallpaper materials. Static grids are pre-rendered as equatable backdrops so the 1 Hz metric tick only redraws what changed.
-- **Metrics** — per-core CPU via `host_processor_info`, memory via `host_statistics64`, disk via `URLResourceValues`, network state via `NWPathMonitor`, traffic via IFMIB sysctl. All sampling runs on a background queue.
-- **Per-display profile** — layout, scale, skin and background are stored per `CGDirectDisplayID`, with a name + resolution fallback so the profile survives display re-enumeration after sleep.
-
-Performance targets for the static layout on the reference machine (M4 Max, 1920×480 1× panel): idle CPU ≤ 1 %, memory footprint ≤ 80 MB. The four-background material animation needs fresh resource measurements. The full 10-minute and target-M4-Max checks are still pending; historical three-scene results are in the Alpha feedback record.
+Extended 10-minute performance and sleep testing, plus M4 Max battery and sensor verification, remain pending. Short-run measurements and earlier validation are recorded in the project documents; they are not substitutes for those checks.
 
 ## Documentation
 
-- [Design & requirements](docs/视觉设计方案-v2.md) — skins, layouts, network states, acceptance criteria (Chinese)
-- [Product requirements & interaction](docs/需求与交互设计.md) (Chinese)
-- [Technical research notes](docs/技术调研底稿.md) (Chinese)
-- [Alpha feedback implementation](docs/实现记录-v0.2-Alpha反馈.md) — menu, Custom layouts and the earlier animated-background baseline (Chinese)
-- [Four-background visual review](docs/动态壁纸四组效果确认.md) — current material-animation directions and the screenshot-first Alpha release gate (Chinese)
-- [Agent/contributor guide](AGENTS.md) — build constraints, rendering rules, logging
-- [Packaging & release rules](docs/RELEASING.md) — versioning, DMG/zip scripts, GitHub Actions workflow (Chinese)
+- [v0.2.0 release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.0)
+- [Requirements and interaction](docs/需求与交互设计.md) (Chinese)
+- [Visual design](docs/视觉设计方案-v2.md) (Chinese)
+- [Technical research](docs/技术调研底稿.md) (Chinese)
+- [Component and wallpaper menu changes](docs/组件合并与壁纸菜单.md) (Chinese)
+- [Packaging and release rules](docs/RELEASING.md) (Chinese)
+- [Contributor / agent guide](AGENTS.md)
 
 ## Roadmap
 
 - Custom theme packs
-- Multi-display dashboards (one window per display)
+- One dashboard window per display
 - Intel builds
 
 ## License
