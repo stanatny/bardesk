@@ -1,14 +1,18 @@
-## Upgrade acceptance target
+## Update-channel repair baseline
 
-This release is functionally identical to **v0.2.1-alpha.1**, built from the same source commit. Only the package version is higher, to validate the Alpha update flow. It includes the same portrait-layout fixes and update feedback.
+This build keeps the portrait-layout and update-feedback features from Alpha.1 and adds a fallback update catalogue for networks where the GitHub API request is rejected or unavailable. The fallback contains only verified public releases and needs no user token. Alpha and stable channels remain separate; installation still requires user confirmation and the same checksum, bundle, version and signature checks.
 
-Install **v0.2.1-alpha.1** first to test portrait layout, then use **Check for update → Download and install** to upgrade to this build. After restart, About should show **v0.2.1-alpha.2**, and a new check should report that it is current.
+HTTP 403 is now distinguished from confirmed API rate limits. If neither source is reachable, the result window gives a clear reason and retry guidance. A 403 screenshot alone does not establish that rate limiting caused the failure.
 
-Both releases are Pre-releases. Alpha builds receive Alpha updates only; stable builds continue to follow stable releases. Stable Latest remains v0.2.0.
+## Acceptance sequence
 
-## Manual install
+If Alpha.1 cannot check for updates on your network, install **v0.2.1-alpha.2** manually once. Then use **Check for update → Download and install** to move to **v0.2.1-alpha.3**, which merges the duplicate Thermals & Power and Power History widgets. This Alpha.2 baseline intentionally retains those two widgets so the upgrade demonstrates their migration.
 
-The macOS arm64 DMG is also available for manual installation. Requires Apple Silicon and macOS 14 or later. The app uses ad-hoc signing; if macOS blocks first launch, allow it in **System Settings → Privacy & Security → Open Anyway**.
+Both are Pre-releases; stable Latest remains v0.2.0.
+
+## Install
+
+Download the macOS arm64 DMG and drag bardesk.app into Applications. Requires Apple Silicon and macOS 14 or later. The app uses ad-hoc signing; if macOS blocks first launch, allow it in System Settings → Privacy & Security → Open Anyway.
 
 ```sh
 shasum -a 256 -c bardesk-0.2.1-alpha.2-macOS-arm64.dmg.sha256
