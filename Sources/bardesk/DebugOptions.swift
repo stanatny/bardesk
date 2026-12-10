@@ -29,9 +29,11 @@ enum BardeskDefaults {
 /// | `BARDESK_PREVIEW_DATA=1` | 注入固定样例数据（含电池充电模拟态） |
 /// | `BARDESK_LANG=en\|zhHans` | 界面语言 |
 /// | `BARDESK_SCREEN=0\|main` | 直接绑定目标屏，不弹选屏面板、不写入绑定 |
+/// | `BARDESK_WALLPAPER_KIND=still\|dynamic` / `BARDESK_DYNAMIC_WALLPAPER=aurora\|orbs\|cosmos` | 壁纸类型与动态场景 |
 /// | `BARDESK_MOTION=still\|subtle\|shader\|video` | 背景动效档位（不写入设置） |
 /// | `BARDESK_MOTION_SPEED=2` / `BARDESK_DIMMING=0.8` | 动效流速 / 暗化遮罩强度 |
-/// | `BARDESK_SLIDESHOW=off\|15m\|30m\|1h\|wake` | 轮播间隔 |
+/// | `BARDESK_SLIDESHOW=off\|15m\|30m\|1h\|custom\|wake` | 轮播间隔 |
+/// | `BARDESK_SLIDESHOW_SECONDS=10` / `BARDESK_SLIDESHOW_ORDER=sequential\|shuffle` | 自定义轮播秒数与顺序 |
 /// | `BARDESK_VIDEO=/path/clip.mp4` | 视频背景的源文件（不写入设置） |
 /// | `BARDESK_CUSTOM_IMAGE=/path/photo.jpg` | 自定义图片背景的源文件（不写入设置） |
 /// | `BARDESK_THEME_SWITCH_AT=2,4` | 启动后第 N 秒切到轮播序列的下一张（自截交叉淡化用） |
@@ -51,6 +53,8 @@ enum BardeskDefaults {
 /// | `BARDESK_METRICS_PROBE=1\|2` | 无界面采集验收：为宽屏全量组件采样后写日志退出；`=2` 时中途切到经典 5 格，验证停用组件即停采样 |
 /// | `BARDESK_EXIT_AFTER=10` | 到点自动退出（配合自截，避免调试实例常驻） |
 /// | `BARDESK_L10N_PROBE=1`（`BARDESK_L10N_PROBE_DIR=/dir`） | 同一进程内中 → 英 → 中切换，打印菜单标题并截窗；须配合 `BARDESK_DEFAULTS_SUITE` |
+/// | `BARDESK_FRAME_CAPTURE_DIR=/dir`（`BARDESK_FRAME_CAPTURE_COUNT=33`、`BARDESK_FRAME_CAPTURE_FPS=4`） | 从启动 1 秒后开始按指定帧率自截真实窗口，用于核对背景确实在动 |
+/// | `BARDESK_ABOUT_CAPTURE=/path.png` | 打开 About 窗口并自截版本信息 |
 /// | `BARDESK_SELF_CAPTURE=/path.png` | 启动后自截真实窗口（`BARDESK_CAPTURE_DELAY` 秒后，默认 3；状态栏图标自截 `BARDESK_STATUS_ICON_CAPTURE` 也按这个延迟） |
 /// | `BARDESK_PREFS_CAPTURE=/path.png`（`BARDESK_PREFS_TAB=widgets\|canvas\|general`，`BARDESK_PREFS_SCROLL=bottom`） | 自截偏好设置页 |
 struct LaunchOverrides {
@@ -73,10 +77,14 @@ struct LaunchOverrides {
     let pinned: Bool?
     let networkPreference: NetworkDisplayPreference?
     /// 背景引擎覆盖：动效档位 / 流速 / 暗化 / 轮播间隔 / 视频源 / 到点切换主题的秒数
+    let wallpaperKind: WallpaperKind?
+    let dynamicWallpaper: DynamicWallpaper?
     let motion: BackgroundMotion?
     let motionSpeed: Double?
     let dimming: Double?
     let slideshowInterval: SlideshowInterval?
+    let slideshowOrder: SlideshowOrder?
+    let slideshowSeconds: Double?
     let video: VideoBackdropSource?
     let customImage: CustomImageSource?
     let themeSwitchAt: [Double]
@@ -111,10 +119,14 @@ struct LaunchOverrides {
         } else {
             networkPreference = nil
         }
+        wallpaperKind = env["BARDESK_WALLPAPER_KIND"].flatMap(WallpaperKind.init(rawValue:))
+        dynamicWallpaper = env["BARDESK_DYNAMIC_WALLPAPER"].flatMap { DynamicWallpaper(rawValue: $0) ?? DynamicWallpaper(rawValue: "dynamic-" + $0) }
         motion = env["BARDESK_MOTION"].flatMap(BackgroundMotion.init(rawValue:))
         motionSpeed = env["BARDESK_MOTION_SPEED"].flatMap(Double.init)
         dimming = env["BARDESK_DIMMING"].flatMap(Double.init)
         slideshowInterval = Self.parseSlideshow(env["BARDESK_SLIDESHOW"])
+        slideshowOrder = env["BARDESK_SLIDESHOW_ORDER"].flatMap(SlideshowOrder.init(rawValue:))
+        slideshowSeconds = env["BARDESK_SLIDESHOW_SECONDS"].flatMap(Double.init).map(SlideshowConfig.clampedSeconds)
         if let raw = env["BARDESK_VIDEO"], !raw.isEmpty {
             video = VideoBackdropSource.make(url: URL(fileURLWithPath: raw))
         } else {
@@ -129,13 +141,14 @@ struct LaunchOverrides {
             .split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }.filter { $0.isFinite && $0 > 0 }.sorted()
     }
 
-    /// `off | 15m | 30m | 1h | wake`
+    /// `off | 15m | 30m | 1h | custom | wake`
     static func parseSlideshow(_ raw: String?) -> SlideshowInterval? {
         switch raw?.lowercased() {
         case "off": return .off
         case "15m": return .minutes15
         case "30m": return .minutes30
         case "1h": return .hourly
+        case "custom": return .custom
         case "wake": return .onWake
         default: return nil
         }
@@ -201,25 +214,41 @@ extension DisplayProfile {
         var next = self
         if let preset = overrides.preset {
             next.enabledWidgets = preset.widgets
+            next.widgetOrder = []
             next.widgetSpans = [:]
             next.preset = preset
+            next.customLayout = false
         }
         if let widgets = overrides.widgets {
             next.enabledWidgets = widgets
+            next.widgetOrder = []
             next.preset = nil
+            next.customLayout = true
         }
         if let columns = overrides.columns { next.gridColumns = columns }
         if let rows = overrides.rows { next.gridRows = rows }
         if let canvas = overrides.canvas { next.canvas = canvas }
         if let layout = overrides.layout { next.layout = layout }
         if let scale = overrides.scale { next.scale = scale }
-        if let background = overrides.background { next.background = background }
+        if let background = overrides.background {
+            next.background = background
+            if overrides.wallpaperKind == nil { next.wallpaperKind = .still }
+        }
+        if let kind = overrides.wallpaperKind { next.wallpaperKind = kind }
+        if let scene = overrides.dynamicWallpaper { next.dynamicWallpaper = scene; next.wallpaperKind = .dynamic }
         if let skin = overrides.skin { next.skin = skin }
-        if let motion = overrides.motion { next.backgroundMotion = motion }
+        if let motion = overrides.motion {
+            next.backgroundMotion = motion
+            if overrides.wallpaperKind == nil && overrides.dynamicWallpaper == nil && overrides.background == nil {
+                next.wallpaperKind = motion == .still ? .still : .dynamic
+            }
+        }
         if let speed = overrides.motionSpeed { next.motionSpeed = DisplayProfile.clamp(speed, fallback: 1.0, to: 0.25...3.0) }
         if let dimming = overrides.dimming { next.backgroundDimming = DisplayProfile.clamp(dimming, fallback: 1.0, to: 0.5...1.6) }
-        if let interval = overrides.slideshowInterval { next.slideshow.interval = interval }
-        if let video = overrides.video { next.videoSource = video }
+        if let interval = overrides.slideshowInterval { next.slideshow.interval = interval; next.dynamicSlideshow.interval = interval }
+        if let order = overrides.slideshowOrder { next.slideshow.order = order; next.dynamicSlideshow.order = order }
+        if let seconds = overrides.slideshowSeconds { next.slideshow.customSeconds = seconds; next.dynamicSlideshow.customSeconds = seconds }
+        if let video = overrides.video { next.videoSource = video; next.wallpaperKind = .dynamic; next.backgroundMotion = .video }
         if let image = overrides.customImage { next.customImage = image }
         return next
     }

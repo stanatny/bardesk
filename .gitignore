@@ -13,6 +13,7 @@ xcuserdata/
 *.dSYM
 
 # Secrets & local-only
+.local/
 .env
 *.private.*
 

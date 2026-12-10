@@ -45,14 +45,17 @@ enum L10nKey: String, CaseIterable {
     case menuSkin, menuBackground, menuScreens, menuLayout, menuReselectScreen, menuKeepOnTop
     case menuSwitchSkin, menuQuickBackground
     case menuNextBackground, menuUpdateAvailable, menuCheckUpdates, menuCheckUpdatesFormat
-    case menuUnlockWindow, menuLockWindow
+    case menuUnlockWindow, menuLockWindow, menuBackgroundSettings, menuAbout
+    case aboutDescription, aboutVersion, aboutBuild, aboutProject
+    case backgroundType, backgroundDynamic, backgroundStill, dynamicAurora, dynamicOrbs, dynamicCosmos
+    case backgroundPausedHidden, backgroundDynamicPlaying, backgroundFrozenLowPower, backgroundFrozenReduceMotion, backgroundFrozenUnavailable, backgroundTypeSlideshowHint
     case menuPreferences, menuOpenLog, menuQuit, menuCheckAuto, menuCheckManual
     case prefsWindowTitle, pickerWindowTitle, pickerTitle, pickerBody, pickerMain, pickerRecommended, pickerPoints, pickerRetina, pickerChoose
     case skinDial, skinMatrix
     case themeSolid, themeAuroraSoft, themeAurora, themeSynthwave, themeChrome, themeNebula, themeAbyss, themeDatastream
     case themeSolarCorona, themeCyberNight, themeArcticGlacier, themeAmethystDust, themeJadeMist, themeCustomImage
     case layoutAuto, layoutCompact, layoutRegular
-    case presetLite4, presetClassic5, presetDev6, presetWide4x2
+    case presetLite4, presetClassic5, presetDev6, presetWide4x2, presetCustom, customLayoutHint
     case densityFull, densityCompact, densityMinimal, gridChipFormat, layoutColumnsFormat, statusChipFormat
     // 组件标题与说明
     case clockTitle, cpuTitle, memoryTitle, networkTitle, diskTitle, gpuTitle, batteryTitle, thermalPowerTitle, powerTitle, thermalTitle
@@ -79,6 +82,7 @@ enum L10nKey: String, CaseIterable {
     case prefsPerDisplayNote, prefsCanvasSection, gridLayoutLabel, canvasAnchorHint, motionThemeSection, motionStatusFormat
     case customMediaCard, customVideoTitle, clearCustomImage, guardSection, guardBody
     case videoChoose, videoClear, videoNone, videoHint, videoUnplayable, videoLoopNote
+    case slideshowOrder, slideshowSequential, slideshowShuffle, slideshowCustom, slideshowCustomSeconds
     case slideshowSection, slideshowOff, slideshow15m, slideshow30m, slideshow1h, slideshowOnWake, slideshowThemes, slideshowAllHint
     case demotedLowPower, demotedReduceMotion, demotedNoShader
     // 软件更新
@@ -131,16 +135,35 @@ struct L10nTable: Equatable {
         case .menuKeepOnTop: return "保持置顶（盖住菜单栏）"
         case .menuNextBackground: return "切换下一张背景"
         case .menuUpdateAvailable: return "发现新版本 %@ · 点击更新"
-        case .menuCheckUpdates: return "检查更新…"
+        case .menuCheckUpdates: return "检查更新"
         case .menuCheckUpdatesFormat: return "检查更新…（当前 %@）"
         case .menuCheckAuto: return "自动"
         case .menuCheckManual: return "手动"
         case .menuUnlockWindow: return "解锁窗口（拖动 / 缩放）"
         case .menuLockWindow: return "重新锁定窗口位置"
-        case .menuPreferences: return "偏好设置与布局…"
+        case .menuBackgroundSettings: return "动态背景与自动切换…"
+        case .menuAbout: return "关于 bardesk"
+        case .aboutDescription: return "常驻屏幕的系统仪表盘"
+        case .aboutVersion: return "版本 %@"
+        case .aboutBuild: return "构建 %@"
+        case .aboutProject: return "项目主页"
+        case .backgroundType: return "壁纸类型"
+        case .backgroundDynamic: return "动态壁纸"
+        case .backgroundStill: return "静态壁纸"
+        case .dynamicAurora: return "流动极光"
+        case .dynamicOrbs: return "悬浮光球"
+        case .dynamicCosmos: return "宇宙星云"
+        case .backgroundPausedHidden: return "仪表盘隐藏：暂停动画"
+        case .backgroundDynamicPlaying: return "正在播放"
+        case .backgroundFrozenLowPower: return "低电量：暂停动画"
+        case .backgroundFrozenReduceMotion: return "减弱动态效果：暂停动画"
+        case .backgroundFrozenUnavailable: return "动态渲染不可用：显示预览"
+        case .backgroundTypeSlideshowHint: return "自动切换只使用当前类型的壁纸；动态和静态分别保存设置。"
+
+        case .menuPreferences: return "组件布局…"
         case .menuOpenLog: return "打开日志文件"
         case .menuQuit: return "退出 bardesk"
-        case .prefsWindowTitle: return "bardesk 偏好设置"
+        case .prefsWindowTitle: return "组件布局"
         case .pickerWindowTitle: return "bardesk · 选择要覆盖的屏幕"
         case .pickerTitle: return "bardesk 要覆盖哪块屏幕？"
         case .pickerBody: return "选择后 bardesk 会记住这块屏；只有它被移除时才会再次询问。"
@@ -172,6 +195,8 @@ struct L10nTable: Equatable {
         case .presetClassic5: return "经典 5 格"
         case .presetDev6: return "开发者 6 格"
         case .presetWide4x2: return "宽屏 4×2 全量"
+        case .presetCustom: return "自定义"
+        case .customLayoutHint: return "开启或关闭任意组件，拖动或使用箭头调整顺序。关闭的组件会保留在列表中，随时可以加回。"
         case .densityFull: return "全量点亮"
         case .densityCompact: return "紧凑"
         case .densityMinimal: return "极简"
@@ -243,8 +268,8 @@ struct L10nTable: Equatable {
         case .chartPast: return "−30 秒"
         case .chartNow: return "现在"
         case .unavailable: return "—"
-        case .tabWidgets: return "组件与排版"
-        case .tabCanvas: return "屏幕尺寸 · 动态背景 · 语言"
+        case .tabWidgets: return "组件布局"
+        case .tabCanvas: return "背景与屏幕"
         case .tabGeneral: return "通用"
         case .targetScreen: return "目标屏幕"
         case .layoutPresets: return "布局预设"
@@ -328,14 +353,19 @@ struct L10nTable: Equatable {
         case .clearCustomImage: return "清除自定义图片"
         case .guardSection: return "动态节能护栏"
         case .guardBody: return "老板键隐藏 / 锁屏自动静帧；低电量自动切静态"
-        case .slideshowSection: return "定时轮播"
+        case .slideshowSection: return "自动切换背景"
+        case .slideshowOrder: return "切换顺序"
+        case .slideshowSequential: return "顺序"
+        case .slideshowShuffle: return "随机"
+        case .slideshowCustom: return "自定义时间"
+        case .slideshowCustomSeconds: return "每隔（秒）"
         case .slideshowOff: return "关闭"
         case .slideshow15m: return "每 15 分钟"
         case .slideshow30m: return "每 30 分钟"
         case .slideshow1h: return "每小时"
         case .slideshowOnWake: return "每次唤醒"
         case .slideshowThemes: return "参与轮播的主题"
-        case .slideshowAllHint: return "都不勾选时轮播全部主题图。"
+        case .slideshowAllHint: return "未勾选时，轮换当前类型的全部内置壁纸。"
         case .demotedLowPower: return "低电量：已临时切到「%@」，接上电源后恢复。"
         case .demotedReduceMotion: return "系统开启了「减弱动态效果」：已临时切到「%@」。"
         case .demotedNoShader: return "本机无法编译着色器：已切到「%@」。"
@@ -390,16 +420,35 @@ struct L10nTable: Equatable {
         case .menuKeepOnTop: return "Keep on Top (cover the menu bar)"
         case .menuNextBackground: return "Next Background"
         case .menuUpdateAvailable: return "Update available %@ · Click to install"
-        case .menuCheckUpdates: return "Check for Updates…"
+        case .menuCheckUpdates: return "Check for update"
         case .menuCheckUpdatesFormat: return "Check for Updates… (now %@)"
         case .menuCheckAuto: return "Auto"
         case .menuCheckManual: return "Manual"
         case .menuUnlockWindow: return "Unlock Window (drag / resize)"
         case .menuLockWindow: return "Lock Window Again"
-        case .menuPreferences: return "Preferences & Layout…"
+        case .menuBackgroundSettings: return "Motion & Auto-switch…"
+        case .menuAbout: return "About bardesk"
+        case .aboutDescription: return "Your always-on system dashboard"
+        case .aboutVersion: return "Version %@"
+        case .aboutBuild: return "Build %@"
+        case .aboutProject: return "Project website"
+        case .backgroundType: return "Wallpaper type"
+        case .backgroundDynamic: return "Dynamic wallpapers"
+        case .backgroundStill: return "Still wallpapers"
+        case .dynamicAurora: return "Flowing Aurora"
+        case .dynamicOrbs: return "Floating Orbs"
+        case .dynamicCosmos: return "Cosmic Nebula"
+        case .backgroundPausedHidden: return "Dashboard hidden: animation paused"
+        case .backgroundDynamicPlaying: return "Playing"
+        case .backgroundFrozenLowPower: return "Low power: animation paused"
+        case .backgroundFrozenReduceMotion: return "Reduce Motion: animation paused"
+        case .backgroundFrozenUnavailable: return "Motion unavailable: showing preview"
+        case .backgroundTypeSlideshowHint: return "Auto-switch stays within this wallpaper type. Dynamic and still settings are saved separately."
+
+        case .menuPreferences: return "Widget Layout…"
         case .menuOpenLog: return "Open Log File"
         case .menuQuit: return "Quit bardesk"
-        case .prefsWindowTitle: return "bardesk Preferences"
+        case .prefsWindowTitle: return "Widget Layout"
         case .pickerWindowTitle: return "bardesk · Choose the Screen to Cover"
         case .pickerTitle: return "Which screen should bardesk cover?"
         case .pickerBody: return "bardesk remembers this screen and only asks again when it is removed."
@@ -431,6 +480,8 @@ struct L10nTable: Equatable {
         case .presetClassic5: return "Classic (5)"
         case .presetDev6: return "Developer (6)"
         case .presetWide4x2: return "Wide 4×2 Full"
+        case .presetCustom: return "Custom"
+        case .customLayoutHint: return "Toggle any widget, then drag or use the arrows to arrange it. Disabled widgets stay in the list so you can add them back."
         case .densityFull: return "Full detail"
         case .densityCompact: return "Compact"
         case .densityMinimal: return "Minimal"
@@ -502,8 +553,8 @@ struct L10nTable: Equatable {
         case .chartPast: return "−30 s"
         case .chartNow: return "Now"
         case .unavailable: return "—"
-        case .tabWidgets: return "Widgets & Layout"
-        case .tabCanvas: return "Screen · Background · Language"
+        case .tabWidgets: return "Widget Layout"
+        case .tabCanvas: return "Background & Screen"
         case .tabGeneral: return "General"
         case .targetScreen: return "Target screen"
         case .layoutPresets: return "Layout presets"
@@ -563,7 +614,7 @@ struct L10nTable: Equatable {
         case .motionLevelStill: return "Still"
         case .motionLevelSubtle: return "CA 60fps"
         case .motionLevelShader: return "Metal 24fps"
-        case .motionSpeed: return "Motion speed & level"
+        case .motionSpeed: return "Animation speed"
         case .motionSpeedSlow: return "Slow"
         case .motionSpeedNormal: return "Normal"
         case .motionSpeedFast: return "Fast"
@@ -587,14 +638,19 @@ struct L10nTable: Equatable {
         case .clearCustomImage: return "Clear custom image"
         case .guardSection: return "Power guardrails"
         case .guardBody: return "Hidden or locked: rendering pauses. On low power: falls back to still."
-        case .slideshowSection: return "Slideshow"
+        case .slideshowSection: return "Auto-switch backgrounds"
+        case .slideshowOrder: return "Order"
+        case .slideshowSequential: return "Sequential"
+        case .slideshowShuffle: return "Shuffle"
+        case .slideshowCustom: return "Custom interval"
+        case .slideshowCustomSeconds: return "Every (seconds)"
         case .slideshowOff: return "Off"
         case .slideshow15m: return "Every 15 minutes"
         case .slideshow30m: return "Every 30 minutes"
         case .slideshow1h: return "Every hour"
         case .slideshowOnWake: return "On wake"
         case .slideshowThemes: return "Themes in rotation"
-        case .slideshowAllHint: return "With nothing checked, all theme images rotate."
+        case .slideshowAllHint: return "With nothing checked, all built-in wallpapers of this type rotate."
         case .demotedLowPower: return "On low power: switched to \"%@\" until power is connected."
         case .demotedReduceMotion: return "Reduce Motion is on: switched to \"%@\"."
         case .demotedNoShader: return "The shader can't be compiled on this Mac: switched to \"%@\"."
@@ -758,6 +814,7 @@ extension SlideshowInterval {
         case .minutes15: return t.t(.slideshow15m)
         case .minutes30: return t.t(.slideshow30m)
         case .hourly: return t.t(.slideshow1h)
+        case .custom: return t.t(.slideshowCustom)
         case .onWake: return t.t(.slideshowOnWake)
         }
     }
@@ -770,6 +827,23 @@ extension BackgroundMotion {
         case .subtle: return t.t(.motionSubtle)
         case .shader: return t.t(.motionShader)
         case .video: return t.t(.motionVideo)
+        }
+    }
+}
+
+
+extension WallpaperKind {
+    func title(_ t: L10nTable) -> String {
+        t.t(self == .dynamic ? .backgroundDynamic : .backgroundStill)
+    }
+}
+
+extension DynamicWallpaper {
+    func title(_ t: L10nTable) -> String {
+        switch self {
+        case .aurora: return t.t(.dynamicAurora)
+        case .orbs: return t.t(.dynamicOrbs)
+        case .cosmos: return t.t(.dynamicCosmos)
         }
     }
 }

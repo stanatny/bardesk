@@ -846,12 +846,14 @@ struct MatrixSkinPage: View {
     private var regular: some View {
         let h = heroUnit
         return VStack(alignment: .leading, spacing: 0) {
-            hero
-                .padding(.horizontal, h * 2.3)
-                .padding(.top, h * 1.5)
-                .padding(.bottom, h * 1.1)
+            if grid.heroClock {
+                hero
+                    .padding(.horizontal, h * 2.3)
+                    .padding(.top, h * 1.5)
+                    .padding(.bottom, h * 1.1)
 
-            Rectangle().fill(Color(red: 0.40, green: 0.42, blue: 0.36).opacity(0.7)).frame(height: 1).padding(.horizontal, h * 2.3)
+                Rectangle().fill(Color(red: 0.40, green: 0.42, blue: 0.36).opacity(0.7)).frame(height: 1).padding(.horizontal, h * 2.3)
+            }
 
             tileGrid
                 .padding(.horizontal, h * 1.5)

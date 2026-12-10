@@ -111,9 +111,13 @@ struct DisplayProfile: Codable, Equatable {
     var layout: LayoutMode = .auto
     var scale: Double = 1.0          // 0.75...2.0，1.0 = 自动
     var background: String = "nebula"
+    var wallpaperKind: WallpaperKind = .dynamic
+    var dynamicWallpaper: DynamicWallpaper = .aurora
     var skin: Skin = .dial           // 旧配置缺少该字段时默认 A「刻度台」
     // v0.2.0 新增；旧档缺少这些字段时按默认组件与自动网格处理
-    var enabledWidgets: [WidgetID] = []        // 空 = 按布局使用默认组件（窄屏经典 5 格，宽屏 4×2 全量）
+    var enabledWidgets: [WidgetID] = []        // 未进入自定义时，空列表沿用旧档的默认组件规则
+    var customLayout: Bool = false            // 区分「未配置」与用户明确关闭全部组件
+    var widgetOrder: [WidgetID] = []          // 编辑目录的完整顺序；停用组件保留原位置
     var forcedWidgets: Set<WidgetID> = []      // 用户明确要求显示的组件（如台式机上仍显示电池）
     var widgetSpans: [WidgetID: Int] = [:]     // 占用列宽（1 或 2），缺省 1
     var preset: LayoutPreset? = nil            // 最近应用的预设；手动改动后变为 nil（自定义）
@@ -125,14 +129,16 @@ struct DisplayProfile: Codable, Equatable {
     var motionSpeed: Double = 1.0            // 流速 0.25...3，1 = 设计基准
     var backgroundDimming: Double = 1.0      // 暗化遮罩强度 0.5...1.6，1 = 默认
     var slideshow: SlideshowConfig = SlideshowConfig()
+    var dynamicSlideshow: SlideshowConfig = SlideshowConfig()
     var videoSource: VideoBackdropSource?
     /// 自定义图片背景（`background == BackgroundTheme.customImage.rawValue` 时使用）
     var customImage: CustomImageSource?
 
     private enum CodingKeys: String, CodingKey {
         case layout, scale, background, skin
-        case enabledWidgets, forcedWidgets, widgetSpans, preset, gridColumns, gridRows, canvas
+        case enabledWidgets, customLayout, widgetOrder, forcedWidgets, widgetSpans, preset, gridColumns, gridRows, canvas
         case backgroundMotion, motionSpeed, backgroundDimming, slideshow, videoSource, customImage
+        case wallpaperKind, dynamicWallpaper, dynamicSlideshow
     }
 
     /// 把数值收进合法范围，并挡掉 NaN / 无穷
@@ -151,6 +157,8 @@ struct DisplayProfile: Codable, Equatable {
         background = (try? c.decodeIfPresent(String.self, forKey: .background)) ?? "nebula"
         skin = (try? c.decodeIfPresent(String.self, forKey: .skin)).flatMap(Skin.init(rawValue:)) ?? .dial
         enabledWidgets = Self.decodeWidgetList(try? c.decodeIfPresent([String].self, forKey: .enabledWidgets))
+        customLayout = (try? c.decodeIfPresent(Bool.self, forKey: .customLayout)) ?? false
+        widgetOrder = Self.decodeWidgetList(try? c.decodeIfPresent([String].self, forKey: .widgetOrder))
         forcedWidgets = Set(Self.decodeWidgetList(try? c.decodeIfPresent([String].self, forKey: .forcedWidgets)))
         if let rawSpans = try? c.decodeIfPresent([String: Int].self, forKey: .widgetSpans) {
             widgetSpans = rawSpans.reduce(into: [:]) { result, entry in
@@ -170,6 +178,11 @@ struct DisplayProfile: Codable, Equatable {
         slideshow = (try? c.decodeIfPresent(SlideshowConfig.self, forKey: .slideshow)) ?? SlideshowConfig()
         videoSource = try? c.decodeIfPresent(VideoBackdropSource.self, forKey: .videoSource)
         customImage = try? c.decodeIfPresent(CustomImageSource.self, forKey: .customImage)
+        // 旧静态档保留静态；旧动态档迁入独立动态场景。旧图片与轮播配置保留在静态分类。
+        wallpaperKind = (try? c.decodeIfPresent(WallpaperKind.self, forKey: .wallpaperKind))
+            ?? (backgroundMotion == .still ? .still : .dynamic)
+        dynamicWallpaper = (try? c.decodeIfPresent(DynamicWallpaper.self, forKey: .dynamicWallpaper)) ?? .aurora
+        dynamicSlideshow = (try? c.decodeIfPresent(SlideshowConfig.self, forKey: .dynamicSlideshow)) ?? SlideshowConfig()
     }
 
     func encode(to encoder: Encoder) throws {
@@ -179,6 +192,8 @@ struct DisplayProfile: Codable, Equatable {
         try c.encode(background, forKey: .background)
         try c.encode(skin, forKey: .skin)
         try c.encode(enabledWidgets.map(\.rawValue), forKey: .enabledWidgets)
+        try c.encode(customLayout, forKey: .customLayout)
+        try c.encode(widgetOrder.map(\.rawValue), forKey: .widgetOrder)
         try c.encode(forcedWidgets.sorted { $0.rawValue < $1.rawValue }.map(\.rawValue), forKey: .forcedWidgets)
         try c.encode(Dictionary(uniqueKeysWithValues: widgetSpans.map { ($0.key.rawValue, $0.value) }), forKey: .widgetSpans)
         try c.encodeIfPresent(preset, forKey: .preset)
@@ -191,6 +206,32 @@ struct DisplayProfile: Codable, Equatable {
         try c.encode(slideshow, forKey: .slideshow)
         try c.encodeIfPresent(videoSource, forKey: .videoSource)
         try c.encodeIfPresent(customImage, forKey: .customImage)
+        try c.encode(wallpaperKind, forKey: .wallpaperKind)
+        try c.encode(dynamicWallpaper, forKey: .dynamicWallpaper)
+        try c.encode(dynamicSlideshow, forKey: .dynamicSlideshow)
+    }
+
+    /// 切换壁纸分类时保留两边各自的选择与轮播设置。
+    var activeSlideshow: SlideshowConfig {
+        get { wallpaperKind == .still ? slideshow : dynamicSlideshow }
+        set {
+            if wallpaperKind == .still { slideshow = newValue }
+            else { dynamicSlideshow = newValue }
+        }
+    }
+
+    /// 自动轮播使用的当前标识；动态分类只写入有效的内置场景标识。
+    var activeWallpaperID: String {
+        get { wallpaperKind == .still ? background : dynamicWallpaper.rawValue }
+        set {
+            if wallpaperKind == .still { background = newValue }
+            else if let scene = DynamicWallpaper(rawValue: newValue) { dynamicWallpaper = scene }
+        }
+    }
+
+    /// 本地视频单独循环，不参与内置场景的自动轮播。
+    var usesVideoWallpaper: Bool {
+        wallpaperKind == .dynamic && backgroundMotion == .video
     }
 
     private static func decodeWidgetList(_ raw: [String]?) -> [WidgetID] {
@@ -206,9 +247,41 @@ struct DisplayProfile: Codable, Equatable {
             : [.clock, .cpu, .memory, .network, .disk]
     }
 
-    /// 用户设定的组件顺序与成员（空表示默认）
+    /// 用户设定的组件顺序与成员；旧档的空列表表示默认，自定义的空列表表示全部关闭。
     func orderedWidgets(layout: LayoutMode) -> [WidgetID] {
-        enabledWidgets.isEmpty ? Self.defaultWidgets(for: layout) : enabledWidgets
+        enabledWidgets.isEmpty && !customLayout ? Self.defaultWidgets(for: layout) : enabledWidgets
+    }
+
+    /// 编辑器始终列出完整组件目录；停用只影响仪表盘，不会移除重新启用的入口。
+    func editableWidgets(layout: LayoutMode) -> [WidgetID] {
+        Self.catalogOrder(widgetOrder, enabled: orderedWidgets(layout: layout))
+    }
+
+    /// 已启用组件填入既有的启用槽位；停用槽位不动，目录也会补上未来新增的组件。
+    private static func catalogOrder(_ stored: [WidgetID], enabled: [WidgetID]) -> [WidgetID] {
+        var seen = Set<WidgetID>()
+        let catalog = (stored + WidgetID.allCases).filter { seen.insert($0).inserted }
+        let active = Set(enabled)
+        var nextActive = enabled.makeIterator()
+        return catalog.map { id in
+            active.contains(id) ? (nextActive.next() ?? id) : id
+        }
+    }
+
+    /// 只有未编辑过的自动档沿用默认预设；手动改动不会再误高亮「经典」或「宽屏」。
+    func selectedPreset(layout: LayoutMode) -> LayoutPreset? {
+        guard !customLayout else { return nil }
+        if let preset { return preset }
+        guard enabledWidgets.isEmpty, widgetSpans.isEmpty, gridColumns == 0, gridRows == 0 else { return nil }
+        return layout == .regular ? .wide4x2 : .classic5
+    }
+
+    /// 进入自定义时保留眼前的组件，并落实默认列表，避免空列表又回到预设高亮。
+    mutating func useCustomLayout(layout: LayoutMode) {
+        widgetOrder = editableWidgets(layout: layout)
+        enabledWidgets = orderedWidgets(layout: layout)
+        customLayout = true
+        preset = nil
     }
 
     /// 实际显示的组件：应用「无电池的台式机自动隐藏电池」
@@ -221,37 +294,31 @@ struct DisplayProfile: Codable, Equatable {
 
     /// 把「空列表 = 使用默认组件」落实成显式列表
     private func explicitWidgets(layout: LayoutMode) -> [WidgetID] {
-        enabledWidgets.isEmpty ? Self.defaultWidgets(for: layout) : enabledWidgets
+        orderedWidgets(layout: layout)
     }
 
-    /// 开启组件：按默认顺序插回原位；电池视为用户明确要求显示（台式机上不再自动隐藏）；
+    /// 开启组件：按编辑目录恢复原位；电池视为用户明确要求显示（台式机上不再自动隐藏）；
     /// 手动改动后布局预设记为自定义
     mutating func enableWidget(_ id: WidgetID, layout: LayoutMode) {
-        var list = explicitWidgets(layout: layout)
-        if !list.contains(id) {
-            let canonical = Self.defaultWidgets(for: .regular)
-            let rank = canonical.firstIndex(of: id) ?? canonical.count
-            if let insertAt = list.firstIndex(where: { (canonical.firstIndex(of: $0) ?? Int.max) > rank }) {
-                list.insert(id, at: insertAt)
-            } else {
-                list.append(id)
-            }
-        }
-        enabledWidgets = list
+        widgetOrder = editableWidgets(layout: layout)
+        let active = Set(explicitWidgets(layout: layout) + [id])
+        enabledWidgets = widgetOrder.filter { active.contains($0) }
+        customLayout = true
         if id == .battery {
             forcedWidgets.insert(.battery)
         }
         preset = nil
     }
 
-    /// 关闭组件（对应数据源随即停止采样）。空列表表示「使用默认组件」，
-    /// 所以至少保留一个；返回是否真的关闭了
+    /// 关闭组件（对应数据源随即停止采样）；允许全部关闭，保留背景与完整编辑目录。
     @discardableResult
     mutating func disableWidget(_ id: WidgetID, layout: LayoutMode) -> Bool {
         var list = explicitWidgets(layout: layout)
-        guard list.contains(id), list.count > 1 else { return false }
+        guard list.contains(id) else { return false }
+        widgetOrder = editableWidgets(layout: layout)
         list.removeAll { $0 == id }
         enabledWidgets = list
+        customLayout = true
         forcedWidgets.remove(id)
         widgetSpans[id] = nil
         preset = nil
@@ -263,7 +330,9 @@ struct DisplayProfile: Codable, Equatable {
         var list = explicitWidgets(layout: layout)
         guard let first = source.first, list.indices.contains(first), destination >= 0, destination <= list.count else { return }
         list.move(fromOffsets: source, toOffset: destination)
+        widgetOrder = Self.catalogOrder(editableWidgets(layout: layout), enabled: list)
         enabledWidgets = list
+        customLayout = true
         preset = nil
     }
 
@@ -272,7 +341,9 @@ struct DisplayProfile: Codable, Equatable {
         var list = explicitWidgets(layout: layout)
         guard list.indices.contains(index), list.indices.contains(other) else { return }
         list.swapAt(index, other)
+        widgetOrder = Self.catalogOrder(editableWidgets(layout: layout), enabled: list)
         enabledWidgets = list
+        customLayout = true
         preset = nil
     }
 

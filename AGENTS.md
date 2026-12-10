@@ -69,6 +69,8 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 ## 背景引擎与静默更新（v0.2.0）
 
+- D-039 起，壁纸按 Dynamic / Still 分类。动态是独立的 Metal 24fps 场景（极光 / 光球 / 星云）或用户视频，静态不创建动态引擎；两类分别保存选择和轮播配置，自动切换只能取当前类型目录。低电量与减弱动态效果冻结当前场景；隐藏时连场景切换触发的单帧绘制也禁止。旧 CA 叠加与图片漂移不再是当前默认效果。
+
 - 背景动效只走两条路：Core Animation 图层动画（`CABasicAnimation` 无限循环）或 Metal。不要用 `TimelineView` 或 SwiftUI 隐式动画驱动持续动效；主题切换的 1.2 秒交叉淡化是偶发动画，可以走 SwiftUI。
 - 实际生效的档位由 `BackgroundPolicy.effectiveMotion` 决定（低电量、减弱动态效果），规则是纯函数，改动要同步 `BackgroundAndUpdateTests`。
 - 动效层一律 `hitTest` 返回 `nil`，不抢仪表盘的点击。

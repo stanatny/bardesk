@@ -12,12 +12,30 @@ enum BackgroundMotion: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// 定时轮播间隔：关闭 / 15 分钟 / 30 分钟 / 1 小时 / 每次唤醒
+/// 壁纸类型：静态图片与独立动态场景分别选择、分别保存轮播配置。
+enum WallpaperKind: String, Codable, CaseIterable, Identifiable {
+    case still
+    case dynamic
+
+    var id: String { rawValue }
+}
+
+/// 内置动态壁纸：独立渲染的场景，不与静态图片主题共用标识。
+enum DynamicWallpaper: String, Codable, CaseIterable, Identifiable, Hashable {
+    case aurora = "dynamic-aurora"
+    case orbs = "dynamic-orbs"
+    case cosmos = "dynamic-cosmos"
+
+    var id: String { rawValue }
+}
+
+/// 定时轮播间隔：关闭 / 固定间隔 / 自定义秒数 / 每次唤醒
 enum SlideshowInterval: String, Codable, CaseIterable, Identifiable {
     case off
     case minutes15
     case minutes30
     case hourly
+    case custom
     case onWake
 
     var id: String { rawValue }
@@ -25,7 +43,7 @@ enum SlideshowInterval: String, Codable, CaseIterable, Identifiable {
     /// 定时间隔（秒）；关闭与「每次唤醒」不使用计时器
     var seconds: TimeInterval? {
         switch self {
-        case .off, .onWake: return nil
+        case .off, .onWake, .custom: return nil
         case .minutes15: return 15 * 60
         case .minutes30: return 30 * 60
         case .hourly: return 60 * 60
@@ -33,10 +51,78 @@ enum SlideshowInterval: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// 轮播配置（按屏保存）：间隔与参与轮播的主题子集（空 = 全部主题图）
+/// 自动轮播顺序：按画廊顺序，或不立即重复的随机顺序。
+enum SlideshowOrder: String, Codable, CaseIterable, Identifiable {
+    case sequential
+    case shuffle
+
+    var id: String { rawValue }
+}
+
+/// 轮播配置（按屏保存）：间隔、播放顺序与参与轮播的主题子集（空 = 全部主题图）。
 struct SlideshowConfig: Codable, Equatable {
+    static let customSecondsRange: ClosedRange<Double> = 10...86400
     var interval: SlideshowInterval = .off
     var themes: [String] = []
+    var order: SlideshowOrder = .sequential
+    var customSeconds: Double = 300
+
+    private enum CodingKeys: String, CodingKey {
+        case interval, themes, order, customSeconds
+    }
+
+    init(interval: SlideshowInterval = .off, themes: [String] = [], order: SlideshowOrder = .sequential, customSeconds: Double = 300) {
+        self.interval = interval
+        self.themes = themes
+        self.order = order
+        self.customSeconds = Self.clampedSeconds(customSeconds)
+    }
+
+    /// 旧配置没有播放顺序与自定义时长时保留原来的按序播放行为。
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        interval = (try? c.decodeIfPresent(SlideshowInterval.self, forKey: .interval)) ?? .off
+        themes = (try? c.decodeIfPresent([String].self, forKey: .themes)) ?? []
+        order = (try? c.decodeIfPresent(SlideshowOrder.self, forKey: .order)) ?? .sequential
+        customSeconds = Self.clampedSeconds((try? c.decodeIfPresent(Double.self, forKey: .customSeconds)) ?? 300)
+    }
+
+    var seconds: TimeInterval? {
+        interval == .custom ? Self.clampedSeconds(customSeconds) : interval.seconds
+    }
+
+    static func clampedSeconds(_ value: Double) -> Double {
+        min(customSecondsRange.upperBound, max(customSecondsRange.lowerBound, value.isFinite ? value : 300))
+    }
+}
+
+/// 随机轮播的抽签袋：一轮中的主题用完才重排，并且不与当前主题连续重复。
+struct BackgroundShuffle {
+    private var catalog: [String] = []
+    private var remaining: [String] = []
+
+    /// 用独立标识保存抽签袋，同一实现可以处理静态主题和动态场景。
+    mutating func next(after current: String, in sequence: [String]) -> String {
+        guard !sequence.isEmpty else { return current }
+        if sequence != catalog {
+            catalog = sequence
+            remaining = sequence.filter { $0 != current }.shuffled()
+        }
+        // 手动选中的主题也算本轮已经看过。
+        remaining.removeAll { $0 == current }
+        if remaining.isEmpty {
+            remaining = sequence.shuffled()
+            if remaining.count > 1, remaining.last == current {
+                remaining.swapAt(0, remaining.count - 1)
+            }
+        }
+        return remaining.popLast() ?? current
+    }
+
+    mutating func next(after current: BackgroundTheme, in sequence: [BackgroundTheme]) -> BackgroundTheme {
+        let raw = next(after: current.rawValue, in: sequence.map(\.rawValue))
+        return BackgroundTheme(rawValue: raw) ?? current
+    }
 }
 
 /// 本地文件的持久化引用：安全范围书签 + 用于界面显示的文件名。
@@ -151,6 +237,31 @@ enum BackgroundPolicy {
         let picked = Set(selected)
         let wanted = picked.isEmpty ? BackgroundTheme.imageThemes : BackgroundTheme.imageThemes.filter { picked.contains($0.rawValue) }
         return wanted
+    }
+
+    /// 动态轮播只接受内置动态场景，静态主题或自定义文件不会混进序列。
+    static func dynamicWallpapers(selected: [String]) -> [DynamicWallpaper] {
+        let picked = Set(selected)
+        return picked.isEmpty ? DynamicWallpaper.allCases : DynamicWallpaper.allCases.filter { picked.contains($0.rawValue) }
+    }
+
+    /// 按当前类型生成轮播目录；另一类的标识即使出现在旧配置中也不会被使用。
+    static func wallpaperIDs(kind: WallpaperKind, selected: [String]) -> [String] {
+        switch kind {
+        case .still: return carouselThemes(selected: selected).map(\.rawValue)
+        case .dynamic: return dynamicWallpapers(selected: selected).map(\.rawValue)
+        }
+    }
+
+    static func nextWallpaper(after current: String, in sequence: [String]) -> String {
+        guard !sequence.isEmpty else { return current }
+        guard let index = sequence.firstIndex(of: current) else { return sequence[0] }
+        return sequence[(index + 1) % sequence.count]
+    }
+
+    static func nextDynamicWallpaper(after current: DynamicWallpaper, in sequence: [DynamicWallpaper]) -> DynamicWallpaper {
+        let next = nextWallpaper(after: current.rawValue, in: sequence.map(\.rawValue))
+        return DynamicWallpaper(rawValue: next) ?? current
     }
 
     /// 序列里的下一张：当前主题不在序列中时从第一张开始；序列为空时保持不变

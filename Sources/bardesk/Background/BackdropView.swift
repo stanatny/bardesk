@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 背景层：素色或主题图（按 cover 铺满）+ 动效层 + 暗色遮罩（保留色相）。
+/// 背景层按类型独立渲染：静态图库，或不依赖照片的程序化动态场景 / 用户视频。
 /// 主题切换用两个常驻槽位交叉淡化：先给不可见的槽位换内容，再翻转活动槽位，
 /// 两张图的透明度由 Core Animation 插值；离屏截图没有动画，直接呈现新图。
 /// 同步读取位图缓存，避免每秒重复解码，也保证 ImageRenderer 截图模式即时出图。
@@ -15,6 +15,8 @@ struct BackdropView: View, Equatable {
     var motionSpeed: Double = 1
     var videoSource: VideoBackdropSource?
     var customImage: CustomImageSource?
+    var wallpaperKind: WallpaperKind = .still
+    var dynamicWallpaper: DynamicWallpaper = .aurora
 
     /// 主题切换的交叉淡化时长
     static let crossfade: TimeInterval = 1.2
@@ -29,36 +31,60 @@ struct BackdropView: View, Equatable {
     static func == (lhs: BackdropView, rhs: BackdropView) -> Bool {
         lhs.theme == rhs.theme && lhs.regular == rhs.regular && lhs.dimming == rhs.dimming
             && lhs.motion == rhs.motion && lhs.motionSpeed == rhs.motionSpeed && lhs.videoSource == rhs.videoSource
-            && lhs.customImage == rhs.customImage
+            && lhs.customImage == rhs.customImage && lhs.wallpaperKind == rhs.wallpaperKind
+            && lhs.dynamicWallpaper == rhs.dynamicWallpaper
     }
 
-    /// 实际生效的动效档位（环境降级 + 着色器可用性）
-    private var effectiveMotion: BackgroundMotion {
-        var requested = motion
-        if requested == .shader && engineStatus.shaderUnavailable { requested = .subtle }
-        return BackgroundPolicy.effectiveMotion(
-            requested: requested, lowPower: environment.lowPower, reduceMotion: environment.reduceMotion
-        )
-    }
-
-    /// 视频档是否真的有可播放的源：没有选文件或上次播放失败时，画面回到主题图 + 轻量动效
-    private var videoPlayable: Bool {
-        videoSource != nil && engineStatus.videoFailure == nil
+    /// 动态节能时保留所选场景的当前帧，绝不切换到静态图库里的另一张图片。
+    private var dynamicPaused: Bool {
+        !environment.renderingAllowed || environment.lowPower || environment.reduceMotion
     }
 
     var body: some View {
-        let pair = crossfade.slots.count == 2 ? crossfade.slots : [theme, theme]
-        let palette = (BackgroundTheme(rawValue: theme) ?? .nebula).motionPalette
         ZStack {
             Self.solidBackground
+            if wallpaperKind == .dynamic {
+                dynamicContent
+            } else {
+                stillContent
+            }
+            Self.dimOverlay(regular: regular, dimming: dimming)
+        }
+        .ignoresSafeArea()
+    }
+
+    @ViewBuilder
+    private var dynamicContent: some View {
+        DynamicWallpaperPoster(scene: dynamicWallpaper)
+        if !staticRender {
+            if motion == .video, let videoSource, engineStatus.videoFailure == nil {
+                VideoBackdropView(source: videoSource, paused: dynamicPaused)
+            } else if !engineStatus.shaderUnavailable {
+                ProceduralWallpaperView(
+                    scene: dynamicWallpaper,
+                    speed: motionSpeed,
+                    paused: dynamicPaused,
+                    renderingAllowed: environment.renderingAllowed,
+                    onUnavailable: { reason in
+                        DispatchQueue.main.async {
+                            guard !engineStatus.shaderUnavailable else { return }
+                            Log.warn("dynamic wallpaper unavailable, keeping scene poster: \(reason)")
+                            engineStatus.markShaderUnavailable(reason)
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    /// 静态图库的双缓冲淡化；此分支不创建任何动态背景引擎。
+    private var stillContent: some View {
+        let pair = crossfade.slots.count == 2 ? crossfade.slots : [theme, theme]
+        return ZStack {
             BackdropImage(theme: pair[0], regular: regular, customImage: customImage)
                 .opacity(crossfade.active == 0 ? 1 : 0)
             BackdropImage(theme: pair[1], regular: regular, customImage: customImage)
                 .opacity(crossfade.active == 1 ? 1 : 0)
-            if !staticRender {
-                motionLayers(palette)
-            }
-            Self.dimOverlay(regular: regular, dimming: dimming)
         }
         .animation(.easeInOut(duration: Self.crossfade), value: crossfade.active)
         .onAppear {
@@ -73,40 +99,6 @@ struct BackdropView: View, Equatable {
             pair[1 - crossfade.active] = new
             crossfade.slots = pair
             crossfade.active = 1 - crossfade.active
-        }
-        .ignoresSafeArea()
-    }
-
-    // MARK: 动效层
-
-    @ViewBuilder
-    private func motionLayers(_ palette: MotionPalette) -> some View {
-        let paused = !environment.renderingAllowed
-        switch effectiveMotion {
-        case .still:
-            EmptyView()
-        case .subtle:
-            MotionLayerView(palette: palette, speed: motionSpeed, paused: paused)
-        case .shader:
-            // 只叠着色器，不再叠轻量光带：去掉后平均省约 0.1 个百分点的 CPU（单硕 2026-12-10 决定）
-            ShaderBackdropView(
-                palette: palette,
-                speed: motionSpeed,
-                seed: (BackgroundTheme(rawValue: theme) ?? .nebula).shaderSeed,
-                paused: paused,
-                onUnavailable: { reason in
-                    guard !engineStatus.shaderUnavailable else { return }
-                    Log.warn("shader backdrop unavailable, falling back to subtle motion: \(reason)")
-                    engineStatus.markShaderUnavailable(reason)
-                }
-            )
-        case .video where videoPlayable:
-            if let videoSource {
-                VideoBackdropView(source: videoSource, paused: paused)
-            }
-        default:
-            // 视频档没有可播放的源：保持轻量动态，画面不至于完全静止
-            MotionLayerView(palette: palette, speed: motionSpeed, paused: paused)
         }
     }
 

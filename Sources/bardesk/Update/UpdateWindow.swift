@@ -8,7 +8,7 @@ struct UpdateWindowView: View {
     let onInstall: () -> Void
     let onLater: () -> Void
 
-    @Environment(\.l10n) private var l10n
+    private var l10n: L10nTable { L10nTable(lang: settings.resolvedLanguage) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -26,8 +26,6 @@ struct UpdateWindowView: View {
         }
         .padding(20)
         .frame(width: 540, height: 500)
-        // 语言切换即时刷新窗口内的文字
-        .environment(\.l10n, L10nTable(lang: settings.resolvedLanguage))
     }
 
     private var header: some View {

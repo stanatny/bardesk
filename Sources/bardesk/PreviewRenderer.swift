@@ -40,6 +40,13 @@ enum PreviewRenderer {
             skin: profile.skin,
             networkPreference: netPref,
             grid: grid,
+            backdropMotion: profile.backgroundMotion,
+            wallpaperKind: profile.wallpaperKind,
+            dynamicWallpaper: profile.dynamicWallpaper,
+            backdropSpeed: profile.motionSpeed,
+            backdropDimming: profile.backgroundDimming,
+            videoSource: profile.videoSource,
+            customImage: profile.customImage,
             presetTitle: profile.preset?.title(L10nTable(lang: PreviewData.language()))
         )
         .environment(\.l10n, L10nTable(lang: PreviewData.language()))

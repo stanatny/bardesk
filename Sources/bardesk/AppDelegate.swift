@@ -18,7 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var picker: ScreenPickerCoordinator?
     private var hadTarget = false
     private var prefsWindow: NSWindow?
+    private let prefsState = PrefsState()
     private var updateWindow: NSWindow?
+    private var aboutWindow: NSWindow?
     private let updater = ReleaseUpdater.shared
     /// 菜单栏当前是否已显示更新提示，避免下载进度回调反复重建菜单
     private var menubarShowsUpdate = false
@@ -243,21 +245,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         skinItem.submenu = skinMenu
         menu.addItem(skinItem)
 
-        let bgItem = NSMenuItem(title: t.t(.menuQuickBackground), action: nil, keyEquivalent: "")
+        let bgItem = NSMenuItem(title: t.t(.menuBackground), action: nil, keyEquivalent: "")
         let bgMenu = NSMenu()
-        // 自定义图片只在选过图片时才出现在菜单里
+        let dynamicItem = NSMenuItem(title: WallpaperKind.dynamic.title(t), action: nil, keyEquivalent: "")
+        let dynamicMenu = NSMenu()
+        for scene in DynamicWallpaper.allCases {
+            let item = NSMenuItem(title: scene.title(t), action: #selector(switchDynamicWallpaper(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = scene.rawValue
+            item.state = currentProfile.wallpaperKind == .dynamic && !currentProfile.usesVideoWallpaper && currentProfile.dynamicWallpaper == scene ? .on : .off
+            dynamicMenu.addItem(item)
+        }
+        dynamicItem.submenu = dynamicMenu
+        bgMenu.addItem(dynamicItem)
+        let stillItem = NSMenuItem(title: WallpaperKind.still.title(t), action: nil, keyEquivalent: "")
+        let stillMenu = NSMenu()
         for theme in BackgroundTheme.pickerThemes(hasCustomImage: currentProfile.customImage != nil) {
             let item = NSMenuItem(title: theme.title(t), action: #selector(switchBackground(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = theme.rawValue
-            item.state = theme.rawValue == currentProfile.background ? .on : .off
-            bgMenu.addItem(item)
+            item.state = currentProfile.wallpaperKind == .still && theme.rawValue == currentProfile.background ? .on : .off
+            stillMenu.addItem(item)
         }
+        stillItem.submenu = stillMenu
+        bgMenu.addItem(stillItem)
         bgMenu.addItem(.separator())
-        let nextBackground = NSMenuItem(title: t.t(.menuNextBackground), action: #selector(nextBackgroundAction), keyEquivalent: "")
-        nextBackground.target = self
-        nextBackground.isEnabled = binder.target != nil && !BackgroundPolicy.carouselThemes(selected: currentProfile.slideshow.themes).isEmpty
-        bgMenu.addItem(nextBackground)
+        let backgroundSettings = NSMenuItem(title: t.t(.menuBackgroundSettings), action: #selector(openBackgroundSettings), keyEquivalent: "")
+        backgroundSettings.target = self
+        bgMenu.addItem(backgroundSettings)
         bgItem.submenu = bgMenu
         menu.addItem(bgItem)
 
@@ -267,12 +282,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let item = NSMenuItem(title: preset.title(t), action: #selector(applyPreset(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = preset.rawValue
-            item.state = preset == currentProfile.preset ? .on : .off
+            let layout = binder.target.map { currentProfile.resolveLayout(for: $0) } ?? .compact
+            item.state = preset == currentProfile.selectedPreset(layout: layout) ? .on : .off
             layoutMenu.addItem(item)
         }
+        let custom = NSMenuItem(title: t.t(.presetCustom) + "…", action: #selector(openCustomLayout), keyEquivalent: "")
+        custom.target = self
+        let layout = binder.target.map { currentProfile.resolveLayout(for: $0) } ?? .compact
+        custom.state = currentProfile.selectedPreset(layout: layout) == nil ? .on : .off
+        layoutMenu.addItem(custom)
         layoutItem.submenu = layoutMenu
         layoutItem.isEnabled = binder.target != nil
         menu.addItem(layoutItem)
+
+        let languageItem = NSMenuItem(title: t.t(.languageLabel), action: nil, keyEquivalent: "")
+        let languageMenu = NSMenu()
+        for language in AppLanguage.allCases {
+            let item = NSMenuItem(title: language.title(t), action: #selector(switchLanguage(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = language.rawValue
+            item.state = settings.language == language ? .on : .off
+            languageMenu.addItem(item)
+        }
+        languageItem.submenu = languageMenu
+        menu.addItem(languageItem)
 
         let screensItem = NSMenuItem(title: t.t(.menuScreens), action: nil, keyEquivalent: "")
         let screensMenu = NSMenu()
@@ -307,12 +340,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         menu.addItem(.separator())
-        let checkTitle = updater.currentVersion.map { t.f(.menuCheckUpdatesFormat, "v\($0)") } ?? t.t(.menuCheckUpdates)
-        let check = NSMenuItem(title: checkTitle, action: #selector(checkUpdatesAction), keyEquivalent: "")
+        let check = NSMenuItem(title: t.t(.menuCheckUpdates), action: #selector(checkUpdatesAction), keyEquivalent: "")
         check.target = self
-        // 设计板 05：行尾的「自动」。原生菜单项自带的 badge（macOS 14 起）；关闭自动检查时写「手动」
-        check.badge = NSMenuItemBadge(string: settings.autoCheckUpdates ? t.t(.menuCheckAuto) : t.t(.menuCheckManual))
         menu.addItem(check)
+        let about = NSMenuItem(title: t.t(.menuAbout), action: #selector(openAbout), keyEquivalent: "")
+        about.target = self
+        menu.addItem(about)
         let prefs = NSMenuItem(title: t.t(.menuPreferences), action: #selector(openPreferences), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
@@ -564,6 +597,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.picker?.refreshTitle()
                 self.prefsWindow?.title = self.l10n.t(.prefsWindowTitle)
                 self.updateWindow?.title = self.l10n.t(.updateWindowTitle)
+                self.aboutWindow?.title = self.l10n.t(.menuAbout)
                 self.rebuildMenu()
             }
             .store(in: &cancellables)
@@ -602,36 +636,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var profile = profiles.profile(for: screen.displayID).applying(overrides)
         if BackgroundCarousel.shared.hasAdvanced {
             profile.background = profiles.profile(for: screen.displayID).background
+            profile.dynamicWallpaper = profiles.profile(for: screen.displayID).dynamicWallpaper
         }
         return profile
     }
 
     /// 按目标屏的轮播配置重排计时器
     private func syncCarousel() {
-        guard let screen = binder.target else { return }
-        let profile = activeProfile()
-        BackgroundCarousel.shared.schedule(displayID: screen.displayID, config: profile?.slideshow ?? SlideshowConfig(), current: profile?.background ?? "")
+        guard let screen = binder.target else {
+            BackgroundCarousel.shared.stopScheduling()
+            return
+        }
+        guard let profile = activeProfile(), !profile.usesVideoWallpaper else {
+            BackgroundCarousel.shared.stopScheduling()
+            return
+        }
+        BackgroundCarousel.shared.schedule(displayID: screen.displayID, config: profile.activeSlideshow, current: profile.activeWallpaperID, kind: profile.wallpaperKind)
     }
 
     /// 切到轮播序列的下一张（定时 / 唤醒 / 菜单手动触发）：写回适配档，设置页与菜单随之同步
     func advanceBackground(reason: String) {
         guard let screen = binder.target else { return }
-        let stored = profiles.profile(for: screen.displayID)
-        let profile = stored.applying(overrides)
-        let sequence = BackgroundPolicy.carouselThemes(selected: profile.slideshow.themes)
-        let current = BackgroundTheme(rawValue: profile.background) ?? .nebula
-        let next = BackgroundPolicy.nextTheme(after: current, in: sequence)
+        guard let profile = activeProfile() else { return }
+        guard !profile.usesVideoWallpaper else { return }
+        let next = BackgroundCarousel.shared.nextWallpaper(after: profile.activeWallpaperID, kind: profile.wallpaperKind, config: profile.activeSlideshow)
         BackgroundCarousel.shared.markAdvanced()
-        if next.rawValue == profile.background {
-            Log.info("background carousel: sequence has a single theme, keeping \(current.rawValue) reason=\(reason)")
-            return
+        guard next != profile.activeWallpaperID else { return }
+        profiles.update(for: screen.displayID) {
+            if profile.wallpaperKind == .still { $0.background = next }
+            else if let scene = DynamicWallpaper(rawValue: next) { $0.dynamicWallpaper = scene }
         }
-        profiles.setBackground(next, for: screen.displayID)
-        Log.info("background carousel -> \(next.rawValue) reason=\(reason)")
-    }
-
-    @objc private func nextBackgroundAction() {
-        advanceBackground(reason: "menu")
+        Log.info("background carousel -> \(next) kind=\(profile.wallpaperKind.rawValue) reason=\(reason)")
     }
 
     /// 让窗口跟随目标屏的画布配置；解锁态或画布未变化时不重复 setFrame
@@ -690,6 +725,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func scheduleDebugCapturesIfRequested() {
         let env = ProcessInfo.processInfo.environment
+        if let directory = env["BARDESK_FRAME_CAPTURE_DIR"] {
+            let count = min(240, max(2, Int(env["BARDESK_FRAME_CAPTURE_COUNT"] ?? "") ?? 33))
+            let fps = min(24, max(1, Double(env["BARDESK_FRAME_CAPTURE_FPS"] ?? "") ?? 4))
+            for frame in 0..<count {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1 + Double(frame) / fps) { [weak self] in
+                    guard let self else { return }
+                    Self.capture(window: self.window, to: directory + String(format: "/frame-%03d.png", frame))
+                }
+            }
+        }
+        if let out = env["BARDESK_ABOUT_CAPTURE"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                self?.openAbout()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                    guard let window = self?.aboutWindow else { return }
+                    Self.capture(window: window, to: out)
+                }
+            }
+        }
         if let out = env["BARDESK_SELF_CAPTURE"] {
             let delay = env["BARDESK_CAPTURE_DELAY"].flatMap(Double.init) ?? 3
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
@@ -778,13 +832,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                 guard let self else { return }
                 self.logMenuTitles(phase: "initial")
-                self.settings.language = .en
+                self.selectLanguageFromMenu(.en)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
                 guard let self else { return }
                 self.logMenuTitles(phase: "after-switch-to-en")
                 Self.capture(window: self.window, to: directory + "/l10n-en.png")
-                self.settings.language = .zhHans
+                self.selectLanguageFromMenu(.zhHans)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
                 guard let self else { return }
@@ -821,6 +875,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func logMenuTitles(phase: String) {
         let titles = statusItem.menu?.items.map { $0.title.isEmpty ? "-" : $0.title } ?? []
         Log.info("menu titles [\(phase)] lang=\(settings.resolvedLanguage == .zhHans ? "zh-Hans" : "en"): \(titles.joined(separator: " | "))")
+    }
+
+    /// 语言回归经过用户实际点击的菜单 action，避免只验证设置赋值。
+    private func selectLanguageFromMenu(_ language: AppLanguage) {
+        for item in statusItem.menu?.items ?? [] {
+            guard let submenu = item.submenu,
+                  let index = submenu.items.firstIndex(where: {
+                      $0.action == #selector(switchLanguage(_:)) && ($0.representedObject as? String) == language.rawValue
+                  }) else { continue }
+            submenu.performActionForItem(at: index)
+            Log.info("language menu action exercised -> \(language.rawValue)")
+            return
+        }
+        Log.error("language menu action missing -> \(language.rawValue)")
     }
 
     /// 把当前快照的采集结果写一行日志，用于验收「GPU / SoC 温度 / 整机瓦数 / 风扇 RPM 返回真实数值」
@@ -923,8 +991,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func switchBackground(_ sender: NSMenuItem) {
         guard let theme = (sender.representedObject as? String).flatMap(BackgroundTheme.init(rawValue:)),
               let id = binder.target?.displayID else { return }
-        profiles.setBackground(theme, for: id)
+        profiles.update(for: id) { $0.wallpaperKind = .still; $0.background = theme.rawValue }
         Log.info("background -> \(theme.rawValue) for display \(id)")
+    }
+
+    @objc private func switchDynamicWallpaper(_ sender: NSMenuItem) {
+        guard let scene = (sender.representedObject as? String).flatMap(DynamicWallpaper.init(rawValue:)),
+              let id = binder.target?.displayID else { return }
+        profiles.update(for: id) {
+            $0.wallpaperKind = .dynamic
+            $0.dynamicWallpaper = scene
+            $0.backgroundMotion = .subtle
+        }
+        Log.info("dynamic wallpaper -> \(scene.rawValue) for display \(id)")
     }
 
     @objc private func applyPreset(_ sender: NSMenuItem) {
@@ -936,6 +1015,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func showPickerAction() { showPicker() }
 
+    @objc private func switchLanguage(_ sender: NSMenuItem) {
+        guard let language = (sender.representedObject as? String).flatMap(AppLanguage.init(rawValue:)) else { return }
+        settings.language = language
+        // 即使两种偏好解析成同一种语言，也立即刷新勾选项。
+        rebuildMenu()
+        Log.info("language preference -> \(language.rawValue)")
+    }
+
+    @objc private func openCustomLayout() {
+        if let screen = binder.target {
+            let layout = profiles.profile(for: screen.displayID).resolveLayout(for: screen)
+            profiles.update(for: screen.displayID) { $0.useCustomLayout(layout: layout) }
+        }
+        showPreferences(initialTab: .widgets)
+    }
+
+    @objc private func openBackgroundSettings() {
+        showPreferences(initialTab: .canvas)
+    }
+
+    @objc private func openAbout() {
+        if aboutWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 380, height: 350),
+                styleMask: [.titled, .closable], backing: .buffered, defer: false
+            )
+            window.contentView = NSHostingView(rootView: AboutView())
+            window.center()
+            window.isReleasedWhenClosed = false
+            aboutWindow = window
+        }
+        aboutWindow?.title = l10n.t(.menuAbout)
+        NSApp.activate(ignoringOtherApps: true)
+        aboutWindow?.makeKeyAndOrderFront(nil)
+    }
+
     private func showPicker() {
         Log.info("screen picker shown")
         picker?.show(screens: binder.screens, recommended: binder.autoCandidate())
@@ -946,6 +1061,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showPreferences(initialTab: PrefsState.Tab?) {
+        prefsState.tab = initialTab ?? .widgets
         if prefsWindow == nil {
             let view = PreferencesView(
                 binder: binder,
@@ -953,8 +1069,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 initialTab: initialTab ?? .widgets,
                 editing: editing,
                 onUnlock: { [weak self] in self?.unlockWindow() },
-                onNextBackground: { [weak self] in self?.advanceBackground(reason: "preferences") },
-                onShowUpdate: { [weak self] in self?.showUpdateWindow() }
+                onShowUpdate: { [weak self] in self?.showUpdateWindow() },
+                prefsState: prefsState
             )
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 720, height: 910),
@@ -999,6 +1115,7 @@ struct DashboardRoot: View {
         var profile = ProfileStoreModel.shared.profile(for: id).applying(overrides)
         if BackgroundCarousel.shared.hasAdvanced {
             profile.background = ProfileStoreModel.shared.profile(for: id).background
+            profile.dynamicWallpaper = ProfileStoreModel.shared.profile(for: id).dynamicWallpaper
         }
         return profile
     }
@@ -1036,6 +1153,8 @@ struct DashboardRoot: View {
                 networkPreference: netPref,
                 grid: grid,
                 backdropMotion: profile.backgroundMotion,
+                wallpaperKind: profile.wallpaperKind,
+                dynamicWallpaper: profile.dynamicWallpaper,
                 backdropSpeed: profile.motionSpeed,
                 backdropDimming: profile.backgroundDimming,
                 videoSource: profile.videoSource,

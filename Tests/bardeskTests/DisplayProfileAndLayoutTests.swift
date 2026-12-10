@@ -17,6 +17,8 @@ struct DisplayProfileDecodingTests {
         #expect(profile.skin == .matrix)
         // 新增字段：默认组件 + 自动网格 + 整屏画布
         #expect(profile.enabledWidgets.isEmpty)
+        #expect(profile.customLayout == false)
+        #expect(profile.widgetOrder.isEmpty)
         #expect(profile.forcedWidgets.isEmpty)
         #expect(profile.widgetSpans.isEmpty)
         #expect(profile.preset == nil)
@@ -40,6 +42,7 @@ struct DisplayProfileDecodingTests {
         profile.enabledWidgets = [.clock, .gpu, .cpu, .thermalPower]
         profile.forcedWidgets = [.battery]
         profile.widgetSpans = [.gpu: 2]
+        profile.widgetOrder = [.clock, .gpu, .battery, .cpu, .thermalPower]
         profile.preset = nil
         profile.gridColumns = 3
         profile.gridRows = 2
@@ -112,6 +115,84 @@ struct DisplayProfileDecodingTests {
 
 @Suite("组件列表编辑（偏好设置「组件与排版」）")
 struct WidgetListEditingTests {
+    @Test("自定义编辑目录包含所有组件，关闭后仍能找到并重新启用")
+    func disabledWidgetsRemainInCatalog() {
+        var profile = DisplayProfile()
+        profile.enabledWidgets = LayoutPreset.lite4.widgets
+        profile.preset = .lite4
+        #expect(profile.editableWidgets(layout: .compact).count == WidgetID.allCases.count)
+        #expect(Set(profile.editableWidgets(layout: .compact)) == Set(WidgetID.allCases))
+
+        profile.disableWidget(.cpu, layout: .compact)
+        #expect(profile.orderedWidgets(layout: .compact).contains(.cpu) == false)
+        #expect(profile.editableWidgets(layout: .compact).contains(.cpu))
+        profile.enableWidget(.cpu, layout: .compact)
+        #expect(profile.effectiveWidgets(layout: .compact, hasBattery: true).contains(.cpu))
+    }
+
+    @Test("关闭组件保留目录原位，保存重开后仍可在原位置加回")
+    func togglingPreservesCatalogPositionAndOrder() throws {
+        var profile = DisplayProfile()
+        profile.enabledWidgets = [.disk, .clock, .cpu, .memory]
+        profile.useCustomLayout(layout: .compact)
+        let before = profile.editableWidgets(layout: .compact)
+        let originalEnabled = profile.enabledWidgets
+        profile.disableWidget(.clock, layout: .compact)
+        #expect(profile.editableWidgets(layout: .compact) == before)
+
+        var restored = try JSONDecoder().decode(DisplayProfile.self, from: JSONEncoder().encode(profile))
+        #expect(restored.editableWidgets(layout: .compact) == before)
+        restored.enableWidget(.clock, layout: .compact)
+        #expect(restored.editableWidgets(layout: .compact) == before)
+        #expect(restored.enabledWidgets == originalEnabled)
+    }
+
+    @Test("重排启用组件时停用槽位不动，重新启用后沿用当前目录位置")
+    func reorderingPreservesDisabledSlots() {
+        var profile = DisplayProfile()
+        profile.enabledWidgets = [.clock, .cpu, .memory]
+        profile.useCustomLayout(layout: .compact)
+        profile.disableWidget(.cpu, layout: .compact)
+        let disabledSlot = profile.editableWidgets(layout: .compact).firstIndex(of: .cpu)
+        profile.moveWidgets(from: IndexSet(integer: 0), to: 2, layout: .compact)
+        #expect(profile.enabledWidgets == [.memory, .clock])
+        #expect(profile.editableWidgets(layout: .compact).firstIndex(of: .cpu) == disabledSlot)
+        #expect(profile.editableWidgets(layout: .compact).filter { profile.enabledWidgets.contains($0) } == profile.enabledWidgets)
+
+        profile.enableWidget(.cpu, layout: .compact)
+        #expect(profile.enabledWidgets == [.memory, .cpu, .clock])
+        #expect(profile.editableWidgets(layout: .compact).firstIndex(of: .cpu) == disabledSlot)
+    }
+
+    @Test("从默认或预设进入 Custom 保留当前组件，重开配置仍选中 Custom")
+    func customModeMaterializesAndPersists() throws {
+        var profile = DisplayProfile()
+        #expect(profile.selectedPreset(layout: .compact) == .classic5)
+        profile.useCustomLayout(layout: .compact)
+        #expect(profile.enabledWidgets == LayoutPreset.classic5.widgets)
+        #expect(profile.customLayout)
+        #expect(profile.selectedPreset(layout: .compact) == nil)
+        let decoded = try JSONDecoder().decode(DisplayProfile.self, from: JSONEncoder().encode(profile))
+        #expect(decoded.selectedPreset(layout: .compact) == nil)
+
+        profile.enabledWidgets = LayoutPreset.dev6.widgets
+        profile.preset = .dev6
+        profile.useCustomLayout(layout: .compact)
+        #expect(profile.enabledWidgets == LayoutPreset.dev6.widgets)
+        #expect(profile.selectedPreset(layout: .compact) == nil)
+    }
+
+    @Test("修改组件或网格后不会误高亮默认预设")
+    func editedProfilesDoNotHighlightDefaultPreset() {
+        var profile = DisplayProfile()
+        profile.disableWidget(.disk, layout: .compact)
+        #expect(profile.selectedPreset(layout: .compact) == nil)
+
+        var gridOnly = DisplayProfile()
+        gridOnly.gridColumns = 3
+        #expect(gridOnly.selectedPreset(layout: .regular) == nil)
+    }
+
     @Test("开启组件时按默认顺序插回原位，布局预设变为自定义")
     func enableInsertsAtCanonicalPosition() {
         var profile = DisplayProfile()
@@ -158,13 +239,15 @@ struct WidgetListEditingTests {
         #expect(profile.widgetSpans.isEmpty)
     }
 
-    @Test("至少保留一个组件；关闭不存在的组件不做任何改动")
-    func cannotDisableLastOrUnknownWidget() {
+    @Test("允许关闭最后一个组件；关闭不存在的组件不做任何改动")
+    func canDisableLastButMissingWidgetDoesNotMutate() {
         var profile = DisplayProfile()
         profile.enabledWidgets = [.clock]
         let disabledLast = profile.disableWidget(.clock, layout: .compact)
-        #expect(disabledLast == false)
-        #expect(profile.enabledWidgets == [.clock])
+        #expect(disabledLast)
+        #expect(profile.enabledWidgets.isEmpty)
+        #expect(profile.customLayout)
+        #expect(profile.orderedWidgets(layout: .compact).isEmpty)
         #expect(profile.preset == nil)
 
         var untouched = DisplayProfile()
@@ -173,6 +256,26 @@ struct WidgetListEditingTests {
         #expect(disabledMissing == false)
         #expect(untouched.preset == .lite4)
         #expect(untouched.enabledWidgets.isEmpty)
+    }
+
+    @Test("全部关闭的 Custom 档重启后仍为空，且可只开启任意一个组件")
+    func emptyCustomLayoutPersistsAndCanBeReenabled() throws {
+        var profile = DisplayProfile()
+        profile.useCustomLayout(layout: .compact)
+        for id in profile.orderedWidgets(layout: .compact) {
+            profile.disableWidget(id, layout: .compact)
+        }
+        #expect(profile.requiredMetrics(layout: .compact, hasBattery: true).isEmpty)
+
+        var restored = try JSONDecoder().decode(DisplayProfile.self, from: JSONEncoder().encode(profile))
+        #expect(restored.customLayout)
+        #expect(restored.orderedWidgets(layout: .compact).isEmpty)
+        #expect(restored.orderedWidgets(layout: .regular).isEmpty)
+        #expect(restored.selectedPreset(layout: .compact) == nil)
+        #expect(Set(restored.editableWidgets(layout: .compact)) == Set(WidgetID.allCases))
+        restored.enableWidget(.gpu, layout: .compact)
+        #expect(restored.orderedWidgets(layout: .compact) == [.gpu])
+        #expect(restored.requiredMetrics(layout: .compact, hasBattery: true) == [.gpu])
     }
 
     @Test("拖拽排序与方向箭头都作用在显式列表上，并取消预设")
@@ -473,6 +576,7 @@ struct LaunchOverridesTests {
         var profile = DisplayProfile()
         profile = profile.applying(LaunchOverrides(environment: ["BARDESK_PRESET": "classic5", "BARDESK_WIDGETS": "clock,cpu"]))
         #expect(profile.enabledWidgets == [.clock, .cpu])
+        #expect(profile.customLayout)
         #expect(profile.preset == nil)
 
         // 默认不覆盖任何字段

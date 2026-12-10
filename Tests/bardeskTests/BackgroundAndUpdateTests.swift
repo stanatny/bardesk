@@ -224,6 +224,132 @@ struct BackgroundMotionPolicyTests {
         #expect(LaunchOverrides.parseSlideshow("7m") == nil)
     }
 
+    @Test("自定义轮播秒数夹到 10 秒至一天，关闭时不启动计时")
+    func customSlideshowIntervals() throws {
+        #expect(SlideshowInterval.custom.seconds == nil)
+        #expect(SlideshowConfig(interval: .custom, customSeconds: 75).seconds == 75)
+        #expect(SlideshowConfig(interval: .custom, customSeconds: -1).seconds == 10)
+        #expect(SlideshowConfig(interval: .custom, customSeconds: 999999).seconds == 86400)
+        #expect(SlideshowConfig(interval: .custom, customSeconds: .nan).seconds == 300)
+        #expect(SlideshowConfig(interval: .off, customSeconds: 10).seconds == nil)
+        let old = try JSONDecoder().decode(SlideshowConfig.self, from: Data(#"{"interval":"minutes30","themes":["aurora"]}"#.utf8))
+        #expect(old.seconds == 1800 && old.order == .sequential && old.customSeconds == 300)
+        let custom = SlideshowConfig(interval: .custom, themes: ["nebula"], order: .shuffle, customSeconds: 45)
+        #expect(try JSONDecoder().decode(SlideshowConfig.self, from: JSONEncoder().encode(custom)) == custom)
+        let corrupt = try JSONDecoder().decode(SlideshowConfig.self, from: Data(#"{"interval":"custom","order":"unknown","customSeconds":-10}"#.utf8))
+        #expect(corrupt.order == .sequential && corrupt.seconds == 10)
+    }
+
+    @Test("随机轮播：一轮不重复、相邻不重复、切换子集后不出现旧主题")
+    func shuffledSlideshow() {
+        var shuffle = BackgroundShuffle()
+        let sequence: [BackgroundTheme] = [.aurora, .nebula, .jadeMist, .abyss]
+        var current = sequence[0]
+        var initial = Set([current])
+        for _ in 1..<sequence.count {
+            let next = shuffle.next(after: current, in: sequence)
+            #expect(next != current)
+            initial.insert(next)
+            current = next
+        }
+        #expect(initial == Set(sequence))
+        // 第一轮的起始主题已显示；后面的完整抽签袋每轮覆盖全部主题。
+        for _ in 0..<4 {
+            var seen = Set<BackgroundTheme>()
+            for _ in sequence {
+                let next = shuffle.next(after: current, in: sequence)
+                #expect(next != current)
+                seen.insert(next)
+                current = next
+            }
+            #expect(seen == Set(sequence))
+        }
+        let subset: [BackgroundTheme] = [.arcticGlacier, .solarCorona]
+        #expect(subset.contains(shuffle.next(after: current, in: subset)))
+        #expect(shuffle.next(after: .aurora, in: []) == .aurora)
+        #expect(shuffle.next(after: .aurora, in: [.aurora]) == .aurora)
+    }
+
+    @Test("静态与动态轮播目录独立，另一类型标识不会混进当前目录")
+    func separateWallpaperCatalogs() {
+        let still = BackgroundPolicy.wallpaperIDs(kind: .still, selected: [])
+        let dynamic = BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: [])
+        #expect(still == BackgroundTheme.imageThemes.map(\.rawValue))
+        #expect(dynamic == DynamicWallpaper.allCases.map(\.rawValue))
+        #expect(Set(still).isDisjoint(with: Set(dynamic)))
+        let mixed = ["aurora", "nebula", "dynamic-aurora", "dynamic-orbs", "unknown", "solid"]
+        #expect(BackgroundPolicy.wallpaperIDs(kind: .still, selected: mixed) == ["aurora", "nebula"])
+        #expect(BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: mixed) == ["dynamic-aurora", "dynamic-orbs"])
+        #expect(BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: ["nebula"]).isEmpty)
+        #expect(BackgroundPolicy.wallpaperIDs(kind: .still, selected: ["dynamic-orbs"]).isEmpty)
+        #expect(BackgroundPolicy.nextDynamicWallpaper(after: .aurora, in: DynamicWallpaper.allCases) == .orbs)
+        #expect(BackgroundPolicy.nextDynamicWallpaper(after: .cosmos, in: DynamicWallpaper.allCases) == .aurora)
+    }
+
+    @Test("动态随机轮播一轮覆盖场景，切换分类后只从新目录抽取")
+    func dynamicWallpaperShuffle() {
+        var shuffle = BackgroundShuffle()
+        let dynamic = BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: [])
+        var current = dynamic[0]
+        var seen = Set([current])
+        for _ in 1..<dynamic.count {
+            let next = shuffle.next(after: current, in: dynamic)
+            #expect(next != current)
+            seen.insert(next)
+            current = next
+        }
+        #expect(seen == Set(dynamic))
+        for _ in 0..<4 {
+            seen = []
+            for _ in dynamic {
+                let next = shuffle.next(after: current, in: dynamic)
+                #expect(next != current)
+                #expect(dynamic.contains(next))
+                seen.insert(next)
+                current = next
+            }
+            #expect(seen == Set(dynamic))
+        }
+        let still = BackgroundPolicy.wallpaperIDs(kind: .still, selected: ["aurora", "nebula"])
+        current = shuffle.next(after: current, in: still)
+        #expect(still.contains(current))
+        current = shuffle.next(after: current, in: dynamic)
+        #expect(dynamic.contains(current))
+    }
+
+    @Test("壁纸分类迁移保留旧图片和轮播，动态与静态配置切换互不覆盖")
+    func wallpaperProfileMigrationAndIsolation() throws {
+        let oldStill = #"{"background":"jade-mist","backgroundMotion":"still","slideshow":{"interval":"minutes30","themes":["jade-mist","nebula"]}}"#
+        let still = try JSONDecoder().decode(DisplayProfile.self, from: Data(oldStill.utf8))
+        #expect(still.wallpaperKind == .still)
+        #expect(still.background == "jade-mist")
+        #expect(still.activeWallpaperID == "jade-mist")
+        #expect(still.slideshow.interval == .minutes30)
+        #expect(still.dynamicSlideshow.interval == .off)
+        let oldMotion = #"{"background":"nebula","backgroundMotion":"subtle","slideshow":{"interval":"minutes15","themes":["nebula"]}}"#
+        var profile = try JSONDecoder().decode(DisplayProfile.self, from: Data(oldMotion.utf8))
+        #expect(profile.wallpaperKind == .dynamic && profile.dynamicWallpaper == .aurora)
+        #expect(profile.background == "nebula" && profile.slideshow.themes == ["nebula"])
+        #expect(profile.activeSlideshow.interval == .off)
+        profile.activeWallpaperID = "dynamic-cosmos"
+        profile.activeSlideshow = SlideshowConfig(interval: .custom, themes: ["dynamic-cosmos", "dynamic-orbs"], order: .shuffle, customSeconds: 25)
+        let savedDynamic = profile.activeSlideshow
+        profile.wallpaperKind = .still
+        #expect(profile.activeWallpaperID == "nebula")
+        #expect(profile.activeSlideshow.interval == .minutes15)
+        profile.activeSlideshow.interval = .hourly
+        profile.activeWallpaperID = "aurora"
+        profile.wallpaperKind = .dynamic
+        #expect(profile.activeSlideshow == savedDynamic)
+        #expect(profile.dynamicWallpaper == .cosmos && profile.background == "aurora")
+        profile.backgroundMotion = .video
+        #expect(profile.usesVideoWallpaper)
+        profile.wallpaperKind = .still
+        #expect(!profile.usesVideoWallpaper)
+        let decoded = try JSONDecoder().decode(DisplayProfile.self, from: JSONEncoder().encode(profile))
+        #expect(decoded == profile)
+    }
+
     @Test("主题枚举：素色、12 套内置主题图加自定义图片，资源按 webp / png 两种编码查找")
     func themeCatalog() {
         #expect(BackgroundTheme.allCases.count == 14)
@@ -329,7 +455,10 @@ struct BackgroundProfileTests {
         #expect(profile.backgroundMotion == .subtle)
         #expect(profile.motionSpeed == 3.0)
         #expect(profile.backgroundDimming == 0.5)
-        #expect(profile.slideshow == SlideshowConfig())
+        // 未知的间隔只关闭轮播，保留原先选择的主题，避免新版字段让整组设置丢失。
+        #expect(profile.slideshow.interval == .off)
+        #expect(profile.slideshow.themes == ["x"])
+        #expect(profile.slideshow.order == .sequential)
         #expect(profile.videoSource == nil)
     }
 
@@ -343,6 +472,10 @@ struct BackgroundProfileTests {
         #expect(profile.motionSpeed == 3.0)
         #expect(profile.backgroundDimming == 0.5)
         #expect(profile.slideshow.interval == .onWake)
+        let custom = DisplayProfile().applying(LaunchOverrides(environment: [
+            "BARDESK_SLIDESHOW": "custom", "BARDESK_SLIDESHOW_SECONDS": "10", "BARDESK_SLIDESHOW_ORDER": "shuffle",
+        ]))
+        #expect(custom.slideshow.seconds == 10 && custom.slideshow.order == .shuffle)
         #expect(LaunchOverrides(environment: ["BARDESK_THEME_SWITCH_AT": "4, 2, x, -1"]).themeSwitchAt == [2, 4])
         #expect(DisplayProfile() != profile)
     }

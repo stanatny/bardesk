@@ -271,6 +271,8 @@ final class ProfileStoreModel: ObservableObject {
     func applyPreset(_ preset: LayoutPreset, for id: CGDirectDisplayID) {
         update(for: id) { profile in
             profile.enabledWidgets = preset.widgets
+            profile.customLayout = false
+            profile.widgetOrder = []
             profile.widgetSpans = [:]
             profile.gridColumns = 0
             profile.gridRows = 0

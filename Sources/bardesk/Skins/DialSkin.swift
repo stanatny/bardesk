@@ -1058,6 +1058,8 @@ struct DialSkinPage: View {
     var backgroundTheme: String = BackgroundTheme.nebula.rawValue
     /// 用户选定的动效档位（实际档位还要套环境降级，规则与背景层一致）
     var backdropMotion: BackgroundMotion = .still
+    var wallpaperKind: WallpaperKind = .still
+    var dynamicWallpaper: DynamicWallpaper = .aurora
 
     @Environment(\.bardeskStaticRender) private var staticRender
     @Environment(\.l10n) private var l10n
@@ -1077,29 +1079,17 @@ struct DialSkinPage: View {
 
     /// 长条屏顶栏的标签：「布局 · 主题（实际动效档位）」（设计板 05：自定义 6 列 · 动态极光背景（CA 60fps 轻量））
     private var statusChip: String? {
-        guard let theme = BackgroundTheme(rawValue: backgroundTheme) else { return nil }
-        let layoutTitle = presetTitle ?? l10n.f(.layoutColumnsFormat, grid.columns)
-        return l10n.f(.statusChipFormat, layoutTitle, theme.title(l10n), motionLevelNote)
-    }
-
-    /// 实际生效的动效档位：先按着色器可用性修正，再套环境降级
-    private var effectiveMotion: BackgroundMotion {
-        var requested = backdropMotion
-        if requested == .shader && engineStatus.shaderUnavailable { requested = .subtle }
-        return BackgroundPolicy.effectiveMotion(
-            requested: requested, lowPower: motionEnvironment.lowPower, reduceMotion: motionEnvironment.reduceMotion
-        )
-    }
-
-    /// 档位的渲染方式
-    private var motionLevelNote: String {
-        switch effectiveMotion {
-        case .still: return l10n.t(.motionLevelStill)
-        case .subtle: return l10n.t(.motionLevelSubtle)
-        case .shader: return l10n.t(.motionLevelShader)
-        case .video: return l10n.t(.videoLoopNote)
+        let title: String
+        if wallpaperKind == .dynamic {
+            title = backdropMotion == .video ? l10n.t(.customVideoTitle) : dynamicWallpaper.title(l10n)
+        } else {
+            title = (BackgroundTheme(rawValue: backgroundTheme) ?? .nebula).title(l10n)
         }
+        let layoutTitle = presetTitle ?? l10n.f(.layoutColumnsFormat, grid.columns)
+        let type = wallpaperKind == .dynamic ? l10n.t(.backgroundDynamic) : l10n.t(.backgroundStill)
+        return l10n.f(.statusChipFormat, layoutTitle, title, type)
     }
+
     private var textScale: CGFloat { max(0.75, min(scale, 1.45)) }
     /// 画布基准单位：页首时钟、品牌栏等不按行数等分的元素使用
     private var heroUnit: CGFloat { size.height / (isRegular ? 40 : 24) * CGFloat(scale) }

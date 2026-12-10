@@ -17,6 +17,8 @@ struct MetricsPage: View {
     /// 背景引擎参数：用户选定的动效档位、流速、暗化强度与视频源。
     /// 默认静态，离屏渲染与未接入引擎的调用方得到与 v0.1.x 一致的画面。
     var backdropMotion: BackgroundMotion = .still
+    var wallpaperKind: WallpaperKind = .still
+    var dynamicWallpaper: DynamicWallpaper = .aurora
     var backdropSpeed: Double = 1
     var backdropDimming: Double = 1
     var videoSource: VideoBackdropSource?
@@ -33,36 +35,48 @@ struct MetricsPage: View {
                 motion: backdropMotion,
                 motionSpeed: backdropSpeed,
                 videoSource: videoSource,
-                customImage: customImage
+                customImage: customImage,
+                wallpaperKind: wallpaperKind,
+                dynamicWallpaper: dynamicWallpaper
             )
             .equatable()
-            switch skin {
-            case .dial:
-                DialSkinPage(
-                    metrics: metrics,
-                    layout: layout,
-                    unit: unit,
-                    scale: scale,
-                    size: size,
-                    networkPreference: networkPreference,
-                    grid: grid,
-                    presetTitle: presetTitle,
-                    backgroundTheme: background,
-                    backdropMotion: backdropMotion
-                )
-            case .matrix:
-                MatrixSkinPage(
-                    metrics: metrics,
-                    layout: layout,
-                    unit: unit,
-                    scale: scale,
-                    size: size,
-                    networkPreference: networkPreference,
-                    grid: grid
-                )
+            // 自定义布局可以全部关闭；此时只保留背景，不显示皮肤的品牌栏或页首时钟。
+            if grid.heroClock || !grid.placements.isEmpty {
+                foreground
             }
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+    }
+
+    @ViewBuilder
+    private var foreground: some View {
+        switch skin {
+        case .dial:
+            DialSkinPage(
+                metrics: metrics,
+                layout: layout,
+                unit: unit,
+                scale: scale,
+                size: size,
+                networkPreference: networkPreference,
+                grid: grid,
+                presetTitle: presetTitle,
+                backgroundTheme: background,
+                backdropMotion: backdropMotion,
+                wallpaperKind: wallpaperKind,
+                dynamicWallpaper: dynamicWallpaper
+            )
+        case .matrix:
+            MatrixSkinPage(
+                metrics: metrics,
+                layout: layout,
+                unit: unit,
+                scale: scale,
+                size: size,
+                networkPreference: networkPreference,
+                grid: grid
+            )
+        }
     }
 }

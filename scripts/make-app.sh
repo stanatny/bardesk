@@ -11,6 +11,8 @@ swift build -c release
 VERSION=$(git describe --tags --exact-match 2>/dev/null | sed 's/^v//' || true)
 VERSION=${VERSION:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)}
 VERSION=${VERSION:-0.0.0}
+REVISION=$(git rev-parse --short=8 HEAD 2>/dev/null || echo unknown)
+if ! git diff --quiet HEAD --; then REVISION="${REVISION}+"; fi
 
 APP="build/bardesk.app"
 rm -rf "$APP"
@@ -38,6 +40,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>BardeskSourceRevision</key><string>$REVISION</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
