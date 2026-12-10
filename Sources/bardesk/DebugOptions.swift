@@ -43,7 +43,7 @@ enum BardeskDefaults {
 /// | `BARDESK_UPDATE_FAULT=swap\|post-swap` | 让替换脚本在换包步骤注入失败，演练回滚 |
 /// | `BARDESK_UPDATE_REOPEN=exec` | 替换脚本直接运行新版的可执行文件（继承调试环境），而不是 `open` |
 /// | `BARDESK_DEFAULTS_SUITE=name` | 使用独立的 UserDefaults 套件，调试运行不读写用户真实设置 |
-/// | `BARDESK_APP_VERSION=0.2.0` | 顶栏标签与「新增」徽标按这个版本显示（直接运行构建产物时读不到 App 包里的版本号） |
+/// | `BARDESK_APP_VERSION=0.2.0` | 顶栏的版本标签按它显示（直接运行构建产物时读不到 App 包里的版本号） |
 /// | `BARDESK_PINNED=0\|1` | 本次运行的置顶状态（不写入设置） |
 /// | `BARDESK_UNLOCKED=1` | 以「临时解锁」态启动（露出拖动 / 锁定操作条），仅配合 `BARDESK_SCREEN` |
 /// | `BARDESK_METRICS_PROBE=1\|2` | 无界面采集验收：为宽屏全量组件采样后写日志退出；`=2` 时中途切到经典 5 格，验证停用组件即停采样 |

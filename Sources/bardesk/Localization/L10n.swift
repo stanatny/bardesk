@@ -57,7 +57,7 @@ enum L10nKey: String, CaseIterable {
     // 组件标题与说明
     case clockTitle, cpuTitle, memoryTitle, networkTitle, diskTitle, gpuTitle, batteryTitle, thermalPowerTitle, powerTitle, thermalTitle
     case gpuShortTitle, thermalPowerShortTitle
-    case badgeNew, badgeNewVersion, badgeBatteryOff, badgeMerged, badgeMergedWide, badgeStandalone, badgeStandaloneWide
+    case badgeBatteryOff, badgeMerged, badgeMergedWide, badgeStandalone, badgeStandaloneWide
     case clockSummary, cpuSummary, memorySummary, networkSummary, diskSummary, gpuSummary, batterySummary, thermalPowerSummary, powerSummary, thermalSummary
     // 组件副文案（含格式化占位）
     case cpuCaption, cpuCaptionMatrix, memoryCaption, memoryCaptionMatrix
@@ -189,8 +189,6 @@ struct L10nTable: Equatable {
         case .thermalTitle: return "温度与风扇"
         case .gpuShortTitle: return "图形"
         case .thermalPowerShortTitle: return "温控功耗"
-        case .badgeNew: return "新增"
-        case .badgeNewVersion: return "v%@ 新增"
         case .badgeBatteryOff: return "未启用"
         case .badgeMerged: return "合并"
         case .badgeMergedWide: return "合并 · 副屏"
@@ -452,8 +450,6 @@ struct L10nTable: Equatable {
         case .thermalTitle: return "Temp & Fan"
         case .gpuShortTitle: return "GPU"
         case .thermalPowerShortTitle: return "Power & temp"
-        case .badgeNew: return "NEW"
-        case .badgeNewVersion: return "v%@ NEW"
         case .badgeBatteryOff: return "Off"
         case .badgeMerged: return "Merged"
         case .badgeMergedWide: return "Merged · strip"

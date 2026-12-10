@@ -442,27 +442,19 @@ enum AppVersion {
         return bundled.flatMap { $0.isEmpty ? nil : $0 }
     }()
 
-    /// 「这次版本新增」的徽标只在同一个小版本里显示：v0.3 不再标 v0.2 新增的组件。
-    /// 版本读不到（直接运行构建产物）时照常显示。
-    static func isSameMinor(as introduced: String) -> Bool {
-        guard let short, let current = SemVer(short), let then = SemVer(introduced) else { return true }
-        return current.major == then.major && current.minor == then.minor
-    }
 }
 
-/// 组件标题右侧的小徽标（设计板 01–04）：描边圆角框 + 小字，不随主题图变色
+/// 组件标题右侧的小标签（设计板 01、02 的「合并 / 独立」）：描边圆角框 + 小字，不随主题图变色
 struct WidgetBadge: View, Equatable {
-    enum Tint: Equatable { case neutral, accent, merged, standalone }
+    enum Tint: Equatable { case merged, standalone }
 
     let text: String
     let tint: Tint
-    private let skin: Skin
     let baseUnit: CGFloat
 
-    init(text: String, tint: Tint, skin: Skin, baseUnit: CGFloat) {
+    init(text: String, tint: Tint, baseUnit: CGFloat) {
         self.text = text
         self.tint = tint
-        self.skin = skin
         self.baseUnit = baseUnit
     }
 
@@ -470,19 +462,11 @@ struct WidgetBadge: View, Equatable {
         lhs.text == rhs.text && lhs.tint == rhs.tint && abs(lhs.baseUnit - rhs.baseUnit) < 0.25
     }
 
-    /// 两套皮肤各自的取色：皮肤 A 的新增徽标是薄荷绿（设计板 03），皮肤 B 的是暗灰绿（设计板 04）；
-    /// 「合并」统一用绿，「独立」统一用琥珀
+    /// 「合并」用绿，「独立」用琥珀
     private var color: Color {
-        let mint = Color(red: 0.451, green: 0.894, blue: 0.725)
-        let amber = Color(red: 1.0, green: 0.824, blue: 0.627)
-        let neutral = skin == .dial
-            ? Color(red: 0.68, green: 0.72, blue: 0.82)
-            : Color(red: 0.71, green: 0.73, blue: 0.67)
         switch tint {
-        case .neutral: return neutral
-        case .accent: return skin == .dial ? mint : neutral
-        case .merged: return mint
-        case .standalone: return amber
+        case .merged: return Color(red: 0.451, green: 0.894, blue: 0.725)
+        case .standalone: return Color(red: 1.0, green: 0.824, blue: 0.627)
         }
     }
 

@@ -256,15 +256,12 @@ private struct WidgetsTab: View {
         }
     }
 
-    /// 组件行标题旁的徽标（设计板 05 左下）：v0.2 新增、合并、未启用
+    /// 组件行标题旁的小标签（设计板 05 左下）：合并、未启用。不标「新增」——单硕确认页面上只保留版本号
     private func rowBadge(_ id: WidgetID, enabled: Bool) -> String? {
         if id == .battery, !enabled, hasBattery == false, !profile.forcedWidgets.contains(.battery) {
             return l10n.t(.badgeBatteryOff)
         }
         if id == .thermalPower { return l10n.t(.badgeMerged) }
-        if let addedIn = WidgetRegistry.descriptor(id).addedIn, AppVersion.isSameMinor(as: addedIn) {
-            return l10n.f(.badgeNewVersion, addedIn)
-        }
         return nil
     }
 
@@ -285,7 +282,7 @@ private struct WidgetRow: View {
     let onSpan: (Int) -> Void
     let onMoveUp: () -> Void
     let onMoveDown: () -> Void
-    /// 标题旁的小徽标（v0.2 新增 / 合并 / 未启用）
+    /// 标题旁的小标签（合并 / 未启用）
     var badge: String? = nil
 
     @Environment(\.l10n) private var l10n

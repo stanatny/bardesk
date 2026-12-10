@@ -1256,7 +1256,7 @@ struct DialSkinPage: View {
                 baseUnit: isRegular ? u * 0.92 : u,
                 // 列太窄时不放徽标（设计板 05 的 6 列标题旁没有）
                 badge: narrowColumns ? nil : descriptor.badge(l10n, skin: .dial, regular: isRegular).map {
-                    WidgetBadge(text: $0.text, tint: $0.tint, skin: .dial, baseUnit: isRegular ? u * 0.92 : u)
+                    WidgetBadge(text: $0.text, tint: $0.tint, baseUnit: isRegular ? u * 0.92 : u)
                 }
             )
                 .equatable()
@@ -1622,7 +1622,7 @@ private struct DialColumnHeader: View, Equatable {
     let zh: String
     let en: String
     let baseUnit: CGFloat
-    /// 标题右侧的小徽标（v0.2 新增 / 合并 / 独立）；列太窄或不是新组件时为 nil
+    /// 标题右侧的小标签（合并 / 独立）；宽屏、列太窄或不是温控一族时为 nil
     var badge: WidgetBadge? = nil
 
     static func == (lhs: DialColumnHeader, rhs: DialColumnHeader) -> Bool {

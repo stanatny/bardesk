@@ -30,8 +30,6 @@ struct WidgetDescriptor {
     /// 窄格用的短标题与皮肤 A 的短代号；为空表示沿用完整的
     var compactTitle: L10nKey? = nil
     var codeDialCompact: String? = nil
-    /// 这个组件第一次出现的版本（nil = v0.1 就有）。标题旁的「新增」徽标只在同一个小版本里显示
-    var addedIn: String? = nil
 
     /// 低于这个列宽（点）就用短标题：设计板 05 的 6 列（每列 320）写「图形 GPU / 温控功耗 TDP」，
     /// 设计板 01 的 5 个组件（每列 384）写全称
@@ -45,18 +43,12 @@ struct WidgetDescriptor {
         skin == .dial ? (narrow ? (codeDialCompact ?? codeDial) : codeDial) : codeMatrix
     }
 
-    /// 标题旁的徽标（设计板 01–04）：
-    /// 宽屏给 v0.2 新增的组件标「v0.2 NEW / NEW」；
-    /// 长条屏给图形与电池标「新增」，给温控一族标「合并 / 独立」；v0.1 就有的组件不标。
+    /// 标题旁的小标签（设计板 01、02）：只有长条屏上的温控一族有——「合并」说明这一格
+    /// 把功耗与温度合在一起，「独立」说明它是从合并态里拆出来的。宽屏不标，其余组件不标。
+    /// 设计板上的「新增 / v0.2 NEW」不做进界面：单硕确认页面上只保留版本号。
     func badge(_ l10n: L10nTable, skin: Skin, regular: Bool) -> (text: String, tint: WidgetBadge.Tint)? {
-        let isNew = addedIn.map { AppVersion.isSameMinor(as: $0) } ?? false
-        if regular {
-            guard isNew, let addedIn else { return nil }
-            return (skin == .dial ? "v\(addedIn) NEW" : "NEW", .accent)
-        }
+        guard !regular else { return nil }
         switch id {
-        case .gpu, .battery:
-            return isNew ? (l10n.t(.badgeNew), .neutral) : nil
         case .thermalPower:
             return (l10n.t(skin == .dial ? .badgeMergedWide : .badgeMerged), .merged)
         case .power, .thermal:
@@ -81,16 +73,16 @@ enum WidgetRegistry {
         WidgetDescriptor(id: .disk, title: .diskTitle, summary: .diskSummary,
                          codeDial: "DISK", codeMatrix: "SSD", metrics: [.disk], defaultSpan: 1),
         WidgetDescriptor(id: .gpu, title: .gpuTitle, summary: .gpuSummary,
-                         codeDial: "GPU", codeMatrix: "GPU", metrics: [.gpu], defaultSpan: 1, compactTitle: .gpuShortTitle, addedIn: "0.2"),
+                         codeDial: "GPU", codeMatrix: "GPU", metrics: [.gpu], defaultSpan: 1, compactTitle: .gpuShortTitle),
         WidgetDescriptor(id: .battery, title: .batteryTitle, summary: .batterySummary,
-                         codeDial: "BATTERY", codeMatrix: "BAT", metrics: [.battery], defaultSpan: 1, codeDialCompact: "BAT", addedIn: "0.2"),
+                         codeDial: "BATTERY", codeMatrix: "BAT", metrics: [.battery], defaultSpan: 1, codeDialCompact: "BAT"),
         WidgetDescriptor(id: .thermalPower, title: .thermalPowerTitle, summary: .thermalPowerSummary,
                          codeDial: "THERMALS", codeMatrix: "TDP", metrics: [.thermal, .power, .fan], defaultSpan: 1,
-                         compactTitle: .thermalPowerShortTitle, codeDialCompact: "TDP", addedIn: "0.2"),
+                         compactTitle: .thermalPowerShortTitle, codeDialCompact: "TDP"),
         WidgetDescriptor(id: .power, title: .powerTitle, summary: .powerSummary,
-                         codeDial: "POWER", codeMatrix: "PWR", metrics: [.power], defaultSpan: 1, codeDialCompact: "PWR", addedIn: "0.2"),
+                         codeDial: "POWER", codeMatrix: "PWR", metrics: [.power], defaultSpan: 1, codeDialCompact: "PWR"),
         WidgetDescriptor(id: .thermal, title: .thermalTitle, summary: .thermalSummary,
-                         codeDial: "THERMAL", codeMatrix: "THM", metrics: [.thermal, .fan], defaultSpan: 1, codeDialCompact: "THM", addedIn: "0.2"),
+                         codeDial: "THERMAL", codeMatrix: "THM", metrics: [.thermal, .fan], defaultSpan: 1, codeDialCompact: "THM"),
     ]
 
     static let byID: [WidgetID: WidgetDescriptor] = {

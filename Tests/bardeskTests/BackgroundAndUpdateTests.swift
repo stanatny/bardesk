@@ -337,22 +337,21 @@ struct BackgroundProfileTests {
         #expect(abs(BackdropView.dimCenterOpacity(regular: false, dimming: .nan) - 0.30) < 1e-9)
     }
 
-    @Test("组件标题旁的徽标：宽屏给新组件标 v0.2 NEW，长条屏标新增 / 合并 / 独立，v0.1 就有的组件不标")
+    @Test("组件标题旁的标签：只有长条屏上的温控一族标合并 / 独立；宽屏不标，任何布局都不标「新增」")
     func widgetBadges() {
         let zh = L10nTable(lang: .zhHans)
         func badge(_ id: WidgetID, _ skin: Skin, regular: Bool) -> (text: String, tint: WidgetBadge.Tint)? {
             WidgetRegistry.descriptor(id).badge(zh, skin: skin, regular: regular)
         }
-        // 测试进程没有 App 包，读不到版本时徽标照常显示；读得到且不是 0.2 就不标，下面的断言随之跳过
-        guard AppVersion.isSameMinor(as: "0.2") else { return }
-        #expect(badge(.gpu, .dial, regular: true)?.text == "v0.2 NEW")
-        #expect(badge(.battery, .matrix, regular: true)?.text == "NEW")
-        #expect(badge(.power, .dial, regular: true)?.tint == .accent)
-        #expect(badge(.clock, .dial, regular: true) == nil)
-        #expect(badge(.network, .matrix, regular: true) == nil)
-
-        #expect(badge(.gpu, .dial, regular: false)?.text == "新增")
-        #expect(badge(.gpu, .dial, regular: false)?.tint == .neutral)
+        // 单硕确认界面上只保留版本号：宽屏一个标签都没有，图形与电池在长条屏上也不标
+        for id in WidgetID.allCases {
+            #expect(badge(id, .dial, regular: true) == nil)
+            #expect(badge(id, .matrix, regular: true) == nil)
+        }
+        for id in [WidgetID.gpu, .battery, .clock, .cpu, .memory, .network, .disk] {
+            #expect(badge(id, .dial, regular: false) == nil)
+            #expect(badge(id, .matrix, regular: false) == nil)
+        }
         #expect(badge(.thermalPower, .dial, regular: false)?.text == "合并 · 副屏")
         #expect(badge(.thermalPower, .matrix, regular: false)?.text == "合并")
         #expect(badge(.thermalPower, .dial, regular: false)?.tint == .merged)
