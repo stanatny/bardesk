@@ -1,0 +1,58 @@
+[
+  {
+    "tag_name": "v0.2.0",
+    "draft": false,
+    "prerelease": false,
+    "body": "## What's new in v0.2.0\n\n- **Nine configurable widgets:** Clock, CPU, Memory, Network, Storage, GPU, Battery, Thermals & Power, and Power History. The combined thermal widget includes temperature zones, fan speed and live power; the dedicated power chart shows a 30-second trend. Sampling follows the enabled widgets.\n- **Custom layouts and canvases:** four presets, a persistent Custom mode, widget toggles, ordering, column spans, grid dimensions and per-display scaling. Disabled widgets stay available to add back, including after saving an empty layout. Custom window sizes, docking, offsets, dragging and resizing are remembered per display.\n- **Separate Dynamic and Still wallpaper galleries:** four animated scenes—Flowing Aurora, Cosmic Nebula, Solar Corona and Ocean Glow—with a drifting galaxy, planet and comet, and swimming whale and fish. Still wallpapers include 12 bundled themes, solid color and your own image; local video can loop independently.\n- **Auto-switch in both wallpaper menus:** sequential or shuffle rotation, wallpaper subsets, fixed or custom intervals, and wake-based switching. Dynamic and Still settings are independent. Picking a fixed wallpaper pauses rotation; re-enabling it restores the saved settings. Still-image crossfades are adjustable from 0 to 10 seconds.\n- **English and Simplified Chinese:** immediate language switching, shorter menus, focused layout settings, and a standalone About window with version, build and developer information. Developed by Stan Shan.\n- **Silent stable-release updates:** background checks, a menu-bar indicator, verified downloads and replacement with rollback on failure. No system notifications.\n- **Menu positioning:** Options opens beneath the menu-bar icon, with a click-position fallback for relocated icons.\n\nThe README now includes current screenshots of both skins, the four dynamic scenes, Custom layouts and wallpaper settings.\n\n## Download and install\n\nRequires an **Apple Silicon Mac running macOS 14 or later**.\n\nDownload `bardesk-0.2.0-macOS-arm64.dmg`, open it and drag `bardesk.app` into **Applications**. The ZIP contains the same application.\n\nbardesk uses ad-hoc signing and is not notarized. If macOS blocks first launch, try opening the app once, then allow it through **System Settings → Privacy & Security → Open Anyway**.\n\nInstall v0.2.0 manually when upgrading from v0.1.x, which did not include the updater. Existing Alpha installations can use **Check for update** once this stable release is available. The updater only offers stable releases. You can also install the DMG or ZIP manually.\n\nDownload the matching checksum file and verify the DMG with:\n\n```sh\nshasum -a 256 -c bardesk-0.2.0-macOS-arm64.dmg.sha256\n```\n\n## Validation notes\n\nExtended 10-minute performance/sleep testing and target M4 Max battery/sensor verification remain pending. Sensor availability varies by Mac; unavailable readings display `—`.\n",
+    "assets": [
+      {
+        "name": "bardesk-0.2.0-macOS-arm64.dmg",
+        "size": 23967232,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.0/bardesk-0.2.0-macOS-arm64.dmg"
+      },
+      {
+        "name": "bardesk-0.2.0-macOS-arm64.dmg.sha256",
+        "size": 96,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.0/bardesk-0.2.0-macOS-arm64.dmg.sha256"
+      },
+      {
+        "name": "bardesk-0.2.0-macOS-arm64.zip",
+        "size": 22278735,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.0/bardesk-0.2.0-macOS-arm64.zip"
+      },
+      {
+        "name": "bardesk-0.2.0-macOS-arm64.zip.sha256",
+        "size": 96,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.0/bardesk-0.2.0-macOS-arm64.zip.sha256"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.2.1-alpha.1",
+    "draft": false,
+    "prerelease": true,
+    "body": "## Portrait layout and update acceptance build\n\n- Fix portrait dashboard clipping and overlapping in both skins. Automatic portrait grids use at most two columns; manual rows, columns and spans stay intact. Header and tile sizing respect available width and height.\n- Show a result window immediately for manual update checks, including checking, up-to-date and failure states. New versions show release notes and require **Download and install** confirmation.\n- Keep update channels separate: Alpha builds receive only newer Alpha releases; stable builds receive only newer stable releases. Automatic checks remain silent.\n\n## Two-build acceptance test\n\n1. Install this **v0.2.1-alpha.1** build manually and validate your portrait display.\n2. Choose **Check for update**, then **Download and install** to upgrade to **v0.2.1-alpha.2**.\n3. After restart, open About or check again to confirm **v0.2.1-alpha.2** is current.\n\nAlpha.1 is the portrait/update baseline. Alpha.2 merges the overlapping Thermals & Power and Power History widgets, so the upgrade also validates a visible feature change and saved-layout migration. These are Pre-releases; stable Latest remains v0.2.0.\n\n## Install\n\nDownload the macOS arm64 DMG, open it, and drag `bardesk.app` into Applications. Requires Apple Silicon and macOS 14 or later. The app uses ad-hoc signing; if macOS blocks first launch, allow it in **System Settings → Privacy & Security → Open Anyway**.\n\nVerify with the matching checksum:\n\n```sh\nshasum -a 256 -c bardesk-0.2.1-alpha.1-macOS-arm64.dmg.sha256\n```\n\nPhysical portrait-display feedback and extended M4 Max performance/sleep testing remain part of acceptance.\n",
+    "assets": [
+      {
+        "name": "bardesk-0.2.1-alpha.1-macOS-arm64.dmg",
+        "size": 24005632,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.1/bardesk-0.2.1-alpha.1-macOS-arm64.dmg"
+      },
+      {
+        "name": "bardesk-0.2.1-alpha.1-macOS-arm64.dmg.sha256",
+        "size": 104,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.1/bardesk-0.2.1-alpha.1-macOS-arm64.dmg.sha256"
+      },
+      {
+        "name": "bardesk-0.2.1-alpha.1-macOS-arm64.zip",
+        "size": 22315153,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.1/bardesk-0.2.1-alpha.1-macOS-arm64.zip"
+      },
+      {
+        "name": "bardesk-0.2.1-alpha.1-macOS-arm64.zip.sha256",
+        "size": 104,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.1/bardesk-0.2.1-alpha.1-macOS-arm64.zip.sha256"
+      }
+    ]
+  }
+]
