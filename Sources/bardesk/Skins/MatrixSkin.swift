@@ -1063,12 +1063,15 @@ struct MatrixSkinPage: View {
                 tempCelsius: s.thermal.socCelsius,
                 tempText: s.thermal.socCelsius.map { String(format: "%.0f°C", $0.rounded()) } ?? l10n.t(.unavailable),
                 watts: s.power.watts,
-                wattsText: s.power.watts.map { String(format: "%.1f W", $0) } ?? l10n.t(.unavailable),
+                history: s.power.history,
+                historyLabel: l10n.t(.powerHistoryLabel),
+                peakText: s.power.peak30s.map { l10n.f(.powerHistoryPeak, $0) } ?? l10n.t(.powerHistoryNoPeak),
+                pastLabel: l10n.t(.chartPast),
+                nowLabel: l10n.t(.chartNow),
                 rpm: s.fan.rpm.first,
                 maxRpm: s.fan.maxRpm.first,
                 rpmText: s.fan.rpm.first.map { "\($0) RPM" } ?? l10n.t(.unavailable),
                 tempLabel: l10n.t(.matrixSocTemp),
-                powerLabel: l10n.t(.matrixSystemPower),
                 fanLabel: l10n.t(.matrixFanSpeed),
                 statusText: pressureLongText(s.thermal.pressure),
                 statusColor: pressureColor(s.thermal.pressure),
@@ -1319,7 +1322,7 @@ struct MatrixSkinPage: View {
         case .battery:
             return batteryCaption(s.battery)
         case .thermalPower:
-            // 三排监控条保留实时读数，底部补充原温控组件的芯片分区。
+            // 温度 / 风扇条与功耗历史共用一格，底部保留芯片分区。
             if !s.thermal.channels.isEmpty {
                 return ThermalMetrics.zoneSummary(s.thermal.channels, limit: narrowColumns || grid.columns >= 5 ? 3 : 5)
             }

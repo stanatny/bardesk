@@ -102,7 +102,7 @@ shasum -a 256 -c bardesk-0.2.0-macOS-arm64.dmg.sha256
 
 v0.2.1 Alpha 为手动检查增加了窗口，显示检查中、已是最新或失败原因。发现新版本时展示发布说明，由你确认「下载并安装」。Alpha 包只检查更高版本的 Alpha，正式包只检查更高版本的正式版。自动检查沿用原来的时间安排，保持静默。界面见[检查结果与更新通道](docs/更新检查反馈与通道.md)。
 
-上述正式版 v0.2.0 下载包尚不包含这些改动。先手动安装 [v0.2.1-alpha.1](https://github.com/stanatny/bardesk/releases/tag/v0.2.1-alpha.1) 验收竖屏，再使用「检查更新」安装 [v0.2.1-alpha.2](https://github.com/stanatny/bardesk/releases/tag/v0.2.1-alpha.2)。两包使用同一源码提交，Alpha.2 只提高版本号用于升级测试。已安装的 v0.2.0 与 Alpha.1–4 在装入新包前，仍按现有方式检查正式版更新。
+上述正式版 v0.2.0 下载包尚不包含这些改动。如果原始 [v0.2.1-alpha.1](https://github.com/stanatny/bardesk/releases/tag/v0.2.1-alpha.1) 在当前网络无法检查更新，先手动安装修复升级通道的 [v0.2.1-alpha.2 基线包](https://github.com/stanatny/bardesk/releases/tag/v0.2.1-alpha.2)，再通过「检查更新」升级至 [v0.2.1-alpha.3](https://github.com/stanatny/bardesk/releases/tag/v0.2.1-alpha.3)，验收温控功耗与功耗走势合并及旧布局迁移。合并卡默认跨两列，明确保存的单列选择保留。Alpha.2 新增无需令牌的备用更新目录，Alpha.3 沿用相同修复。已安装的 v0.2.0 与 Alpha.1–4 在装入新包前，仍按原有方式检查正式版更新。
 
 ## 从源码构建
 

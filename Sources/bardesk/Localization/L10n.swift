@@ -68,7 +68,7 @@ enum L10nKey: String, CaseIterable {
     case batteryCaptionCharging, batteryCaptionDischarging, batteryCaptionACFull, batteryCaptionNoBattery, batteryHealth
     case batteryCaptionChargingNoTime, batteryCaptionDischargingNoTime, gpuCaptionCompact, thermalCaptionMatrix
     case thermalPressureNominal, thermalPressureFair, thermalPressureSerious, thermalPressureCritical
-    case fanCaption, fanless, powerCaption, powerCaptionNoPeak, thermalCaption, thermalSourceFallback
+    case fanCaption, fanless, powerCaption, powerCaptionNoPeak, powerHistoryLabel, powerHistoryPeak, powerHistoryNoPeak, thermalCaption, thermalSourceFallback
     case thermalShortNominal, thermalShortFair, thermalShortSerious, thermalShortCritical
     case matrixSocTemp, matrixSystemPower, matrixFanSpeed, noFan
     // 皮肤内固定文字
@@ -226,7 +226,7 @@ struct L10nTable: Equatable {
         case .diskSummary: return "启动卷占用"
         case .gpuSummary: return "渲染负载 + 瓦片管线 + 显存"
         case .batterySummary: return "电量、充放电功率与健康度"
-        case .thermalPowerSummary: return "温度分区、风扇与实时功耗"
+        case .thermalPowerSummary: return "温度分区、风扇、实时功耗与 30 秒走势"
         case .powerSummary: return "整机功耗与 30 秒走势"
         case .thermalSummary: return "SoC 温度分区与风扇转速"
         case .cpuCaption: return "平均负载 · %d 核心"
@@ -255,6 +255,9 @@ struct L10nTable: Equatable {
         case .fanless: return "无风扇 · 被动散热"
         case .powerCaption: return "PSTR 整机 · 30秒峰值 %.1f W"
         case .powerCaptionNoPeak: return "PSTR 整机"
+        case .powerHistoryLabel: return "功耗 · 30 秒"
+        case .powerHistoryPeak: return "峰值 %.1f W"
+        case .powerHistoryNoPeak: return "峰值 —"
         case .thermalCaption: return "SoC 峰值 %d°C · %@"
         case .thermalSourceFallback: return "系统热压力"
         case .thermalShortNominal: return "正常"
@@ -527,7 +530,7 @@ struct L10nTable: Equatable {
         case .diskSummary: return "startup volume usage"
         case .gpuSummary: return "render + tiler utilization and VRAM"
         case .batterySummary: return "charge, power draw and battery health"
-        case .thermalPowerSummary: return "temperature zones, fan and live power"
+        case .thermalPowerSummary: return "temperature zones, fan, live power and a 30-second trend"
         case .powerSummary: return "system power with a 30-second trend"
         case .thermalSummary: return "SoC temperature zones and fan speed"
         case .cpuCaption: return "avg load · %d cores"
@@ -556,6 +559,9 @@ struct L10nTable: Equatable {
         case .fanless: return "fanless · passive cooling"
         case .powerCaption: return "PSTR system · 30s peak %.1f W"
         case .powerCaptionNoPeak: return "PSTR system"
+        case .powerHistoryLabel: return "POWER · 30 s"
+        case .powerHistoryPeak: return "PEAK %.1f W"
+        case .powerHistoryNoPeak: return "PEAK —"
         case .thermalCaption: return "SoC peak %d°C · %@"
         case .thermalSourceFallback: return "system thermal state"
         case .thermalShortNominal: return "NORMAL"

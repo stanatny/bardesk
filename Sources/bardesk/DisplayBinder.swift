@@ -21,7 +21,7 @@ enum LayoutPreset: String, CaseIterable, Identifiable, Codable {
         case .lite4: return [.clock, .cpu, .memory, .network]
         case .classic5: return [.clock, .cpu, .memory, .network, .disk]
         case .dev6: return [.clock, .cpu, .gpu, .memory, .thermalPower, .network]
-        case .wide4x2: return [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .power, .thermalPower]
+        case .wide4x2: return [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .thermalPower]
         }
     }
 }
@@ -125,7 +125,7 @@ struct DisplayProfile: Codable, Equatable {
     var forcedWidgets: Set<WidgetID> = [] {    // 用户明确要求显示的组件（如台式机上仍显示电池）
         didSet { forcedWidgets = Set(forcedWidgets.map(\.canonical)) }
     }
-    var widgetSpans: [WidgetID: Int] = [:] {    // 占用列宽（1 或 2），缺省 1
+    var widgetSpans: [WidgetID: Int] = [:] {    // 显式列宽（1 或 2），缺省使用组件默认值
         didSet { widgetSpans = WidgetID.canonicalSpans(widgetSpans) }
     }
     var preset: LayoutPreset? = nil            // 最近应用的预设；手动改动后变为 nil（自定义）
@@ -170,8 +170,8 @@ struct DisplayProfile: Codable, Equatable {
         forcedWidgets = Set(Self.decodeWidgetList(try? c.decodeIfPresent([String].self, forKey: .forcedWidgets)))
         if let rawSpans = try? c.decodeIfPresent([String: Int].self, forKey: .widgetSpans) {
             widgetSpans = rawSpans.reduce(into: [:]) { result, entry in
-                if let id = WidgetID(rawValue: entry.key), entry.value == 2 {
-                    result[id.canonical] = 2
+                if let id = WidgetID(rawValue: entry.key), (1...2).contains(entry.value) {
+                    result[id.canonical] = max(result[id.canonical] ?? 1, entry.value)
                 }
             }
         }
@@ -254,7 +254,7 @@ struct DisplayProfile: Codable, Equatable {
     /// 默认组件：窄副屏经典 5 格；宽屏 4×2 全量
     static func defaultWidgets(for layout: LayoutMode) -> [WidgetID] {
         layout == .regular
-            ? [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .power, .thermalPower]
+            ? LayoutPreset.wide4x2.widgets
             : [.clock, .cpu, .memory, .network, .disk]
     }
 

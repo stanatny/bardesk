@@ -1368,6 +1368,11 @@ struct DialSkinPage: View {
             DialThermalPowerView(
                 tempCelsius: s.thermal.socCelsius,
                 watts: s.power.watts,
+                history: s.power.history,
+                historyLabel: l10n.t(.powerHistoryLabel),
+                peakText: s.power.peak30s.map { l10n.f(.powerHistoryPeak, $0) } ?? l10n.t(.powerHistoryNoPeak),
+                pastLabel: l10n.t(.chartPast),
+                nowLabel: l10n.t(.chartNow),
                 rpm: s.fan.rpm.first,
                 maxRpm: s.fan.maxRpm.first,
                 statusText: pressureShortText(s.thermal.pressure),

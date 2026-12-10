@@ -354,18 +354,21 @@ struct MatrixBatteryView: View, Equatable {
     ]
 }
 
-// MARK: - 功耗与温度（合并单格：三排 24 格 LED 监控条）
+// MARK: - 功耗与温度（合并单格：温度 / 风扇 LED 条 + 30 秒功耗走势）
 
 struct MatrixThermalPowerView: View, Equatable {
     let tempCelsius: Double?
     let tempText: String
     let watts: Double?
-    let wattsText: String
+    let history: [Double]
+    let historyLabel: String
+    let peakText: String
+    let pastLabel: String
+    let nowLabel: String
     let rpm: Int?
     let maxRpm: Int?
     let rpmText: String
     let tempLabel: String
-    let powerLabel: String
     let fanLabel: String
     let statusText: String
     let statusColor: Color
@@ -373,8 +376,10 @@ struct MatrixThermalPowerView: View, Equatable {
 
     static func == (lhs: MatrixThermalPowerView, rhs: MatrixThermalPowerView) -> Bool {
         lhs.tempCelsius == rhs.tempCelsius && lhs.tempText == rhs.tempText && lhs.watts == rhs.watts
-            && lhs.wattsText == rhs.wattsText && lhs.rpm == rhs.rpm && lhs.maxRpm == rhs.maxRpm
-            && lhs.rpmText == rhs.rpmText && lhs.tempLabel == rhs.tempLabel && lhs.powerLabel == rhs.powerLabel
+            && lhs.history == rhs.history && lhs.historyLabel == rhs.historyLabel && lhs.peakText == rhs.peakText
+            && lhs.pastLabel == rhs.pastLabel && lhs.nowLabel == rhs.nowLabel
+            && lhs.rpm == rhs.rpm && lhs.maxRpm == rhs.maxRpm
+            && lhs.rpmText == rhs.rpmText && lhs.tempLabel == rhs.tempLabel
             && lhs.fanLabel == rhs.fanLabel && lhs.statusText == rhs.statusText && lhs.statusColor == rhs.statusColor
             && abs(lhs.size.width - rhs.size.width) < 0.5 && abs(lhs.size.height - rhs.size.height) < 0.5
     }
@@ -389,20 +394,46 @@ struct MatrixThermalPowerView: View, Equatable {
             return clampRatio(Double(rpm) / Double(maxRpm))
         }()
 
+        let values = Array(history.suffix(30))
+        let chartTop = 109.0, chartBottom = 139.0
+        let ceiling = max(30, ceil((values.max() ?? 0) / 30) * 30)
+        let count = max(1, values.count)
+        let gap = 2.4
+        let barWidth = (316.0 - Double(count - 1) * gap) / Double(count)
+
         ZStack {
-            strip(labelY: 16, barY: 23, barHeight: 22,
+            strip(labelY: 14, barY: 22, barHeight: 16,
                   title: tempLabel, value: tempText, valueColor: tempColor,
                   ratio: tempCelsius.map { clampRatio(($0 - 20) / 85) } ?? 0,
                   lit: tempCelsius.map { Int((24 * clampRatio(($0 - 20) / 85)).rounded()) } ?? 0, graded: true)
-            strip(labelY: 64, barY: 71, barHeight: 22,
-                  title: powerLabel, value: wattsText, valueColor: powerColor,
-                  ratio: clampRatio(wattsValue / 90),
-                  lit: watts == nil ? 0 : Int((24 * clampRatio(wattsValue / 90)).rounded()), graded: false, solid: powerColor)
-            strip(labelY: 112, barY: 119, barHeight: 16,
+            MatrixDesignText(text: statusText, color: statusColor, size: size, space: s, x: 318, baseline: 49, anchor: .end, designSize: 11.5, mono: false, floor: 11)
+            strip(labelY: 65, barY: 72, barHeight: 12,
                   title: fanLabel, value: rpmText, valueColor: MatrixPalette.cyan,
                   ratio: fanRatio, lit: rpm == nil ? 0 : Int((24 * fanRatio).rounded()), graded: false, solid: MatrixPalette.cyan)
-            MatrixDesignText(text: "20°C / 0W", color: MatrixPalette.axis, size: size, space: s, x: 2, baseline: 157, anchor: .start, designSize: 13.5, floor: 14)
-            MatrixDesignText(text: statusText, color: statusColor, size: size, space: s, x: 318, baseline: 157, anchor: .end, designSize: 13.5, mono: false, floor: 14)
+
+            // 原实时功耗条改为 30 秒柱形走势，当前瓦数只保留在格子下方的大读数中。
+            MatrixDesignText(text: historyLabel, color: MatrixPalette.axis, size: size, space: s, x: 2, baseline: 102, anchor: .start, designSize: 11.5, mono: false, floor: 11)
+            MatrixDesignText(text: peakText, color: powerColor, size: size, space: s, x: 318, baseline: 102, anchor: .end, designSize: 11.5, floor: 11)
+            MatrixDesignPath { s, p in
+                p.move(to: s.point(2, chartBottom)); p.addLine(to: s.point(318, chartBottom))
+            }
+            .stroke(MatrixPalette.gridLine, lineWidth: max(0.8, s.len(0.8)))
+            MatrixDesignPath { s, p in
+                for (index, value) in values.enumerated() {
+                    let height = max(1, clampRatio(value / ceiling) * (chartBottom - chartTop))
+                    p.addRect(s.rect(2 + Double(index) * (barWidth + gap), chartBottom - height, barWidth, height))
+                }
+            }
+            .fill(MatrixPalette.barBody)
+            MatrixDesignPath { s, p in
+                for (index, value) in values.enumerated() where value > 0 {
+                    let height = max(1, clampRatio(value / ceiling) * (chartBottom - chartTop))
+                    p.addRect(s.rect(2 + Double(index) * (barWidth + gap), chartBottom - height, barWidth, min(2, height)))
+                }
+            }
+            .fill(powerColor)
+            MatrixDesignText(text: pastLabel, color: MatrixPalette.axis, size: size, space: s, x: 2, baseline: 157, anchor: .start, designSize: 12, floor: 11)
+            MatrixDesignText(text: nowLabel, color: MatrixPalette.axis, size: size, space: s, x: 318, baseline: 157, anchor: .end, designSize: 12, mono: false, floor: 11)
         }
         .frame(width: size.width, height: size.height)
     }

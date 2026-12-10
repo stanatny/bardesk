@@ -4,13 +4,11 @@
 - Show a result window immediately for manual update checks, including checking, up-to-date and failure states. New versions show release notes and require **Download and install** confirmation.
 - Keep update channels separate: Alpha builds receive only newer Alpha releases; stable builds receive only newer stable releases. Automatic checks remain silent.
 
-## Two-build acceptance test
+## Acceptance sequence
 
-1. Install this **v0.2.1-alpha.1** build manually and validate your portrait display.
-2. Choose **Check for update**, then **Download and install** to upgrade to **v0.2.1-alpha.2**.
-3. After restart, open About or check again to confirm **v0.2.1-alpha.2** is current.
+Alpha.1 remains the original portrait/update baseline. A reported HTTP 403 depends on the request/network path and cannot be repaired inside an already distributed binary. If this build cannot check for updates on your network, manually install **v0.2.1-alpha.2**, the repaired update baseline. Then upgrade in-app to **v0.2.1-alpha.3** to validate the merged power widget.
 
-Both Alpha releases use the same source commit. Alpha.2 only increases the version for upgrade testing; it adds no functionality. These are Pre-releases; stable Latest remains v0.2.0.
+This Release and its tag remain unchanged as the original baseline; only these acceptance instructions have been updated. All Alpha builds remain Pre-releases; stable Latest stays v0.2.0.
 
 ## Install
 

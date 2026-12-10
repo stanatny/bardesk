@@ -512,6 +512,11 @@ struct DialBatteryView: View, Equatable {
 struct DialThermalPowerView: View, Equatable {
     let tempCelsius: Double?
     let watts: Double?
+    let history: [Double]
+    let historyLabel: String
+    let peakText: String
+    let pastLabel: String
+    let nowLabel: String
     let rpm: Int?
     let maxRpm: Int?
     let statusText: String
@@ -521,12 +526,55 @@ struct DialThermalPowerView: View, Equatable {
     private static let muted = Color(red: 0.439, green: 0.514, blue: 0.620)
 
     static func == (lhs: DialThermalPowerView, rhs: DialThermalPowerView) -> Bool {
-        lhs.tempCelsius == rhs.tempCelsius && lhs.watts == rhs.watts && lhs.rpm == rhs.rpm
+        lhs.tempCelsius == rhs.tempCelsius && lhs.watts == rhs.watts && lhs.history == rhs.history
+            && lhs.historyLabel == rhs.historyLabel && lhs.peakText == rhs.peakText
+            && lhs.pastLabel == rhs.pastLabel && lhs.nowLabel == rhs.nowLabel && lhs.rpm == rhs.rpm
             && lhs.maxRpm == rhs.maxRpm && lhs.statusText == rhs.statusText && lhs.statusColor == rhs.statusColor
             && abs(lhs.size.width - rhs.size.width) < 0.5 && abs(lhs.size.height - rhs.size.height) < 0.5
     }
 
     var body: some View {
+        VStack(spacing: 2) {
+            gauge
+            historyChart
+                .frame(height: max(1, size.height * 0.28 - 2))
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    private var historyChart: some View {
+        let color = watts.map { DialV2Palette.powerTone($0) } ?? Self.muted
+        let values = Array(history.suffix(30))
+        let ceiling = max(30, ceil((values.max() ?? 0) / 30) * 30)
+        let labelSize = min(14, max(11, size.width / 26))
+        return VStack(spacing: 3) {
+            HStack(spacing: 4) {
+                Text(historyLabel).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(peakText).lineLimit(1)
+            }
+            .font(SkinText.caption(labelSize, .medium))
+            .foregroundColor(DialV2Palette.label)
+            ZStack(alignment: .bottom) {
+                Rectangle().fill(DialV2Palette.track.opacity(0.55)).frame(height: 1)
+                PowerHistorySparkline(values: values, ceiling: ceiling, closesArea: true)
+                    .fill(LinearGradient(colors: [color.opacity(0.3), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                PowerHistorySparkline(values: values, ceiling: ceiling)
+                    .stroke(color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            }
+            HStack {
+                Text(pastLabel)
+                Spacer()
+                Text(nowLabel)
+            }
+            .font(SkinText.caption(labelSize, .medium))
+            .foregroundColor(DialV2Palette.labelDim)
+        }
+        .padding(.horizontal, max(8, size.width * 0.08))
+    }
+
+    private var gauge: some View {
+        let size = CGSize(width: self.size.width, height: max(1, self.size.height * 0.72))
         let s = DialDesignSpace(size: size)
         let cx = 150.0, cy = 114.0
         let tempColor = tempCelsius.map { DialV2Palette.temperature($0) } ?? Self.muted
@@ -544,7 +592,7 @@ struct DialThermalPowerView: View, Equatable {
         }()
         let fanCenterY = cy - 6
 
-        ZStack {
+        return ZStack {
             DesignPath { s, p in
                 p.addEllipse(in: circleRect(s, cx, cy, 88))
             }
@@ -764,6 +812,31 @@ struct DialPowerView: View, Equatable {
             DesignText(text: "NOW", color: DialV2Palette.labelDim, size: size, space: s, x: x1, baseline: 206, anchor: .end, designSize: 10.5)
         }
         .frame(width: size.width, height: size.height)
+    }
+}
+
+/// 功耗微图：复用单条 Path 画历史曲线，按可用矩形缩放，不创建逐帧计时器。
+struct PowerHistorySparkline: Shape {
+    let values: [Double]
+    let ceiling: Double
+    var closesArea = false
+
+    func path(in rect: CGRect) -> Path {
+        guard values.count >= 2, ceiling > 0 else { return Path() }
+        var path = Path()
+        let inset = min(1, rect.height / 2)
+        let top = rect.minY + inset, bottom = rect.maxY - inset
+        let step = rect.width / CGFloat(values.count - 1)
+        for (index, value) in values.enumerated() {
+            let point = CGPoint(x: rect.minX + CGFloat(index) * step, y: bottom - CGFloat(clampRatio(value / ceiling)) * (bottom - top))
+            if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        if closesArea {
+            path.addLine(to: CGPoint(x: rect.maxX, y: bottom))
+            path.addLine(to: CGPoint(x: rect.minX, y: bottom))
+            path.closeSubpath()
+        }
+        return path
     }
 }
 

@@ -11,15 +11,15 @@ enum WidgetID: String, CaseIterable, Codable, Identifiable, Hashable {
     case gpu
     case battery
     case thermalPower   // 温控与功耗的统一组件
-    case power          // 整机功耗独立态（宽屏推荐）
+    case power          // 旧功耗走势 ID；运行时归并到 thermalPower
     case thermal        // 旧配置兼容 ID；运行时归并到 thermalPower
 
     var id: String { rawValue }
 
-    /// 旧温控组件保留解码能力，但不再作为可选目录项重复出现。
-    static let allCases: [WidgetID] = [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .thermalPower, .power]
+    /// 旧温控和功耗组件保留解码能力，但不再作为可选目录项重复出现。
+    static let allCases: [WidgetID] = [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .thermalPower]
 
-    var canonical: WidgetID { self == .thermal ? .thermalPower : self }
+    var canonical: WidgetID { self == .thermal || self == .power ? .thermalPower : self }
 
     /// 合并别名时保留第一次出现的位置。
     static func canonicalList(_ widgets: [WidgetID]) -> [WidgetID] {
@@ -31,7 +31,9 @@ enum WidgetID: String, CaseIterable, Codable, Identifiable, Hashable {
     static func canonicalSpans(_ spans: [WidgetID: Int]) -> [WidgetID: Int] {
         spans.reduce(into: [:]) { result, entry in
             let id = entry.key.canonical
-            if entry.value == 2 { result[id] = 2 }
+            if (1...2).contains(entry.value) {
+                result[id] = max(result[id] ?? 1, entry.value)
+            }
         }
     }
 }
@@ -45,7 +47,7 @@ struct WidgetDescriptor {
     let codeDial: String      // 皮肤 A 标题右侧代号
     let codeMatrix: String    // 皮肤 B 标题右侧代号
     let metrics: Set<MetricKind>
-    let defaultSpan: Int      // 建议占格（1 格；可在偏好里改为跨 2 列）
+    let defaultSpan: Int      // 默认占格；用户可在偏好里固定为 1 或 2 列
     /// 窄格用的短标题与皮肤 A 的短代号；为空表示沿用完整的
     var compactTitle: L10nKey? = nil
     var codeDialCompact: String? = nil
@@ -81,10 +83,8 @@ enum WidgetRegistry {
         WidgetDescriptor(id: .battery, title: .batteryTitle, summary: .batterySummary,
                          codeDial: "BATTERY", codeMatrix: "BAT", metrics: [.battery], defaultSpan: 1, codeDialCompact: "BAT"),
         WidgetDescriptor(id: .thermalPower, title: .thermalPowerTitle, summary: .thermalPowerSummary,
-                         codeDial: "THERMALS", codeMatrix: "TDP", metrics: [.thermal, .power, .fan], defaultSpan: 1,
+                         codeDial: "THERMALS", codeMatrix: "TDP", metrics: [.thermal, .power, .fan], defaultSpan: 2,
                          compactTitle: .thermalPowerShortTitle, codeDialCompact: "TDP"),
-        WidgetDescriptor(id: .power, title: .powerTitle, summary: .powerSummary,
-                         codeDial: "POWER", codeMatrix: "PWR", metrics: [.power], defaultSpan: 1, codeDialCompact: "PWR"),
     ]
 
     static let byID: [WidgetID: WidgetDescriptor] = {

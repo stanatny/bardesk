@@ -13,7 +13,7 @@ struct PortraitLayoutTests {
                                                 columns: 0, rows: 0, spans: [:], canvas: size)
             #expect(grid.columns == 2)
             #expect(grid.rows == 4)
-            #expect(grid.placements.count == 8 && grid.overflow.isEmpty)
+            #expect(grid.placements.count == 7 && grid.overflow.isEmpty)
         }
     }
 
@@ -61,7 +61,7 @@ struct PortraitLayoutTests {
     func narrowPortraitCanUseOneColumn() {
         let grid = GridLayoutEngine.resolve(widgets: widgets, layout: .regular,
                                             columns: 0, rows: 0, spans: [:], canvas: CGSize(width: 360, height: 800))
-        #expect(grid.columns == 1 && grid.rows == 8)
+        #expect(grid.columns == 1 && grid.rows == 7)
         #expect(grid.overflow.isEmpty)
     }
 

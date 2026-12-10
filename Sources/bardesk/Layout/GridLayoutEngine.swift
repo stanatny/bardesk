@@ -88,7 +88,9 @@ enum GridLayoutEngine {
         let heroClock = regular && widgets.contains(.clock)
         let tiles = heroClock ? widgets.filter { $0 != .clock } : widgets
 
-        let columns = max(1, min(manualColumns > 0 ? manualColumns : autoColumns(for: tiles.count, regular: regular, canvasWidth: canvas.width, canvasHeight: canvas.height), 12))
+        // 自动网格按占用列数选择宽度；统一卡默认跨两列，不因组件数减少而挤到下一行。
+        let requestedSlots = tiles.reduce(0) { $0 + max(1, spans[$1] ?? WidgetRegistry.descriptor($1).defaultSpan) }
+        let columns = max(1, min(manualColumns > 0 ? manualColumns : autoColumns(for: requestedSlots, regular: regular, canvasWidth: canvas.width, canvasHeight: canvas.height), 12))
 
         // 行优先排布；固定行数时放不下的组件进入 overflow
         var placements: [WidgetPlacement] = []
@@ -97,7 +99,7 @@ enum GridLayoutEngine {
         var row = 0
         var column = 0
         for widget in tiles {
-            let span = max(1, min(spans[widget] ?? 1, columns))
+            let span = max(1, min(spans[widget] ?? WidgetRegistry.descriptor(widget).defaultSpan, columns))
             if column + span > columns {
                 row += 1
                 column = 0
