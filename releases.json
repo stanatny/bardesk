@@ -28,30 +28,30 @@
     ]
   },
   {
-    "tag_name": "v0.2.1-alpha.3",
+    "tag_name": "v0.2.1-alpha.4",
     "draft": false,
     "prerelease": true,
-    "body": "## Upgrade acceptance target\n\nThis release merges **Thermals & Power** and **Power History** into one widget. The unified widget keeps temperature zones, fan speed, live power and the 30-second power trend while avoiding duplicate live-watt readouts. Existing layouts migrate automatically, including disabled widgets, ordering and spans.\n\nInstall **v0.2.1-alpha.2** first to test portrait layout, then use **Check for update → Download and install** to upgrade to this build. After restart, About should show **v0.2.1-alpha.3**, the two old widgets should appear as one, and a new update check should report that it is current.\n\nBoth releases are Pre-releases. Alpha builds receive Alpha updates only; stable builds continue to follow stable releases. Stable Latest remains v0.2.0.\n\n## Manual install\n\nThe macOS arm64 DMG is also available for manual installation. Requires Apple Silicon and macOS 14 or later. The app uses ad-hoc signing; if macOS blocks first launch, allow it in **System Settings → Privacy & Security → Open Anyway**.\n\n```sh\nshasum -a 256 -c bardesk-0.2.1-alpha.3-macOS-arm64.dmg.sha256\n```\n",
+    "body": "## Compact widgets and update improvements\n\n- Thermals & Power now defaults to one column. The 30-second power trend sits inside its dial, alongside temperature, fan speed and peak power; saved two-column layouts remain supported.\n- Charts use the clock's visible size as a reference, with an 8% optical adjustment for the open CPU fan. Memory, battery and network keep their proportions. Narrow layouts reduce overlapping labels.\n- Clock colons are vertically centered and have clearer spacing, including the large clock header.\n- Alpha builds can offer newer stable releases as well as newer Alphas. Stable builds continue to ignore Alphas. The update window explains when installation will switch to the stable channel, and installation still requires confirmation.\n\n## Install or update\n\nExisting v0.2.1 Alpha.2 and Alpha.3 users can choose **Check for update → Download and install**. After restart, About should show **0.2.1-alpha.4**. Alpha.1 users with persistent API errors can install the DMG manually once.\n\nFor a first install, open the macOS arm64 DMG, drag bardesk.app into Applications and open the installed copy. The app uses ad-hoc signing. If macOS blocks first launch, open it once, then use **System Settings → Privacy & Security → Open Anyway** and confirm **Open**.\n\nRequires Apple Silicon and macOS 14 or later. This is a **Pre-release**; stable Latest remains v0.2.0. Detailed English and Chinese installation and update steps are in the README.\n\n```sh\nshasum -a 256 -c bardesk-0.2.1-alpha.4-macOS-arm64.dmg.sha256\n```\n",
     "assets": [
       {
-        "name": "bardesk-0.2.1-alpha.3-macOS-arm64.dmg",
-        "size": 24033280,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.3/bardesk-0.2.1-alpha.3-macOS-arm64.dmg"
+        "name": "bardesk-0.2.1-alpha.4-macOS-arm64.dmg",
+        "size": 24037888,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.4/bardesk-0.2.1-alpha.4-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.1-alpha.3-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.1-alpha.4-macOS-arm64.dmg.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.3/bardesk-0.2.1-alpha.3-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.4/bardesk-0.2.1-alpha.4-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.1-alpha.3-macOS-arm64.zip",
-        "size": 22344394,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.3/bardesk-0.2.1-alpha.3-macOS-arm64.zip"
+        "name": "bardesk-0.2.1-alpha.4-macOS-arm64.zip",
+        "size": 22349067,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.4/bardesk-0.2.1-alpha.4-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.1-alpha.3-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.1-alpha.4-macOS-arm64.zip.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.3/bardesk-0.2.1-alpha.3-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.4/bardesk-0.2.1-alpha.4-macOS-arm64.zip.sha256"
       }
     ]
   }
