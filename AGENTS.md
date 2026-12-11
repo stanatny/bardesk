@@ -89,6 +89,7 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 ## 打包与发版
 
+- D-058（单硕 2026-12-11，`om_x100b7e8d47a71cacb4f432d9fb583c5`）已授权将通过 Alpha.4 验收的代码合入 `main` 并发布新正式版 `v0.2.1`。此前 Alpha 阶段不合并 `main` 的限制仅作为历史阶段规则保留；现有 `v0.2.0` 与 Alpha tag、资产不得覆盖。正式候选先标 Pre-release、非 Latest，公开实包回收与启动通过后再推广，并核对旧正式版和 Alpha.4 的真实升级。
 - 规则唯一事实源是 `docs/RELEASING.md`：版本号从 git tag 读取；`make-app.sh` 缺 AppIcon.icns 必须失败；zip 用 `ditto`；签名固定 ad-hoc；DMG 布局在 `packaging/dmg/`，不依赖 Finder 自动化。
 - CI 固定用 `macos-latest` + `astral-sh/setup-uv` + `uvx --from dmgbuild`；不要改回 `macos-14` 或 `pip3 install`。
 - 发版前必须按 RELEASING.md 第 6 节预演并回收校验；发版只由维护者打 tag 触发，Agent 不得自行打 tag 发版，除非用户明确要求。

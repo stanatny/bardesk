@@ -4,20 +4,20 @@
 
 An always-on-top system dashboard for your Mac. Put it on an ultra-wide strip monitor or a regular display, choose a skin and wallpaper, and show or hide it with one shortcut.
 
-**Stable v0.2.0** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.0/bardesk-0.2.0-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.0/bardesk-0.2.0-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.0)
+**Stable v0.2.1** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.1)
 
-**Alpha v0.2.1-alpha.4** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.4/bardesk-0.2.1-alpha.4-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.4/bardesk-0.2.1-alpha.4-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.1-alpha.4)
+The previous [v0.2.1-alpha.4 preview](https://github.com/stanatny/bardesk/releases/tag/v0.2.1-alpha.4) remains available in release history.
 
 Requires an **Apple Silicon Mac with macOS 14 or later**. Developed by **Stan Shan**.
 
 Screenshots below show the native app with sample metrics.
 
-![Dial Desk on a 1920×480 strip display](docs/assets/readme/skin-a-strip.png)
+![Dial Desk on a 1920×480 strip display, with sample metrics](docs/assets/cpu-optical-20261211/after-seven.png)
 
 ## Highlights
 
 - **Two skins.** Dial Desk uses analog gauges and a smooth three-hand clock. Dot Matrix uses LED bars, grids and a dot-matrix clock with a 24-hour ruler. Both show the same metrics.
-- **Widgets.** Stable v0.2.0 has nine widgets; Alpha.4 combines Power History into Thermals & Power for eight. In the stable build: Clock, CPU, Memory, Network, Storage, GPU, Battery, Thermals & Power, and Power History. Thermals & Power combines temperature zones, fan speed, live power and thermal pressure; Power History shows a 30-second trend. Only enabled widgets are sampled.
+- **Eight widgets.** Clock, CPU, Memory, Network, Storage, GPU, Battery, and Thermals & Power. Thermals & Power combines temperature zones, fan speed, live power, thermal pressure and a 30-second trend in one widget. It defaults to one column; saved two-column settings remain supported. Only enabled widgets are sampled.
 - **Custom layouts.** Start with a preset or choose Custom, then toggle widgets, change their order and column spans, and set the grid and scale. Disabled widgets stay in the editor so you can add them back.
 - **Four dynamic wallpapers.** Flowing Aurora, Cosmic Nebula, Solar Corona and Ocean Glow, including a drifting galaxy, a planet and comet, and a swimming whale with fish. Still wallpapers have a separate gallery of 12 bundled themes, solid color and your own image. Local video playback is also supported.
 - **Independent auto-switching.** Dynamic and Still remember separate selections and rotation settings per display. Choose sequential or shuffle order, a subset of bundled wallpapers, and an interval. Still images have an adjustable 0–10 second crossfade.
@@ -25,7 +25,7 @@ Screenshots below show the native app with sample metrics.
 - **English and 简体中文.** Switch immediately from Language. A dedicated About window shows the app version, build and developer.
 - **Silent updates.** Eligible new releases appear as a menu-bar indicator, without system notifications. Downloads are verified before replacement, with rollback if installation fails.
 
-![Dot Matrix on a strip display](docs/assets/readme/skin-b-strip.png)
+![Dot Matrix on a strip display with all eight widgets and sample metrics](docs/assets/compact-components-20261211/matrix-eight.png)
 
 ## Layouts and widgets
 
@@ -33,13 +33,9 @@ Four presets cover common arrangements: **Lite (4)**, **Classic (5)**, **Develop
 
 The layout adapts to the display's aspect ratio. Regular displays use a large clock header above the widget grid; ultra-wide displays use a strip layout. Each display remembers its own widgets, order, spans, scale, skin, wallpaper and canvas geometry.
 
-<table>
-  <tr><th>Dial Desk · regular display</th><th>Dot Matrix · regular display</th></tr>
-  <tr>
-    <td><img src="docs/assets/readme/skin-a-regular.png" alt="Dial Desk with a clock header and widget grid" width="100%"></td>
-    <td><img src="docs/assets/readme/skin-b-regular.png" alt="Dot Matrix with a clock header and widget grid" width="100%"></td>
-  </tr>
-</table>
+Portrait displays use a narrow grid and keep the main readings within each cell:
+
+![Native portrait layout, sample metrics on a 720×1040 canvas](docs/assets/cpu-optical-20261211/after-portrait.png)
 
 Sensor availability depends on the Mac. Battery is hidden automatically on desktops unless explicitly enabled; unavailable readings appear as `—`. The network widget shows connection status and, when the driver provides byte counters, live upload and download rates.
 
@@ -72,17 +68,11 @@ Click the menu-bar icon to open the controls:
 
 The settings window has three tabs: **Widget Layout**, **Background & Screen**, and **General**. General contains launch at login, refresh interval, network display mode, language, hotkey and update settings.
 
-<table>
-  <tr><th>Custom widget layout</th><th>Wallpaper gallery and settings</th></tr>
-  <tr>
-    <td><img src="docs/assets/readme/custom-layout.png" alt="Custom layout editor with enabled and disabled widgets" width="100%"></td>
-    <td><img src="docs/assets/readme/wallpaper-gallery.png" alt="Wallpaper gallery with separate dynamic and still choices" width="100%"></td>
-  </tr>
-</table>
+![Wallpaper gallery with separate dynamic and still choices](docs/assets/readme/wallpaper-gallery.png)
 
 ## Install
 
-Choose the stable build or the Alpha above. Open the DMG and drag `bardesk.app` into **Applications**; the ZIP contains the same app. Open the installed copy from Applications. Quit an existing copy before replacing it manually.
+Download the stable build above. Open the DMG and drag `bardesk.app` into **Applications**; the ZIP contains the same app. Open the installed copy from Applications. Quit an existing copy before replacing it manually.
 
 ### First launch: Privacy & Security
 
@@ -98,7 +88,7 @@ This allows this downloaded app to run. Apple describes the [Open Anyway procedu
 
 ## Update from inside bardesk
 
-The result-window steps below apply to v0.2.1 Alpha builds. In stable v0.2.0, **Check for update** starts a check; status is shown in **General**, and an update entry appears in the menu when a stable release is available.
+The result-window steps below apply to v0.2.1 and v0.2.1-alpha.4. In stable v0.2.0, **Check for update** starts a check; status is shown in **General**, and an update entry appears in the menu when a stable release is available.
 
 1. Click the menu-bar icon and choose **Check for update**.
 2. The window shows checking, up to date, an error, or a newer version with its release notes.
@@ -106,33 +96,28 @@ The result-window steps below apply to v0.2.1 Alpha builds. In stable v0.2.0, **
 
 Keep bardesk in a writable location such as Applications and run the installed copy rather than the copy inside the DMG. Automatic checks run 10 seconds after launch and every 6 hours; they show a menu-bar indicator and leave installation to you. They can be disabled in **General**.
 
-- **Already on v0.2.1 Alpha.2 or Alpha.3:** use the in-app steps above to install Alpha.4.
-- **Alpha.4 and later:** newer Alpha and stable releases are eligible, ordered by SemVer. For example, `0.2.1-alpha.4` can offer `0.2.1` stable. Installing stable switches future checks to stable releases only; older stable versions are not offered as downgrades.
-- **Stable installations:** only newer stable releases are offered. To opt into this Alpha, install its DMG manually once.
-- **v0.1.x or Alpha.1 with persistent API errors:** install the current DMG manually once. The new updater includes a fallback catalogue for failed API requests.
+- **Stable v0.2.0:** choose **Check for update**, then use the available update entry in the menu. Its older checker reports status in **General**; after installing v0.2.1, manual checks use the result window above.
+- **v0.2.1-alpha.4:** use **Check for update → Download and install** to move to stable v0.2.1. The window explains that future checks will then follow stable releases only.
+- **Earlier v0.2.1 Alphas (1–3):** those builds only offer Alphas. To move directly to stable v0.2.1, quit the app and install the stable DMG manually once.
+- **Stable installations:** only newer stable releases are offered. Alpha.4 and later Alpha builds accept newer Alpha or stable releases, ordered by SemVer; older stable versions are never offered as downgrades.
+- **v0.1.x or a build with persistent API errors:** install the current stable DMG manually once. The current updater includes a fallback catalogue for failed API requests.
 
 Checksums and release history are on [Releases](https://github.com/stanatny/bardesk/releases). Download the matching checksum beside the DMG to verify it, for example:
 
 ```sh
-shasum -a 256 -c bardesk-0.2.1-alpha.4-macOS-arm64.dmg.sha256
+shasum -a 256 -c bardesk-0.2.1-macOS-arm64.dmg.sha256
 ```
 
-## Alpha.4: compact widgets and clearer updates
+## v0.2.1: compact widgets and clearer updates
 
-[Alpha.4 release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.1-alpha.4) describe the testing build. Stable v0.2.0 remains available separately.
+This stable release carries the layout and update behavior approved in Alpha.4:
 
-- Thermals & Power defaults to **one column** and puts its 30-second power trend inside the dial. Explicit two-column settings are preserved.
-- Circular charts use the approved clock size as their reference. The open CPU fan gets an 8% optical adjustment; memory, battery and network retain their proportions. Small portrait layouts reduce redundant labels.
-- Time separators are vertically centered with clearer spacing, including the regular-layout clock header.
-- Alpha can offer a newer stable release, with an explicit explanation before installation. A stable installation never offers an Alpha.
+- Thermals & Power defaults to **one column**, with its 30-second power trend inside the dial. Explicit two-column settings are preserved.
+- Circular charts use the clock size as a reference. The open CPU fan gets an 8% optical adjustment; other shapes keep their proportions, and narrow layouts reduce redundant labels.
+- Clock separators are vertically centered with clearer spacing, including the regular-layout header.
+- Manual update checks show checking, current, available and error states. API failures can use the verified fallback catalogue; installation still requires confirmation.
 
-Native screenshots below use sample metrics:
-
-![Alpha.4 Dial Desk with compact single-column thermals and balanced chart sizes](https://raw.githubusercontent.com/stanatny/bardesk/v0.2.1-alpha.4/docs/assets/cpu-optical-20261211/after-seven.png)
-
-![Alpha.4 Dot Matrix with all eight widgets](https://raw.githubusercontent.com/stanatny/bardesk/v0.2.1-alpha.4/docs/assets/compact-components-20261211/matrix-eight.png)
-
-Earlier Alpha.1–3 retain their original update policy until a newer build is installed. See the [layout decisions](https://github.com/stanatny/bardesk/blob/v0.2.1-alpha.4/docs/温控与功耗走势合并.md) and [Alpha.4 verification record](https://github.com/stanatny/bardesk/blob/fix/portrait-layout/docs/发布记录-v0.2.1-alpha.4.md).
+The screenshots above are native app captures with sample metrics. See the [layout record](docs/温控与功耗走势合并.md) and [v0.2.1 release verification](docs/发布记录-v0.2.1.md). Older releases retain their original behavior until a newer build is installed.
 
 ## Build from source
 
@@ -156,7 +141,7 @@ Extended 10-minute performance and sleep testing, plus M4 Max battery and sensor
 
 ## Documentation
 
-- [v0.2.0 release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.0)
+- [v0.2.1 release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.1)
 - [Requirements and interaction](docs/需求与交互设计.md) (Chinese)
 - [Visual design](docs/视觉设计方案-v2.md) (Chinese)
 - [Technical research](docs/技术调研底稿.md) (Chinese)
