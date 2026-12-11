@@ -98,6 +98,8 @@ This allows this downloaded app to run. Apple describes the [Open Anyway procedu
 
 ## Update from inside bardesk
 
+The result-window steps below apply to v0.2.1 Alpha builds. In stable v0.2.0, **Check for update** starts a check; status is shown in **General**, and an update entry appears in the menu when a stable release is available.
+
 1. Click the menu-bar icon and choose **Check for update**.
 2. The window shows checking, up to date, an error, or a newer version with its release notes.
 3. Choose **Download and install**. bardesk verifies the download, replaces the app and restarts with your settings preserved. Failed replacement restores the previous copy.
@@ -130,7 +132,7 @@ Native screenshots below use sample metrics:
 
 ![Alpha.4 Dot Matrix with all eight widgets](https://raw.githubusercontent.com/stanatny/bardesk/v0.2.1-alpha.4/docs/assets/compact-components-20261211/matrix-eight.png)
 
-Earlier Alpha.1–3 retain their original update policy until a newer build is installed. See the [layout decisions](https://github.com/stanatny/bardesk/blob/v0.2.1-alpha.4/docs/温控与功耗走势合并.md) and [Alpha.4 verification record](https://github.com/stanatny/bardesk/blob/v0.2.1-alpha.4/docs/发布记录-v0.2.1-alpha.4.md).
+Earlier Alpha.1–3 retain their original update policy until a newer build is installed. See the [layout decisions](https://github.com/stanatny/bardesk/blob/v0.2.1-alpha.4/docs/温控与功耗走势合并.md) and [Alpha.4 verification record](https://github.com/stanatny/bardesk/blob/fix/portrait-layout/docs/发布记录-v0.2.1-alpha.4.md).
 
 ## Build from source
 

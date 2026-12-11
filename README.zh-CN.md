@@ -96,6 +96,8 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 ## 在应用内更新
 
+下面的结果窗口步骤适用于 v0.2.1 Alpha 系列。正式版 v0.2.0 点击 **检查更新** 后开始检查，状态可在 **通用** 查看；发现更高正式版时，菜单会出现更新入口。
+
 1. 点击菜单栏图标，选择 **检查更新**（英文 **Check for update**）。
 2. 窗口会显示检查中、已是最新、错误原因，或可更新版本及发布说明。
 3. 选择 **下载并安装**（英文 **Download and install**）。校验通过后应用会替换自身并重启，保留已有设置；替换失败时恢复旧版。
@@ -128,7 +130,7 @@ shasum -a 256 -c bardesk-0.2.1-alpha.4-macOS-arm64.dmg.sha256
 
 ![Alpha.4 点阵刻度，全部八个组件](https://raw.githubusercontent.com/stanatny/bardesk/v0.2.1-alpha.4/docs/assets/compact-components-20261211/matrix-eight.png)
 
-旧 Alpha.1–3 的行为不会追溯改变，需安装新构建。详细记录见 [布局决定](https://github.com/stanatny/bardesk/blob/v0.2.1-alpha.4/docs/温控与功耗走势合并.md) 与 [Alpha.4 验收记录](https://github.com/stanatny/bardesk/blob/v0.2.1-alpha.4/docs/发布记录-v0.2.1-alpha.4.md)。
+旧 Alpha.1–3 的行为不会追溯改变，需安装新构建。详细记录见 [布局决定](https://github.com/stanatny/bardesk/blob/v0.2.1-alpha.4/docs/温控与功耗走势合并.md) 与 [Alpha.4 验收记录](https://github.com/stanatny/bardesk/blob/fix/portrait-layout/docs/发布记录-v0.2.1-alpha.4.md)。
 
 ## 从源码构建
 
