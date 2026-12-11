@@ -137,12 +137,14 @@ enum UpdateChannel: Equatable {
 }
 
 enum VersionPolicy {
-    /// 只接受同通道且严格更高的版本；GitHub 的预发布标记必须与版本类型一致。
+    /// Alpha 可接收更高的 Alpha 或正式版，正式版只接收更高的正式版。
+    /// 两者都排除草稿及其他预发布类型；GitHub 标记按候选版本类型校验。
     static func shouldOffer(tag: String, draft: Bool, prerelease: Bool, current: SemVer?) -> Bool {
         guard !draft, let current, let offered = SemVer(tag),
-              let channel = UpdateChannel(version: current),
-              UpdateChannel(version: offered) == channel,
-              prerelease == (channel == .alpha) else { return false }
+              let currentChannel = UpdateChannel(version: current),
+              let offeredChannel = UpdateChannel(version: offered),
+              prerelease == (offeredChannel == .alpha),
+              currentChannel == .alpha || offeredChannel == .stable else { return false }
         return offered > current
     }
 }

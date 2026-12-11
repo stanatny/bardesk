@@ -83,7 +83,7 @@ enum WidgetRegistry {
         WidgetDescriptor(id: .battery, title: .batteryTitle, summary: .batterySummary,
                          codeDial: "BATTERY", codeMatrix: "BAT", metrics: [.battery], defaultSpan: 1, codeDialCompact: "BAT"),
         WidgetDescriptor(id: .thermalPower, title: .thermalPowerTitle, summary: .thermalPowerSummary,
-                         codeDial: "THERMALS", codeMatrix: "TDP", metrics: [.thermal, .power, .fan], defaultSpan: 2,
+                         codeDial: "THERMALS", codeMatrix: "TDP", metrics: [.thermal, .power, .fan], defaultSpan: 1,
                          compactTitle: .thermalPowerShortTitle, codeDialCompact: "TDP"),
     ]
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 列表可能按发布时间排列；挑选时只比较同通道的语义版本号。
+/// 列表可能按发布时间排列；从当前版本可接收的 Alpha / 正式版中挑最高语义版本。
 enum ReleaseSelection: Equatable {
     case upToDate
     case available(AvailableUpdate)

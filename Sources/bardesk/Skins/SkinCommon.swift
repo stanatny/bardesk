@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import Darwin
 
 /// 皮肤共用的排版、静态格式化器、硬件信息与通用小部件
@@ -196,6 +197,8 @@ struct Readout: View, Equatable {
     var alignment: HorizontalAlignment = .center
     var matrixStyle: Bool = false
     var glowRadius: CGFloat? = nil
+    /// 时间读数单独绘制冒号，避免 DIN Alternate 的标点落在数字下沿。
+    var centerTimeSeparator: Bool = false
 
     static func == (lhs: Readout, rhs: Readout) -> Bool {
         lhs.value == rhs.value
@@ -206,6 +209,7 @@ struct Readout: View, Equatable {
             && lhs.alignment == rhs.alignment
             && lhs.matrixStyle == rhs.matrixStyle
             && lhs.glowRadius == rhs.glowRadius
+            && lhs.centerTimeSeparator == rhs.centerTimeSeparator
     }
 
     var body: some View {
@@ -213,10 +217,7 @@ struct Readout: View, Equatable {
         let spacing: CGFloat = matrixStyle ? max(10, numberSize * 0.24) : max(5, numberSize * 0.12)
         return HStack(alignment: .firstTextBaseline, spacing: spacing) {
             if alignment == .center { Spacer(minLength: 0) }
-            Text(value)
-                .font(font)
-                .monospacedDigit()
-                .tracking(matrixStyle ? -numberSize * 0.035 : -numberSize * 0.02)
+            numberText(font: font)
                 .glow(color, radius: glowRadius ?? (matrixStyle ? numberSize * 0.14 : numberSize * 0.22))
                 .fixedSize(horizontal: true, vertical: false)
             if !unit.isEmpty {
@@ -228,6 +229,93 @@ struct Readout: View, Equatable {
             Spacer(minLength: 0)
         }
         .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private func numberText(font: Font) -> some View {
+        let tracking = matrixStyle ? -numberSize * 0.035 : -numberSize * 0.02
+        if centerTimeSeparator {
+            CenteredTimeText(value: value, numberSize: numberSize, matrixStyle: matrixStyle, tracking: tracking)
+        } else {
+            Text(value)
+                .font(font)
+                .monospacedDigit()
+                .tracking(tracking)
+        }
+    }
+}
+
+/// 只有时间字符与居中分隔符，不包含读数行布局；页首与网格共用同一套字形对齐。
+struct CenteredTimeText: View {
+    let value: String
+    let numberSize: CGFloat
+    var matrixStyle: Bool = false
+    var tracking: CGFloat = 0
+
+    @ViewBuilder
+    var body: some View {
+        let font = matrixStyle ? SkinText.matrixNumber(numberSize) : SkinText.dialNumber(numberSize)
+        if let parts = timeParts {
+            let pointSize = max(numberSize, 14)
+            let nativeFont = matrixStyle
+                ? NSFont.systemFont(ofSize: pointSize, weight: .bold)
+                : (NSFont(name: "DINAlternate-Bold", size: pointSize)
+                    ?? NSFont.systemFont(ofSize: pointSize, weight: .bold))
+            let capHeight = nativeFont.capHeight
+            // 分隔符独占固定宽度，不把数字的负字距带进来，给两侧墨迹留下清楚的间隔。
+            let separatorWidth = pointSize * 0.32
+            // DIN 的「1」右侧留白较宽，冒号略向左作光学校正，避免贴近后面的分钟。
+            let opticalOffset = !matrixStyle && !parts.0.isEmpty ? -pointSize * 0.025 : 0
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                if !parts.0.isEmpty {
+                    Text(parts.0)
+                        .font(font)
+                        .monospacedDigit()
+                        .tracking(tracking)
+                }
+                CenteredTimeColon(dotSize: max(1.5, pointSize * 0.11), opticalOffset: opticalOffset)
+                    .frame(width: separatorWidth, height: capHeight)
+                    // 冒号盒底对齐数字基线，两点的中心与数字大写高度中心重合。
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+                    .accessibilityHidden(true)
+                Text(parts.1)
+                    .font(font)
+                    .monospacedDigit()
+                    .tracking(tracking)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(value)
+        } else {
+            Text(value)
+                .font(font)
+                .monospacedDigit()
+                .tracking(tracking)
+        }
+    }
+
+    private var timeParts: (String, String)? {
+        let parts = value.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2,
+              parts[0].isEmpty || parts[0].count == 2,
+              parts[1].count == 2,
+              parts.allSatisfy({ $0.utf8.allSatisfy { (48...57).contains($0) } }) else { return nil }
+        return (String(parts[0]), String(parts[1]))
+    }
+}
+
+/// 时间分隔符以数字墨迹的高度为坐标，不依赖字体自身偏低的冒号字形。
+private struct CenteredTimeColon: Shape {
+    let dotSize: CGFloat
+    let opticalOffset: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let diameter = min(dotSize, rect.width, rect.height * 0.25)
+        var path = Path()
+        for centerY in [rect.minY + rect.height * 0.30, rect.minY + rect.height * 0.70] {
+            path.addEllipse(in: CGRect(x: rect.midX + opticalOffset - diameter / 2, y: centerY - diameter / 2,
+                                      width: diameter, height: diameter))
+        }
+        return path
     }
 }
 

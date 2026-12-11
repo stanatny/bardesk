@@ -68,7 +68,7 @@ enum L10nKey: String, CaseIterable {
     case batteryCaptionCharging, batteryCaptionDischarging, batteryCaptionACFull, batteryCaptionNoBattery, batteryHealth
     case batteryCaptionChargingNoTime, batteryCaptionDischargingNoTime, gpuCaptionCompact, thermalCaptionMatrix
     case thermalPressureNominal, thermalPressureFair, thermalPressureSerious, thermalPressureCritical
-    case fanCaption, fanless, powerCaption, powerCaptionNoPeak, powerHistoryLabel, powerHistoryPeak, powerHistoryNoPeak, thermalCaption, thermalSourceFallback
+    case fanCaption, fanless, powerCaption, powerCaptionNoPeak, powerHistoryLabel, powerHistoryPeak, powerHistoryNoPeak, powerHistoryCompactPeak, powerHistoryCompactNoPeak, thermalCaption, thermalSourceFallback
     case thermalShortNominal, thermalShortFair, thermalShortSerious, thermalShortCritical
     case matrixSocTemp, matrixSystemPower, matrixFanSpeed, noFan
     // 皮肤内固定文字
@@ -90,9 +90,9 @@ enum L10nKey: String, CaseIterable {
     case updateSection, autoCheckUpdates, checkNow, checkingUpdate, upToDate, updateCheckFailed, lastCheckedNever, lastCheckedAt, lastCheckedFailed
     case updateWindowTitle, updateVersionFormat, releaseNotes, updateSizeFormat, updateDownloadAndInstall, updateLater
     case updateStageDownloading, updateStageVerifying, updateStageInstalling, updateReadOnlyHint, updateFailed, updateCurrentVersion
-    case updateFoundFormat, updateOpenButton
+    case updateFoundFormat, updateFoundStableFormat, updateOpenButton
     case updateClose, updateRetry, updateErrorTitle, updateLatestTitle, updateLatestAlpha, updateLatestStable
-    case updateChannelAlpha, updateChannelStable, updateChannelUnknown, updateInstallPrompt, updateNotesEmpty
+    case updateChannelAlpha, updateChannelStable, updateChannelUnknown, updateInstallPrompt, updateInstallStablePrompt, updateNotesEmpty
     case updateFailAccessDenied, updateFailRateLimited, updateFailRateLimitedRetry
     case updateFailChecksum, updateFailArchive, updateFailBundle, updateFailVersion, updateFailSignature, updateFailNoAsset, updateFailNetwork, updateFailGeneric
     case targetScreen, layoutPresets, gridColumns, gridRows, autoValue, widgetWidth, widthOneCell, widthTwoCells
@@ -259,6 +259,8 @@ struct L10nTable: Equatable {
         case .powerHistoryLabel: return "功耗 · 30 秒"
         case .powerHistoryPeak: return "峰值 %.1f W"
         case .powerHistoryNoPeak: return "峰值 —"
+        case .powerHistoryCompactPeak: return "30 秒 · 峰值 %.1f W"
+        case .powerHistoryCompactNoPeak: return "30 秒 · 峰值 —"
         case .thermalCaption: return "SoC 峰值 %d°C · %@"
         case .thermalSourceFallback: return "系统热压力"
         case .thermalShortNominal: return "正常"
@@ -403,6 +405,7 @@ struct L10nTable: Equatable {
         case .updateFailed: return "更新失败：%@"
         case .updateCurrentVersion: return "当前版本 %@"
         case .updateFoundFormat: return "发现新版本 %@"
+        case .updateFoundStableFormat: return "发现正式版 %@"
         case .updateOpenButton: return "更新…"
         case .updateClose: return "关闭"
         case .updateRetry: return "重新检查"
@@ -414,6 +417,7 @@ struct L10nTable: Equatable {
         case .updateChannelStable: return "更新通道：正式版"
         case .updateChannelUnknown: return "更新通道不可用"
         case .updateInstallPrompt: return "安装后 bardesk 将重新启动。"
+        case .updateInstallStablePrompt: return "安装后将切换到正式版，之后只接收正式版更新。"
         case .updateNotesEmpty: return "此版本未提供更新说明。"
         case .updateFailChecksum: return "校验和对不上，下载可能不完整。请稍后重试。"
         case .updateFailArchive: return "更新包无法解压。"
@@ -566,6 +570,8 @@ struct L10nTable: Equatable {
         case .powerHistoryLabel: return "POWER · 30 s"
         case .powerHistoryPeak: return "PEAK %.1f W"
         case .powerHistoryNoPeak: return "PEAK —"
+        case .powerHistoryCompactPeak: return "30 s · PEAK %.1f W"
+        case .powerHistoryCompactNoPeak: return "30 s · PEAK —"
         case .thermalCaption: return "SoC peak %d°C · %@"
         case .thermalSourceFallback: return "system thermal state"
         case .thermalShortNominal: return "NORMAL"
@@ -710,6 +716,7 @@ struct L10nTable: Equatable {
         case .updateFailed: return "Update failed: %@"
         case .updateCurrentVersion: return "Current version %@"
         case .updateFoundFormat: return "Version %@ is available"
+        case .updateFoundStableFormat: return "Stable release %@ is available"
         case .updateOpenButton: return "Update…"
         case .updateClose: return "Close"
         case .updateRetry: return "Check Again"
@@ -721,6 +728,7 @@ struct L10nTable: Equatable {
         case .updateChannelStable: return "Update channel: Stable"
         case .updateChannelUnknown: return "Update channel unavailable"
         case .updateInstallPrompt: return "bardesk will restart after installation."
+        case .updateInstallStablePrompt: return "Installing switches to stable releases. Future updates will follow the stable channel."
         case .updateNotesEmpty: return "No release notes were provided for this version."
         case .updateFailChecksum: return "The checksum doesn't match; the download may be incomplete. Try again later."
         case .updateFailArchive: return "The update archive can't be extracted."

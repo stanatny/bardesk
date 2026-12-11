@@ -403,10 +403,14 @@ struct MatrixThermalPowerView: View, Equatable {
 
         ZStack {
             strip(labelY: 14, barY: 22, barHeight: 16,
-                  title: tempLabel, value: tempText, valueColor: tempColor,
+                  title: s.k < 0.8 ? statusText : tempLabel, value: tempText, valueColor: tempColor,
+                  titleColor: s.k < 0.8 ? statusColor : nil,
                   ratio: tempCelsius.map { clampRatio(($0 - 20) / 85) } ?? 0,
                   lit: tempCelsius.map { Int((24 * clampRatio(($0 - 20) / 85)).rounded()) } ?? 0, graded: true)
-            MatrixDesignText(text: statusText, color: statusColor, size: size, space: s, x: 318, baseline: 49, anchor: .end, designSize: 11.5, mono: false, floor: 11)
+            // 窄格把热压力并入温度行标题，避免字号下限导致它与风扇读数重叠。
+            if s.k >= 0.8 {
+                MatrixDesignText(text: statusText, color: statusColor, size: size, space: s, x: 318, baseline: 49, anchor: .end, designSize: 11.5, mono: false, floor: 11)
+            }
             strip(labelY: 65, barY: 72, barHeight: 12,
                   title: fanLabel, value: rpmText, valueColor: MatrixPalette.cyan,
                   ratio: fanRatio, lit: rpm == nil ? 0 : Int((24 * fanRatio).rounded()), graded: false, solid: MatrixPalette.cyan)
@@ -440,7 +444,7 @@ struct MatrixThermalPowerView: View, Equatable {
 
     /// 24 格监控条：左标题、右读数、分段 LED（渐变色区或单色）
     private func strip(labelY: Double, barY: Double, barHeight: Double, title: String, value: String, valueColor: Color,
-                       ratio: Double, lit: Int, graded: Bool, solid: Color? = nil) -> some View {
+                       titleColor: Color? = nil, ratio: Double, lit: Int, graded: Bool, solid: Color? = nil) -> some View {
         let space = MatrixDesignSpace(size: size)
         let segments = 24, gap = 2.6
         let width = (316.0 - Double(segments - 1) * gap) / Double(segments)
@@ -473,7 +477,7 @@ struct MatrixThermalPowerView: View, Equatable {
                 addSegments(&p, s, x: 2, y: barY, count: segments, segmentWidth: width, gap: gap, height: 2, lit: lit, range: 0..<segments)
             }
             .fill(Color.white.opacity(0.25))
-            MatrixDesignText(text: title, color: MatrixPalette.axis, size: size, space: space, x: 2, baseline: labelY, anchor: .start, designSize: 12.5, mono: false, floor: 12)
+            MatrixDesignText(text: title, color: titleColor ?? MatrixPalette.axis, size: size, space: space, x: 2, baseline: labelY, anchor: .start, designSize: 12.5, mono: false, floor: 12)
             MatrixDesignText(text: value, color: valueColor, size: size, space: space, x: 318, baseline: labelY, anchor: .end, designSize: 12.5, weight: .semibold, floor: 12)
         }
     }

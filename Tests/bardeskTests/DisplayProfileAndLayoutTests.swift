@@ -354,11 +354,11 @@ struct GridLayoutEngineTests {
     func stripGridIsSingleRowWithoutHero() {
         let grid = GridLayoutEngine.resolve(widgets: [.clock, .cpu, .gpu, .memory, .thermalPower, .network],
                                             layout: .compact, columns: 0, rows: 0, spans: [:], canvas: strip)
-        #expect(grid.columns == 7)
+        #expect(grid.columns == 6)
         #expect(grid.rows == 1)
         #expect(grid.heroClock == false)
         #expect(grid.placements.map(\.widget) == [.clock, .cpu, .gpu, .memory, .thermalPower, .network])
-        #expect(grid.placements.map(\.column) == [0, 1, 2, 3, 4, 6])
+        #expect(grid.placements.map(\.column) == [0, 1, 2, 3, 4, 5])
         #expect(grid.density == .full)
     }
 

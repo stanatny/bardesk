@@ -1067,6 +1067,7 @@ struct DialSkinPage: View {
     @ObservedObject private var engineStatus = BackgroundEngineStatus.shared
 
     private var isRegular: Bool { layout == .regular }
+    private var cellHorizontalPadding: CGFloat { unit * (isRegular ? 1.0 : 0.85) }
     /// 每列宽度低于阈值时，组件标题改用短写
     private var narrowColumns: Bool { size.width / CGFloat(max(grid.columns, 1)) < WidgetDescriptor.narrowColumnWidth }
 
@@ -1169,13 +1170,9 @@ struct DialSkinPage: View {
             .font(SkinText.zh(max(15, h * 0.82 * min(textScale, 1.15)), .semibold))
             .foregroundColor(Theme.text.opacity(0.92))
             HStack(alignment: .firstTextBaseline, spacing: h * 0.16) {
-                Text(String(format: "%02d:%02d", e.hour, e.minute))
-                    .font(SkinText.dialNumber(h * 5.4 * min(textScale, 1.2)))
-                    .monospacedDigit()
+                CenteredTimeText(value: String(format: "%02d:%02d", e.hour, e.minute), numberSize: h * 5.4 * min(textScale, 1.2))
                     .glow(Color(red: 0.90, green: 0.96, blue: 1.0), radius: h * 0.8)
-                Text(String(format: ":%02d", second))
-                    .font(SkinText.dialNumber(h * 2.1 * min(textScale, 1.2)))
-                    .monospacedDigit()
+                CenteredTimeText(value: String(format: ":%02d", second), numberSize: h * 2.1 * min(textScale, 1.2))
                     .foregroundColor(Color(red: 0.69, green: 0.76, blue: 0.86))
             }
             .lineLimit(1)
@@ -1263,9 +1260,11 @@ struct DialSkinPage: View {
             )
                 .equatable()
             GeometryReader { geo in
-                dialStage(placement.widget, avail: geo.size)
+                // 跨列可扩展读数与留白；所有图形仍以同一单列宽度和时钟可见外径为基准。
+                let singleWidth = max(1, (geo.size.width + 2 * cellHorizontalPadding) / CGFloat(placement.span) - 2 * cellHorizontalPadding)
+                dialStage(placement.widget, avail: geo.size, referenceWidth: singleWidth)
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
-                    .help(placement.widget.canonical == .thermalPower ? ThermalMetrics.zoneSummary(metrics.snapshot.thermal.channels) : "")
+                    .help(placement.widget.canonical == .thermalPower ? thermalPowerHelp : "")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             dialReadout(placement.widget)
@@ -1280,7 +1279,7 @@ struct DialSkinPage: View {
                 .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, isRegular ? u * 1.0 : u * 0.85)
+        .padding(.horizontal, cellHorizontalPadding)
         .padding(.vertical, isRegular ? u * 0.75 : 0)
         .padding(.top, isRegular ? 0 : u * 0.45)
         .overlay(alignment: .leading) {
@@ -1301,24 +1300,33 @@ struct DialSkinPage: View {
 
     /// 舞台：按组件 ID 分发到对应原生图形
     @ViewBuilder
-    private func dialStage(_ id: WidgetID, avail: CGSize) -> some View {
+    private func dialStage(_ id: WidgetID, avail: CGSize, referenceWidth: CGFloat) -> some View {
         let s = metrics.snapshot
+        // 时钟保持用户认可的尺寸；其他组件按真实图形边界换算，而非按含空白的设计画布缩放。
+        let clockSize = min(referenceWidth * 0.80, avail.height * 0.87)
+        let diameter = clockSize * 0.991
+        let gpuScale = diameter / 186
+        let thermalScale = diameter / 182
+        let memoryScale = diameter / 228.4
+        let batteryScale = diameter / 199
         switch id.canonical {
         case .clock:
             let e = entry()
             DialClock(
                 hour: e.hour,
                 minute: e.minute,
-                size: min(avail.width * 0.80, avail.height * 0.87),
+                size: clockSize,
                 staticSecond: staticRender ? Calendar.autoupdatingCurrent.component(.second, from: s.date) : nil
             )
             .equatable()
         case .cpu:
-            DialCPU(loads: s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16), average: s.cpuTotal, size: min(avail.width * 0.92, avail.height * 0.96))
+            // 开放扇形的面积感弱于完整钟面，单独放大 8%，保留扇形比例与负载刻度。
+            DialCPU(loads: s.perCore.count > 1 ? s.perCore : Array(repeating: s.cpuTotal, count: 16), average: s.cpuTotal, size: diameter / 1.04 * 1.08)
                 .equatable()
         case .memory:
-            DialMemoryStack(usedTenthGB: Int((s.memoryUsedGB * 10).rounded()), totalGB: s.memoryTotalGB, size: CGSize(width: avail.width * 0.92, height: avail.height * 0.90))
+            DialMemoryStack(usedTenthGB: Int((s.memoryUsedGB * 10).rounded()), totalGB: s.memoryTotalGB, size: CGSize(width: 240 * memoryScale, height: 172 * memoryScale))
                 .equatable()
+                .offset(x: 1.8 * memoryScale, y: -17.2 * memoryScale)
         case .network:
             if showLiveNet {
                 DialNetworkWaveChart(
@@ -1331,9 +1339,11 @@ struct DialSkinPage: View {
                     nowLabel: l10n.t(.chartNow)
                 )
                 .equatable()
-                .frame(maxWidth: avail.width * 0.94, maxHeight: avail.height * 0.92)
+                // 行高较小时图表仍需容纳两行坐标文字，避免按圆表直径压缩到不可读。
+                .frame(width: diameter >= 140 ? diameter : min(referenceWidth * 0.94, 220),
+                       height: min(avail.height * 0.92, max(86, diameter * 0.70)))
             } else {
-                DialNetworkStatus(state: s.networkState, size: min(avail.width * 0.68, avail.height * 0.80))
+                DialNetworkStatus(state: s.networkState, size: diameter / 1.10)
                     .equatable()
             }
         case .disk:
@@ -1341,7 +1351,7 @@ struct DialSkinPage: View {
                 usedGBInt: Int(s.diskUsedGB.rounded()),
                 totalGBInt: Int(s.diskTotalGB.rounded()),
                 label: s.diskName == "Macintosh HD" ? "SSD" : s.diskName,
-                size: min(avail.width * (isRegular ? 0.88 : 0.90), avail.height * 0.94)
+                size: clockSize
             )
             .equatable()
         case .gpu:
@@ -1349,9 +1359,10 @@ struct DialSkinPage: View {
                 devicePercent: Int(s.gpu.devicePercent),
                 tilerPercent: Int(s.gpu.tilerPercent),
                 vramText: MetricFormat.bytesShort(s.gpu.vramInUseBytes, available: s.gpu.isAvailable),
-                size: avail
+                size: CGSize(width: 300 * gpuScale, height: 220 * gpuScale)
             )
             .equatable()
+            .offset(y: -2 * gpuScale)
         case .battery:
             DialBatteryView(
                 percent: s.battery.percent,
@@ -1361,25 +1372,24 @@ struct DialSkinPage: View {
                 hasBattery: s.battery.hasBattery,
                 healthPercent: s.battery.healthPercent,
                 healthText: l10n.f(.batteryHealth, s.battery.healthPercent ?? 0),
-                size: avail
+                size: CGSize(width: 300 * batteryScale, height: 220 * batteryScale)
             )
             .equatable()
+            .offset(x: -2.5 * batteryScale, y: 10 * batteryScale)
         case .thermalPower:
             DialThermalPowerView(
                 tempCelsius: s.thermal.socCelsius,
                 watts: s.power.watts,
                 history: s.power.history,
-                historyLabel: l10n.t(.powerHistoryLabel),
-                peakText: s.power.peak30s.map { l10n.f(.powerHistoryPeak, $0) } ?? l10n.t(.powerHistoryNoPeak),
-                pastLabel: l10n.t(.chartPast),
-                nowLabel: l10n.t(.chartNow),
+                historyCaption: s.power.peak30s.map { l10n.f(.powerHistoryCompactPeak, $0) } ?? l10n.t(.powerHistoryCompactNoPeak),
                 rpm: s.fan.rpm.first,
                 maxRpm: s.fan.maxRpm.first,
                 statusText: pressureShortText(s.thermal.pressure),
                 statusColor: pressureColor(s.thermal.pressure),
-                size: avail
+                size: CGSize(width: 300 * thermalScale, height: 220 * thermalScale)
             )
             .equatable()
+            .offset(y: -4 * thermalScale)
         case .power:
             DialPowerView(watts: s.power.watts, history: s.power.history, size: avail)
                 .equatable()
@@ -1395,6 +1405,15 @@ struct DialSkinPage: View {
         }
     }
 
+    private var thermalPowerHelp: String {
+        let snapshot = metrics.snapshot
+        let peak = snapshot.power.peak30s.map { l10n.f(.powerHistoryPeak, $0) } ?? l10n.t(.powerHistoryNoPeak)
+        let fan = snapshot.fan.rpm.first.map { l10n.f(.fanCaption, $0) } ?? "— RPM"
+        return [ThermalMetrics.zoneSummary(snapshot.thermal.channels), fan,
+                l10n.t(.powerHistoryLabel) + ": " + l10n.t(.chartPast) + " → " + l10n.t(.chartNow), peak]
+            .filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
     /// 读数行：居中 DIN Alternate 等宽数字
     @ViewBuilder
     private func dialReadout(_ id: WidgetID) -> some View {
@@ -1403,7 +1422,7 @@ struct DialSkinPage: View {
         switch id.canonical {
         case .clock:
             let e = entry()
-            Readout(value: String(format: "%02d:%02d", e.hour, e.minute), unit: "", color: Color(red: 0.87, green: 0.94, blue: 1.0), numberSize: num * 1.08, alignment: .center)
+            Readout(value: String(format: "%02d:%02d", e.hour, e.minute), unit: "", color: Color(red: 0.87, green: 0.94, blue: 1.0), numberSize: num * 1.08, alignment: .center, centerTimeSeparator: true)
                 .equatable()
         case .cpu:
             Readout(value: String(format: "%.0f", s.cpuTotal * 100), unit: "%", color: Color(red: 0.573, green: 0.945, blue: 0.804), numberSize: num, alignment: .center)

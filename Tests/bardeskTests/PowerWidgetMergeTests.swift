@@ -106,10 +106,11 @@ struct PowerWidgetMergeTests {
         #expect(WidgetRegistry.requiredMetrics(for: [.power, .thermalPower, .thermal]) == [.thermal, .power, .fan])
     }
 
-    @Test("统一卡默认跨两列，填满旧七列布局且保留用户显式单列")
+    @Test("统一卡默认一列，旧配置不扩大且用户显式一列或两列仍保存")
     func unifiedCardDefaultWidthAndExplicitOverride() throws {
         let profile = try decode(#"{"customLayout":true,"gridColumns":7,"gridRows":1,"enabledWidgets":["cpu","gpu","memory","network","disk","power","thermalPower"]}"#)
-        #expect(WidgetRegistry.descriptor(.thermalPower).defaultSpan == 2)
+        #expect(WidgetRegistry.descriptor(.thermalPower).defaultSpan == 1)
+        #expect(profile.widgetSpans.isEmpty)
         let grid = GridLayoutEngine.resolve(widgets: profile.orderedWidgets(layout: .compact), layout: .compact,
                                             columns: profile.gridColumns, rows: profile.gridRows,
                                             spans: profile.widgetSpans, canvas: CGSize(width: 1920, height: 480))
@@ -117,13 +118,14 @@ struct PowerWidgetMergeTests {
         #expect(grid.overflow.isEmpty)
         #expect(grid.placements.count == 6)
         #expect(grid.placements.last?.widget == .thermalPower)
-        #expect(grid.placements.last?.span == 2)
-        #expect(grid.placements.reduce(0) { $0 + $1.span } == 7)
+        #expect(grid.placements.last?.span == 1)
+        #expect(grid.placements.reduce(0) { $0 + $1.span } == 6)
         let automatic = GridLayoutEngine.resolve(widgets: profile.orderedWidgets(layout: .compact), layout: .compact,
                                                  columns: 0, rows: 0, spans: profile.widgetSpans,
                                                  canvas: CGSize(width: 1920, height: 480))
-        #expect(automatic.columns == 7 && automatic.rows == 1)
-        #expect(automatic.placements.last?.span == 2)
+        #expect(automatic.columns == 6 && automatic.rows == 1)
+        #expect(automatic.overflow.isEmpty)
+        #expect(automatic.placements.last?.span == 1)
 
         var explicit = try decode(#"{"customLayout":true,"gridColumns":7,"gridRows":1,"enabledWidgets":["cpu","power"],"widgetSpans":{"power":1,"thermalPower":1}}"#)
         #expect(explicit.widgetSpans == [.thermalPower: 1])
@@ -134,7 +136,20 @@ struct PowerWidgetMergeTests {
         explicit.widgetSpans = [.thermalPower: 1]
         #expect(explicit.widgetSpans[.thermalPower] == 1)
         #expect(try decode(String(decoding: JSONEncoder().encode(explicit), as: UTF8.self)) == explicit)
+
         explicit.widgetSpans = [.power: 1, .thermalPower: 2]
         #expect(explicit.widgetSpans == [.thermalPower: 2])
+        #expect(try decode(String(decoding: JSONEncoder().encode(explicit), as: UTF8.self)) == explicit)
+        let double = GridLayoutEngine.resolve(widgets: explicit.orderedWidgets(layout: .compact), layout: .compact,
+                                              columns: explicit.gridColumns, rows: explicit.gridRows,
+                                              spans: explicit.widgetSpans, canvas: CGSize(width: 1920, height: 480))
+        #expect(double.columns == 7 && double.rows == 1)
+        #expect(double.placements.last?.span == 2)
+        #expect(double.overflow.isEmpty)
+        let explicitAutomatic = GridLayoutEngine.resolve(widgets: explicit.orderedWidgets(layout: .compact), layout: .compact,
+                                                        columns: 0, rows: 0, spans: explicit.widgetSpans,
+                                                        canvas: CGSize(width: 1920, height: 480))
+        #expect(explicitAutomatic.columns == 3 && explicitAutomatic.rows == 1)
+        #expect(explicitAutomatic.placements.last?.span == 2)
     }
 }

@@ -47,11 +47,11 @@ struct SemVerTests {
         #expect(SemVer("0.1.9")! < SemVer("0.2.0-alpha.1")!)
     }
 
-    @Test("Alpha 只接收更高的 Alpha，不跨到正式版或其他预发布通道")
+    @Test("Alpha 接收更高的 Alpha 或正式版，排除其他预发布类型")
     func policyFromPreRelease() {
         let alpha = SemVer("0.2.0-alpha.1")
-        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.0", draft: false, prerelease: false, current: alpha))
-        #expect(!VersionPolicy.shouldOffer(tag: "v0.2.1", draft: false, prerelease: false, current: alpha))
+        #expect(VersionPolicy.shouldOffer(tag: "v0.2.0", draft: false, prerelease: false, current: alpha))
+        #expect(VersionPolicy.shouldOffer(tag: "v0.2.1", draft: false, prerelease: false, current: alpha))
         #expect(!VersionPolicy.shouldOffer(tag: "v0.1.2", draft: false, prerelease: false, current: alpha))
         #expect(VersionPolicy.shouldOffer(tag: "v0.2.0-alpha.2", draft: false, prerelease: true, current: alpha))
         #expect(VersionPolicy.shouldOffer(tag: "v0.3.0-alpha.1", draft: false, prerelease: true, current: alpha))

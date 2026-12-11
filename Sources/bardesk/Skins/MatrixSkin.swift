@@ -1107,7 +1107,7 @@ struct MatrixSkinPage: View {
                 Ruler24(hour: e.hour, minute: e.minute, labelSize: axisSize)
                     .equatable()
             } else {
-                Readout(value: String(format: "%02d:%02d", e.hour, e.minute), unit: "", color: MatrixPalette.clockWhite, numberSize: num, alignment: .leading, matrixStyle: true)
+                Readout(value: String(format: "%02d:%02d", e.hour, e.minute), unit: "", color: MatrixPalette.clockWhite, numberSize: num, alignment: .leading, matrixStyle: true, centerTimeSeparator: true)
                     .equatable()
             }
         case .cpu:

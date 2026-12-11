@@ -88,7 +88,7 @@ enum GridLayoutEngine {
         let heroClock = regular && widgets.contains(.clock)
         let tiles = heroClock ? widgets.filter { $0 != .clock } : widgets
 
-        // 自动网格按占用列数选择宽度；统一卡默认跨两列，不因组件数减少而挤到下一行。
+        // 自动网格按占用列数选择宽度；包含用户显式跨列，不仅按组件数量推算。
         let requestedSlots = tiles.reduce(0) { $0 + max(1, spans[$1] ?? WidgetRegistry.descriptor($1).defaultSpan) }
         let columns = max(1, min(manualColumns > 0 ? manualColumns : autoColumns(for: requestedSlots, regular: regular, canvasWidth: canvas.width, canvasHeight: canvas.height), 12))
 

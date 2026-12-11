@@ -11,6 +11,12 @@ struct UpdateWindowView: View {
     private var l10n: L10nTable { L10nTable(lang: settings.resolvedLanguage) }
     private var channel: UpdateChannel? { updater.currentVersion.flatMap { UpdateChannel(version: $0) } }
 
+    /// 当前仍是 Alpha，目标为正式版时明确告知升级后的通道变化。
+    private var promotesAlphaToStable: Bool {
+        guard channel == .alpha, let version = updater.displayedUpdate.flatMap({ SemVer($0.version) }) else { return false }
+        return UpdateChannel(version: version) == .stable
+    }
+
     private var releaseNotesText: String {
         guard let notes = updater.displayedUpdate?.notes, !notes.isEmpty else { return l10n.t(.updateNotesEmpty) }
         return notes
@@ -69,7 +75,7 @@ struct UpdateWindowView: View {
                 Text(l10n.t(.updateWindowTitle))
                     .font(.title3.weight(.semibold))
                 if showsReleaseNotes, let update = updater.displayedUpdate {
-                    Text(l10n.f(.updateFoundFormat, "v\(update.version)"))
+                    Text(l10n.f(promotesAlphaToStable ? .updateFoundStableFormat : .updateFoundFormat, "v\(update.version)"))
                         .font(.callout)
                 }
                 if let current = updater.currentVersion {
@@ -143,7 +149,7 @@ struct UpdateWindowView: View {
     private var statusArea: some View {
         switch updater.state {
         case .available:
-            Text(l10n.t(.updateInstallPrompt))
+            Text(l10n.t(promotesAlphaToStable ? .updateInstallStablePrompt : .updateInstallPrompt))
                 .font(.callout)
                 .foregroundColor(.secondary)
         case .needsInstallableLocation:

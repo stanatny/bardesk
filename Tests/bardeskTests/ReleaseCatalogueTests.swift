@@ -7,16 +7,16 @@ struct ReleaseCatalogueTests {
     private let origin = URL(string: "https://example.invalid/releases?per_page=100")!
     private let current = SemVer("0.2.0-alpha.1")!
 
-    @Test("跨页找同通道最高版本，不受第一页面或发布时间顺序影响")
+    @Test("跨页找可接收的最高版本，Alpha 可发现后续页面的正式版")
     func allPages() async throws {
         let next = "https://example.invalid/releases?per_page=100&page=2"
         let catalogue = CataloguePages([
-            origin.absoluteString: page([release("v9.0.0", pre: false), release("v0.2.0-alpha.9")], next: next),
-            next: page([release("v0.2.0-alpha.10"), release("v0.2.0-alpha.2")]),
+            origin.absoluteString: page([release("v0.1.9", pre: false), release("v0.2.0-alpha.9")], next: next),
+            next: page([release("v0.2.0-alpha.10"), release("v0.2.0-alpha.2"), release("v0.2.0", pre: false)]),
         ])
         let releases = try await ReleaseCatalogue.fetch(from: origin, current: current, using: catalogue.load)
         let update = try #require(ReleaseSelection.select(releases: releases, current: current).update)
-        #expect(update.version == "0.2.0-alpha.10")
+        #expect(update.version == "0.2.0")
         #expect(await catalogue.paths.count == 2)
         #expect(await catalogue.headersValid)
     }

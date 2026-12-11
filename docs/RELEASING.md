@@ -18,13 +18,13 @@
 
 - **版本号**：`v<下一个正式版本号>-alpha.<序号>`，序号从 1 起递增，例如 `v0.2.0-alpha.1`、`v0.2.0-alpha.2`。这是 SemVer 2.0.0 的预发布版本，大小关系是 `0.2.0-alpha.2 < 0.2.0-alpha.10 < 0.2.0`。
 - **三处一致照样适用**：tag、`CFBundleShortVersionString`、产物文件名都带 `-alpha.<序号>`，例如 `bardesk-0.2.0-alpha.1-macOS-arm64.dmg`。
-- **打在开发分支上**（现在是 `feat/v0.2.0`），不合入 `main`。正式版仍然只从 `main` 打 tag。
-- **Release 从首次公开起就必须是 Pre-release。** 当前工作流仍使用普通 `gh release create`，本机令牌没有 `workflow` 权限。兼容路径：本地预演通过并推送 annotated tag 后，在 CI 构建期间立即用 `gh release create <tag> --verify-tag --prerelease --latest=false --target feat/v0.2.0 --notes-file <构建中说明>` 建立公开预发布条目；旧 CI 创建同名公开 Release 会失败，随后走既有附件上传分支。附件齐全且回收校验通过后，用 `gh release edit <tag> --prerelease --latest=false --notes-file <对应版本的英文说明文件>` 设置最终英文说明。交付链接只在验证完成后发出，核对 `/releases/latest` 仍指向稳定版。不依赖同名草稿的 CLI 行为。
+- **打在开发分支上**（现在是 `fix/portrait-layout`），不合入 `main`。正式版仍然只从 `main` 打 tag。
+- **Release 从首次公开起就必须是 Pre-release。** 当前工作流仍使用普通 `gh release create`，本机令牌没有 `workflow` 权限。兼容路径：本地预演通过并推送 annotated tag 后，在 CI 构建期间立即用 `gh release create <tag> --verify-tag --prerelease --latest=false --target fix/portrait-layout --notes-file <构建中说明>` 建立公开预发布条目；旧 CI 创建同名公开 Release 会失败，随后走既有附件上传分支。附件齐全且回收校验通过后，用 `gh release edit <tag> --prerelease --latest=false --notes-file <对应版本的英文说明文件>` 设置最终英文说明。交付链接只在验证完成后发出，核对 `/releases/latest` 仍指向稳定版。不依赖同名草稿的 CLI 行为。
 - 已发布的 v0.2.0 与 Alpha.1–4 只检查 `/releases/latest` 中的正式版，Alpha 之间仍需手动安装；真实 Alpha.4 升级至 v0.2.0 的记录属于旧客户端行为。v0.2.1 Alpha 系列采用第 5.2 节的新通道规则。
 - 新通道客户端会在公开 Alpha Release 的 ZIP 与同名校验和上传齐全后发现它，`--latest=false` 不会阻止 Alpha 通道检查。当前兼容发布流程应先完成本地预演，再上传候选资产；回收验收前不交付下载链接，但不能把「尚未交付链接」视为客户端不可见。正式候选使用无 Alpha 后缀的 tag 并暂标 Pre-release，按第 1.2 节处理。
 - **发 Alpha 的步骤**：确认开发分支构建与测试通过 → 本地预演 `./scripts/package.sh && ./scripts/package-dmg.sh` → `git tag -a v0.2.0-alpha.N -m "bardesk v0.2.0-alpha.N — <一句话>" && git push origin v0.2.0-alpha.N` → 立即建立 Pre-release 条目（上述兼容路径）→ 等 Actions → 按第 6 节第 5 步回收校验，并确认 Pre-release 标记。
 - **发出去过的 Alpha 不重用序号**：修好后发下一个序号；要撤回就按第 6 节删除 Release 与 tag。构建失败、没有产生 Release 的 tag 可以删除后重打同一个序号。
-- **Release 页面的说明用英文**：Alpha 使用当次的 `.github/release-notes-<版本>.md`（本轮为 `.1` 原始基线、`.2` 更新器修复基线与 `.3` 合并组件目标包）；正式版使用当次维护的英文说明，本次为 `.github/release-notes-v0.2.0.md`。当前 CI 会先生成提交说明，回收验收后写入最终版本。
+- **Release 页面的说明用英文**：Alpha 使用当次的 `.github/release-notes-<版本>.md`（本轮为 `.1` 原始基线、`.2` 更新器修复基线、`.3` 合并组件目标包与 `.4` 本轮布局及更新优化）；正式版使用当次维护的英文说明，本次为 `.github/release-notes-v0.2.0.md`。当前 CI 会先生成提交说明，回收验收后写入最终版本。
 - **打 tag 之前先在本地预演**（第 6 节第 2 步），并从预演包里启动一次。工作流的改动生效之后，还可以用手动触发（`workflow_dispatch`）在 runner 上做一次只构建不发布的预检；**生效之前不要手动触发**，旧的流程会直接拿分支名去建 Release（2026-12-10 误触发过一次，已及时取消，发布那一步没有执行）。
 
 ### 1.2 正式版本与推广为 Latest
@@ -90,7 +90,7 @@ D-049 最初要求同源码双包；D-050 改为第二包包含组件合并；�
 
 ## 5. 签名与用户安装
 
-不发 Developer ID、不公证（需要 Apple Developer Program，当前不做）。用户首次启动走 **系统设置 → 隐私与安全性 → 仍要打开**（macOS 15+ 唯一途径；macOS 14 及更早可右键 → 打开）。README 的安装步骤必须与此一致。调研全文见 [distribution.md](distribution.md)。
+不发 Developer ID、不公证（需要 Apple Developer Program，当前不做）。用户首次启动被拦截时，先打开应用一次，再走 **系统设置 → 隐私与安全性 → 仍要打开** 并确认打开；这是该应用的 Gatekeeper 例外，见 [Apple 官方说明](https://support.apple.com/en-us/102445)。README 的安装步骤必须与此一致。调研全文见 [distribution.md](distribution.md)。
 
 ### 5.1 已发布客户端的应用内更新（v0.2.0 与 Alpha.1–4）
 
@@ -102,7 +102,7 @@ D-049 最初要求同源码双包；D-050 改为第二包包含组件合并；�
 - 端到端演练：`./scripts/update-drill.sh`，核对 `python3 scripts/verify-update-drill.py build/update-drill`。模拟旧版本号的副本用于测试替换与回滚，不证明真正的旧版具备更新器。
 - v0.1.x 没有更新器，需手动安装 v0.2.0 一次。v0.2.0 正式推广后，隔离运行的真实 Alpha.4 包已检出、安装并重启为 v0.2.0，见 [发布记录](发布记录-v0.2.0.md)。这是旧二进制访问稳定版的实测，不证明新通道规则已经发布。
 
-### 5.2 v0.2.1 Alpha 起的更新优化
+### 5.2 v0.2.1-alpha.1–3 的更新优化
 
 - 更新源改为 `https://api.github.com/repos/stanatny/bardesk/releases?per_page=100`，正式与 Alpha 通道都沿 `Link` 响应头的下一页读取完整列表，再比较语义版本；不按发布时间、列表首项或 GitHub Latest 标记选版本。请求继续使用 `User-Agent: bardesk/<版本>`。
 - 通道取自当前安装包版本。Alpha 的首个点分预发布标识必须恰好为 `alpha`，且 Release 必须为 `draft=false && prerelease=true`；正式版只接受不带 SemVer 预发布标识、且 `draft=false && prerelease=false` 的 Release。两个通道都要求候选版本严格更高；Beta 等其他预发布类型不隐式进入任一通道。
@@ -117,6 +117,12 @@ D-049 最初要求同源码双包；D-050 改为第二包包含组件合并；�
 主 API 请求失败时，完整改用同一仓库 `update-feed` 分支的公开目录，不混用两源的分页结果。客户端先读取 `https://github.com/stanatny/bardesk/commits/update-feed.atom` 的最新提交，再请求该提交固定路径的 `releases.json`，避免直接读取分支 raw URL 的旧缓存。目录只登记已回收验收的发布资产；同通道筛选、用户确认及安装校验继续生效。
 
 HTTP 403 与已证实的限流分别提示；备用源也失败时保留主请求原因并允许重试。用户截图本身不能证明限流。具体实验与维护入口见 [HTTP 403 与备用目录](更新检查HTTP403与备用目录.md)。Alpha.1 不含该修复，若其 API 持续失败，先手动安装 Alpha.2。
+
+### 5.4 v0.2.1-alpha.4 起：Alpha 可升正式版
+
+Alpha.4 起允许 Alpha 接收更高版本的 Alpha 或正式版；正式版继续只接收更高正式版。候选仍要求版本、Draft / Pre-release 标记一致并排除 Beta 等其他类型，按有效候选的最高 SemVer 选择。相同核心版本下正式版高于 Alpha，例如 `0.2.1-alpha.3 → 0.2.1`；较旧正式版不提供降级。若更高核心版本的 Alpha 同时存在，最高 SemVer 规则仍会选中它，不另设正式版优先级。
+
+Alpha 升正式版时，结果窗口明确提示目标是正式版及后续通道变化，确认前不下载。原安装校验与回滚链继续生效。目录已包含正式版与 Alpha，不需改 feed 格式。本机演练使用模拟 `0.2.1`，不表示 GitHub 已发布该正式版；已发布 v0.2.1-alpha.1–3 保持原行为。单硕已按 D-057 验收样式并授权本轮 Alpha.4；发布记录见 [Alpha.4](发布记录-v0.2.1-alpha.4.md)。
 
 ## 6. 发版步骤（维护者）
 

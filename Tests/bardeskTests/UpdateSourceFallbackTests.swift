@@ -39,20 +39,20 @@ struct UpdateSourceFallbackTests {
     private let fallback = URL(string: "https://raw.example.invalid/releases.json")!
     private let current = SemVer("0.2.1-alpha.1")!
 
-    @Test("主目录 403 后读取备用目录，仍按相同 Alpha 通道选择")
+    @Test("主目录 403 后备用目录使用相同规则，Alpha 可升级正式版")
     func deniedUsesFallback() async throws {
         let pages = FeedPages([
             primary.absoluteString: (Data(#"{"message":"Forbidden"}"#.utf8), 403, [:]),
-            fallback.absoluteString: (try releases([("0.2.1-alpha.2", true), ("9.0.0", false)]), 200, [:]),
+            fallback.absoluteString: (try releases([("0.2.1-alpha.2", true), ("0.2.1", false)]), 200, [:]),
         ])
         let loaded = try await ReleaseCatalogue.load(primaryURL: primary, fallbackURL: fallback) { url in
             try await ReleaseCatalogue.fetch(from: url, current: current, using: pages.load)
         }
         #expect(loaded.usedFallback)
         guard case .available(let update) = ReleaseSelection.select(releases: loaded.releases, current: current) else {
-            Issue.record("fallback did not offer Alpha.2"); return
+            Issue.record("fallback did not offer the stable release"); return
         }
-        #expect(update.version == "0.2.1-alpha.2")
+        #expect(update.version == "0.2.1")
         #expect(await pages.paths == [primary.absoluteString, fallback.absoluteString])
         #expect(await pages.requestsBypassCaches)
     }

@@ -27,6 +27,7 @@ enum BardeskDefaults {
 /// | `BARDESK_BATTERY=0\|1` | 模拟台式机 / 笔记本电池能力 |
 /// | `BARDESK_THERMAL_ZONES=off` | 分区温控不用 CPU-P / CPU-E / GPU 这套名字，强制显示原始传感器家族名（回归对比用） |
 /// | `BARDESK_PREVIEW_DATA=1` | 注入固定样例数据（含电池充电模拟态） |
+/// | `BARDESK_PREVIEW_TIME=11:33` | 仅预览数据固定 HH:mm，便于核对时钟排版；不改系统时间 |
 /// | `BARDESK_LANG=en\|zhHans` | 界面语言 |
 /// | `BARDESK_SCREEN=0\|main` | 直接绑定目标屏，不弹选屏面板、不写入绑定 |
 /// | `BARDESK_WALLPAPER_KIND=still\|dynamic` / `BARDESK_DYNAMIC_WALLPAPER=aurora\|cosmos\|corona\|ocean` | 壁纸类型与动态场景 |
@@ -340,6 +341,15 @@ enum PreviewData {
         s.fan.maxRpm = [4900]
 
         s.date = Date()
+        // 固定示例时刻仅用于原生 / 离屏截图，真实采样与系统时钟不读取这个覆盖值。
+        if let text = env["BARDESK_PREVIEW_TIME"] {
+            let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+            if parts.count == 2, parts.allSatisfy({ $0.count == 2 && $0.utf8.allSatisfy { (48...57).contains($0) } }),
+               let hour = Int(parts[0]), let minute = Int(parts[1]), (0...23).contains(hour), (0...59).contains(minute),
+               let date = Calendar.autoupdatingCurrent.date(bySettingHour: hour, minute: minute, second: 0, of: s.date) {
+                s.date = date
+            }
+        }
         return s
     }
 }

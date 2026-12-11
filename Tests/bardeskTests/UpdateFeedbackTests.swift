@@ -58,6 +58,22 @@ struct UpdateCheckFlowTests {
         #expect(updater.state == .upToDate(version: "0.2.0"))
     }
 
+    @Test("Alpha 手动发现正式版后等待用户确认，当前安装仍为 Alpha")
+    func alphaWaitsForStableInstallConfirmation() async throws {
+        let release = ReleaseInfo(tagName: "v0.2.1", draft: false, prerelease: false, body: "Stable release", assets: [
+            .init(name: "bardesk-0.2.1-macOS-arm64.zip", size: 10, browserDownloadURL: url),
+            .init(name: "bardesk-0.2.1-macOS-arm64.zip.sha256", size: 10, browserDownloadURL: url),
+        ])
+        let updater = ReleaseUpdater(apiURL: url, currentVersion: SemVer("0.2.1-alpha.3"), releaseLoader: { _ in [release] }, canInstall: { true })
+        updater.checkNow()
+        try await finished(updater)
+        #expect(updater.state.available?.version == "0.2.1")
+        #expect(updater.displayedUpdate?.notes == "Stable release")
+        #expect(updater.currentVersion == SemVer("0.2.1-alpha.3"))
+        #expect(!updater.state.isBusy)
+        #expect(updater.lastCheckFailure == nil)
+    }
+
     @Test("检查失败保留已知候选，同时明确记录失败供窗口显示")
     func failureKeepsCandidate() async throws {
         let release = ReleaseInfo(tagName: "v0.2.1", draft: false, prerelease: false, body: "Fixes", assets: [
