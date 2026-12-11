@@ -27,7 +27,7 @@ struct DisplayProfileDecodingTests {
         #expect(profile.canvas.mode == .fullScreen)
         // 窄屏映射为经典 5 格，宽屏映射为 4×2 全量
         #expect(profile.orderedWidgets(layout: .compact) == [.clock, .cpu, .memory, .network, .disk])
-        #expect(profile.orderedWidgets(layout: .regular).count == 9)
+        #expect(profile.orderedWidgets(layout: .regular).count == 8)
     }
 
     @Test("空对象解码为默认档")
@@ -103,8 +103,8 @@ struct DisplayProfileDecodingTests {
     func legacyThermalWidgetsMergeLosslessly() throws {
         let json = #"{"customLayout":true,"enabledWidgets":["cpu","thermal","power","thermalPower","memory"],"widgetOrder":["thermal","clock","power","thermalPower","cpu","memory"],"forcedWidgets":["thermal","thermalPower"],"widgetSpans":{"thermal":2,"thermalPower":1}}"#
         let profile = try JSONDecoder().decode(DisplayProfile.self, from: Data(json.utf8))
-        #expect(profile.enabledWidgets == [.cpu, .thermalPower, .power, .memory])
-        #expect(profile.widgetOrder == [.thermalPower, .clock, .power, .cpu, .memory])
+        #expect(profile.enabledWidgets == [.cpu, .thermalPower, .memory])
+        #expect(profile.widgetOrder == [.thermalPower, .clock, .cpu, .memory])
         #expect(profile.forcedWidgets == [.thermalPower])
         #expect(profile.widgetSpans == [.thermalPower: 2])
         #expect(profile.requiredMetrics(layout: .compact, hasBattery: true) == [.cpu, .memory, .thermal, .power, .fan])
@@ -120,9 +120,10 @@ struct DisplayProfileDecodingTests {
         #expect(disabled.orderedWidgets(layout: .compact).isEmpty)
         #expect(disabled.editableWidgets(layout: .compact).first == .thermalPower)
         #expect(disabled.widgetSpans[.thermalPower] == 2)
-        #expect(disabled.editableWidgets(layout: .compact).count == 9)
-        #expect(WidgetRegistry.all.count == 9)
+        #expect(disabled.editableWidgets(layout: .compact).count == 8)
+        #expect(WidgetRegistry.all.count == 8)
         #expect(WidgetRegistry.descriptor(.thermal).id == .thermalPower)
+        #expect(WidgetRegistry.descriptor(.power).id == .thermalPower)
     }
 
     @Test("运行时旧 ID 同样归并；关闭后可以重新启用且不会重复")
@@ -132,8 +133,8 @@ struct DisplayProfileDecodingTests {
         profile.widgetOrder = [.thermal, .clock, .thermalPower, .power]
         profile.forcedWidgets = [.thermal, .thermalPower]
         profile.widgetSpans = [.thermal: 2, .thermalPower: 1]
-        #expect(profile.enabledWidgets == [.clock, .thermalPower, .power])
-        #expect(profile.widgetOrder == [.thermalPower, .clock, .power])
+        #expect(profile.enabledWidgets == [.clock, .thermalPower])
+        #expect(profile.widgetOrder == [.thermalPower, .clock])
         #expect(profile.forcedWidgets == [.thermalPower])
         #expect(profile.widgetSpans == [.thermalPower: 2])
         profile.enableWidget(.thermal, layout: .compact)
@@ -145,7 +146,7 @@ struct DisplayProfileDecodingTests {
         #expect(profile.widgetSpans.isEmpty)
         profile.enableWidget(.thermalPower, layout: .compact)
         #expect(profile.enabledWidgets.filter { $0 == .thermalPower }.count == 1)
-        #expect(profile.enabledWidgets.contains(.power))
+        #expect(!profile.enabledWidgets.contains(.power))
     }
 
     @Test("数据源集合只包含已启用组件所需的种类")
@@ -349,7 +350,7 @@ struct GridLayoutEngineTests {
     private let strip = CGSize(width: 1920, height: 480)
     private let wide = CGSize(width: 1728, height: 1117)
 
-    @Test("窄副屏：单行、列数等于组件数，时钟是普通单元格")
+    @Test("窄副屏：单行、列数按默认跨列计算，时钟是普通单元格")
     func stripGridIsSingleRowWithoutHero() {
         let grid = GridLayoutEngine.resolve(widgets: [.clock, .cpu, .gpu, .memory, .thermalPower, .network],
                                             layout: .compact, columns: 0, rows: 0, spans: [:], canvas: strip)
@@ -368,10 +369,10 @@ struct GridLayoutEngineTests {
         #expect(grid.heroClock)
         #expect(grid.columns == 4)
         #expect(grid.rows == 2)
-        #expect(grid.placements.count == 8)
+        #expect(grid.placements.count == 7)
         #expect(grid.placements.contains { $0.widget == .clock } == false)
         #expect(grid.placements.first { $0.widget == .gpu }?.row == 1)
-        #expect(grid.placements.first { $0.widget == .thermalPower }?.column == 3)
+        #expect(grid.placements.first { $0.widget == .thermalPower }?.column == 2)
     }
 
     @Test("宽屏 5 个组件排成 3+2 而不是 4 列留 3 个空位；6 个排 3×3")
@@ -402,7 +403,7 @@ struct GridLayoutEngineTests {
 
     @Test("列太多时自动换行，并把信息密度降级而不是缩小字号")
     func stripWrapsWhenTooNarrow() {
-        let widgets: [WidgetID] = [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .power, .thermal]
+        let widgets: [WidgetID] = [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .thermalPower]
         let grid = GridLayoutEngine.resolve(widgets: widgets, layout: .compact, columns: 0, rows: 0, spans: [:],
                                             canvas: CGSize(width: 960, height: 480))
         #expect(grid.columns == 5)      // floor(960 / 190)

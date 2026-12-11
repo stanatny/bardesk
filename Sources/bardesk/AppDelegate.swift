@@ -506,6 +506,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.refreshMenubarIcon()
                     self.rebuildMenu()
                 }
+                // 结果窗口自截只观察真实可见窗口，不代替手动检查打开窗口。
+                if let directory = ProcessInfo.processInfo.environment["BARDESK_UPDATE_RESULT_CAPTURE_DIR"] {
+                    let name: String?
+                    switch state {
+                    case .checking: name = "checking"
+                    case .upToDate: name = "up-to-date"
+                    case .available, .needsInstallableLocation: name = "available"
+                    case .failed: name = "failed"
+                    default: name = nil
+                    }
+                    if let name {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                            guard let window = self.updateWindow, window.isVisible else { return }
+                            Self.capture(window: window, to: directory + "/" + name + ".png")
+                        }
+                    }
+                }
                 // 演练：发现更新后打开更新窗口并自截
                 if let capture = ProcessInfo.processInfo.environment["BARDESK_UPDATE_WINDOW_CAPTURE"], state.available != nil {
                     self.showUpdateWindow()
@@ -564,6 +581,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateWindow?.title = l10n.t(.updateWindowTitle)
         NSApp.activate(ignoringOtherApps: true)
         updateWindow?.makeKeyAndOrderFront(nil)
+        Log.info("update window shown")
     }
 
     private func setupHotkey() {

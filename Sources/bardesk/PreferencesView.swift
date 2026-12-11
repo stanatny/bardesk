@@ -185,7 +185,7 @@ private struct WidgetsTab: View {
                         WidgetRow(
                             id: id,
                             enabled: effective.contains(id),
-                            span: profile.widgetSpans[id] ?? 1,
+                            span: profile.widgetSpans[id] ?? WidgetRegistry.descriptor(id).defaultSpan,
                             spanAvailable: grid.columns > 1,
                             canMoveUp: index.map { $0 > 0 } ?? false,
                             canMoveDown: index.map { $0 < enabledOrder.count - 1 } ?? false,
@@ -193,7 +193,7 @@ private struct WidgetsTab: View {
                             onSpan: { span in
                                 profiles.update(for: targetID) {
                                     $0.useCustomLayout(layout: layout)
-                                    $0.widgetSpans[id] = span == 2 ? 2 : nil
+                                    $0.widgetSpans[id] = span == 2 ? 2 : 1
                                 }
                             },
                             onMoveUp: {

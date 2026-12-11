@@ -56,10 +56,12 @@ struct SemVer: Comparable, Equatable, CustomStringConvertible {
         while text.first == "v" || text.first == "V" {
             text = text.dropFirst()
         }
-        // 预发布从第一个连字符开始；构建元数据从加号开始
+        // 先去掉构建元数据，避免其中合法的连字符被误认成预发布分隔符。
+        if let buildStart = text.firstIndex(of: "+") {
+            text = text[..<buildStart]
+        }
         let preReleaseStart = text.firstIndex(of: "-")
-        let buildStart = text.firstIndex(of: "+")
-        let core = text[..<(preReleaseStart ?? buildStart ?? text.endIndex)]
+        let core = text[..<(preReleaseStart ?? text.endIndex)]
         let parts = core.split(separator: ".", omittingEmptySubsequences: false)
         var numbers: [Int] = []
         for part in parts.prefix(3) {
@@ -81,10 +83,7 @@ struct SemVer: Comparable, Equatable, CustomStringConvertible {
         patch = numbers[2]
 
         if let preReleaseStart {
-            var tail = text[text.index(after: preReleaseStart)...]
-            if let buildStart, buildStart > preReleaseStart {
-                tail = text[text.index(after: preReleaseStart)..<buildStart]
-            }
+            let tail = text[text.index(after: preReleaseStart)...]
             let identifiers = tail.split(separator: ".", omittingEmptySubsequences: false).compactMap(PreReleaseIdentifier.init)
             // 有连字符却没有合法的预发布标识（如 “0.2.0-” 或 “0.2.0-..”）视为非法
             guard !identifiers.isEmpty, identifiers.count == tail.split(separator: ".", omittingEmptySubsequences: false).count else {
@@ -121,11 +120,31 @@ struct SemVer: Comparable, Equatable, CustomStringConvertible {
     }
 }
 
+/// 更新通道由当前安装包的版本决定；其他预发布类型没有隐式回退通道。
+enum UpdateChannel: Equatable {
+    case stable
+    case alpha
+
+    init?(version: SemVer) {
+        if !version.isPreRelease {
+            self = .stable
+        } else if version.preRelease.first?.description == "alpha" {
+            self = .alpha
+        } else {
+            return nil
+        }
+    }
+}
+
 enum VersionPolicy {
-    /// 从发布记录里挑出可用的更新：只接受正式版（非 draft、非 prerelease），且版本严格大于当前版本。
-    /// 当前装的是预发布版时同样适用：`0.2.0-alpha.1 < 0.2.0`，所以正式版发布后会提示。
+    /// Alpha 可接收更高的 Alpha 或正式版，正式版只接收更高的正式版。
+    /// 两者都排除草稿及其他预发布类型；GitHub 标记按候选版本类型校验。
     static func shouldOffer(tag: String, draft: Bool, prerelease: Bool, current: SemVer?) -> Bool {
-        guard !draft, !prerelease, let current, let offered = SemVer(tag) else { return false }
+        guard !draft, let current, let offered = SemVer(tag),
+              let currentChannel = UpdateChannel(version: current),
+              let offeredChannel = UpdateChannel(version: offered),
+              prerelease == (offeredChannel == .alpha),
+              currentChannel == .alpha || offeredChannel == .stable else { return false }
         return offered > current
     }
 }

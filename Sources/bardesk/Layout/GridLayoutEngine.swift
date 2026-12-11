@@ -46,7 +46,19 @@ struct GridLayout: Equatable {
     func cellUnit(canvas: CGSize, scale: Double) -> CGFloat {
         let canvasUnit = canvas.height / (isRegular ? 40.0 : 24.0)
         let rowFactor = isRegular ? min(1.0, 2.0 / Double(max(rows, 1))) : 1.0 / Double(max(rows, 1))
-        return canvasUnit * CGFloat(rowFactor) * CGFloat(scale) * widthFit(canvas: canvas)
+        let heightUnit = canvasUnit * CGFloat(rowFactor) * CGFloat(scale) * widthFit(canvas: canvas)
+        guard isRegular else { return heightUnit }
+        // 竖屏不能仅随高度放大；缩放之后仍须为同一格内的读数和图表保留横向空间。
+        let widthUnit = canvas.width / CGFloat(max(columns, 1)) / 14
+        // 每一行还要容纳标题、舞台、读数、注释与留白；放大设置不能挤入相邻行。
+        let rowUnit = canvas.height / CGFloat(max(rows, 1)) / 18
+        return min(heightUnit, widthUnit, rowUnit)
+    }
+
+    /// 页首不随网格行数缩放，但也必须受整个画布宽度约束。
+    func heroUnit(canvas: CGSize, scale: Double) -> CGFloat {
+        let heightUnit = canvas.height / (isRegular ? 40 : 24) * CGFloat(scale)
+        return isRegular ? min(heightUnit, canvas.width / 60) : heightUnit
     }
 
     /// 列宽自适应系数：v0.1.2 的排版按 5 列 / 4 列的宽度调校，列更窄时等比收缩（最小 0.5），
@@ -76,7 +88,9 @@ enum GridLayoutEngine {
         let heroClock = regular && widgets.contains(.clock)
         let tiles = heroClock ? widgets.filter { $0 != .clock } : widgets
 
-        let columns = max(1, min(manualColumns > 0 ? manualColumns : autoColumns(for: tiles.count, regular: regular, canvasWidth: canvas.width), 12))
+        // 自动网格按占用列数选择宽度；包含用户显式跨列，不仅按组件数量推算。
+        let requestedSlots = tiles.reduce(0) { $0 + max(1, spans[$1] ?? WidgetRegistry.descriptor($1).defaultSpan) }
+        let columns = max(1, min(manualColumns > 0 ? manualColumns : autoColumns(for: requestedSlots, regular: regular, canvasWidth: canvas.width, canvasHeight: canvas.height), 12))
 
         // 行优先排布；固定行数时放不下的组件进入 overflow
         var placements: [WidgetPlacement] = []
@@ -85,7 +99,7 @@ enum GridLayoutEngine {
         var row = 0
         var column = 0
         for widget in tiles {
-            let span = max(1, min(spans[widget] ?? 1, columns))
+            let span = max(1, min(spans[widget] ?? WidgetRegistry.descriptor(widget).defaultSpan, columns))
             if column + span > columns {
                 row += 1
                 column = 0
@@ -110,9 +124,13 @@ enum GridLayoutEngine {
     }
 
     /// 自动列数
-    static func autoColumns(for count: Int, regular: Bool, canvasWidth: CGFloat) -> Int {
+    static func autoColumns(for count: Int, regular: Bool, canvasWidth: CGFloat, canvasHeight: CGFloat = 0) -> Int {
         guard count > 0 else { return regular ? 1 : 1 }
         if regular {
+            // 竖屏利用纵向空间；显式指定的行列与跨列已在调用方保留。
+            if canvasHeight > canvasWidth {
+                return min(count, max(1, min(2, Int(canvasWidth / minCellWidth))))
+            }
             // 宽屏在 2–4 列里选留白最少的一档，留白相同时取更多列：
             // 8 个排 4×2，6 个排 3×3 而不是 4+2，5 个排成 3+2 而不是 4+1
             var best = 1

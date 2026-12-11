@@ -46,27 +46,32 @@ enum UpdateState: Equatable {
     }
 }
 
-/// 正式版静默更新器：对接仓库自己的 GitHub Releases（zip + sha256），不引入任何三方更新框架。
-/// 启动 10 秒后与之后每 6 小时各检查一次；网络异常只记日志。发现新版本时更新菜单栏状态，
+/// 按已安装版本的候选规则检查更新：对接仓库自己的 GitHub Releases（zip + sha256），不引入任何三方更新框架。
+/// 启动 10 秒后与之后每 6 小时静默检查；手动检查显示结果窗口。发现新版本时更新菜单栏状态，
 /// 不发任何系统通知。
 @MainActor
 final class ReleaseUpdater: NSObject, ObservableObject {
     static let shared = ReleaseUpdater()
 
-    static let defaultAPIURL = URL(string: "https://api.github.com/repos/stanatny/bardesk/releases/latest")!
+    static let defaultAPIURL = URL(string: "https://api.github.com/repos/stanatny/bardesk/releases?per_page=100")!
+    static let defaultFeedURL = ReleaseCatalogue.publishedFeedURL
+    static let defaultFeedReferenceURL = ReleaseCatalogue.publishedFeedReferenceURL
     static let initialDelay: TimeInterval = 10
     static let repeatInterval: TimeInterval = 6 * 60 * 60
 
     @Published private(set) var state: UpdateState = .idle
     @Published private(set) var lastChecked: Date?
-    /// 最近一次检查没有成功的原因。已有更新在提示时状态保持不变，原因记在这里给偏好页看
+    /// 最近一次检查失败的原因。已有更新时保持候选，原因供结果窗口与偏好页显示。
     @Published private(set) var lastCheckFailure: (failure: UpdateFailure, message: String)?
     /// 一次检查正在进行；已有更新在提示时自动检查不改状态，靠它防止重复发起
     private var checkInFlight = false
+    /// 开始安装会使旧目录请求失效，迟到的结果不能覆盖安装失败或新的检查。
+    private var checkGeneration = 0
     /// 自动检查的代次：重新安排或关闭时加一，之前排好的首次检查发现代次变了就不再执行
     private var scheduleGeneration = 0
 
     let apiURL: URL
+    let fallbackURL: URL?
     /// 当前运行的版本；直接运行构建产物（没有 Info.plist）时为 nil，此时跳过检查
     let currentVersion: SemVer?
 
@@ -74,6 +79,10 @@ final class ReleaseUpdater: NSObject, ObservableObject {
     private var session: URLSession!
     private var timer: DispatchSourceTimer?
     private var pending: AvailableUpdate?
+    /// 安装过程仍展示同一版本的说明，不因状态进入下载阶段而丢失。
+    var displayedUpdate: AvailableUpdate? { state.available ?? pending }
+    private let releaseLoader: ((URL) async throws -> [ReleaseInfo])?
+    private let canInstall: () -> Bool
     private var workDirectory: URL?
     private var checksumFile: URL?
     private let autoInstall: Bool
@@ -88,10 +97,25 @@ final class ReleaseUpdater: NSObject, ObservableObject {
         static let archive = "archive"
     }
 
-    private override init() {
+    private override convenience init() {
         let env = ProcessInfo.processInfo.environment
-        apiURL = env["BARDESK_UPDATE_API_URL"].flatMap(URL.init(string:)) ?? Self.defaultAPIURL
-        currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(SemVer.init)
+        self.init(
+            apiURL: env["BARDESK_UPDATE_API_URL"].flatMap(URL.init(string:)) ?? Self.defaultAPIURL,
+            currentVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(SemVer.init),
+            fallbackURL: Self.configuredFallbackURL(environment: env),
+            environment: env
+        )
+    }
+
+    /// 注入版本与目录读取器，回归测试不访问真实 GitHub 或用户设置。
+    init(apiURL: URL, currentVersion: SemVer?, fallbackURL: URL? = nil, environment env: [String: String] = [:],
+         releaseLoader: ((URL) async throws -> [ReleaseInfo])? = nil,
+         canInstall: @escaping () -> Bool = { UpdateInstaller.isInstallableLocation(UpdateInstaller.runningAppBundle()) }) {
+        self.apiURL = apiURL
+        self.fallbackURL = fallbackURL
+        self.currentVersion = currentVersion
+        self.releaseLoader = releaseLoader
+        self.canInstall = canInstall
         // 以下四个开关只用于演练更新流程，正常运行时都不设置
         autoInstall = env["BARDESK_UPDATE_AUTO_INSTALL"] == "1"
         showWindowOnUpdate = env["BARDESK_UPDATE_SHOW_WINDOW"] == "1"
@@ -107,6 +131,14 @@ final class ReleaseUpdater: NSObject, ObservableObject {
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }
 
+    /// 本地 API 演练默认不碰线上备用源；显式提供备用地址时才同时演练。
+    static func configuredFallbackURL(environment: [String: String]) -> URL? {
+        if let override = environment["BARDESK_UPDATE_FEED_URL"] {
+            return override.isEmpty ? nil : URL(string: override)
+        }
+        return environment["BARDESK_UPDATE_API_URL"] == nil ? defaultFeedURL : nil
+    }
+
     /// 启动后的静默检查：`initialDelay` 秒后一次，之后每 6 小时一次
     func startAutomaticChecks(enabled: Bool) {
         scheduleGeneration += 1
@@ -116,18 +148,20 @@ final class ReleaseUpdater: NSObject, ObservableObject {
             Log.info("update auto-check disabled in preferences")
             return
         }
-        let debugNow = ProcessInfo.processInfo.environment["BARDESK_UPDATE_NOW"] == "1"
+        let debugManual = ProcessInfo.processInfo.environment["BARDESK_UPDATE_MANUAL"] == "1"
+        let debugNow = debugManual || ProcessInfo.processInfo.environment["BARDESK_UPDATE_NOW"] == "1"
         let first = debugNow ? 1.0 : Self.initialDelay
         let generation = scheduleGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + first) { [weak self] in
             // 这 10 秒里关掉了自动检查，或者重新安排过：这一次不再执行
             guard let self, generation == self.scheduleGeneration else { return }
-            self.check(reason: debugNow ? "debug-startup" : "startup")
+            if debugManual { self.checkNow() }
+            else { self.checkAutomatically(reason: debugNow ? "debug-startup" : "startup") }
         }
         let timer = DispatchSource.makeTimerSource(queue: .main)
         let repeatEvery = debugRepeatInterval ?? Self.repeatInterval
         timer.schedule(deadline: .now() + first + repeatEvery, repeating: repeatEvery, leeway: .seconds(60))
-        timer.setEventHandler { [weak self] in self?.check(reason: "schedule") }
+        timer.setEventHandler { [weak self] in self?.checkAutomatically(reason: "schedule") }
         timer.resume()
         self.timer = timer
         Log.info("update auto-check scheduled first=\(Int(first))s every=\(Int(Self.repeatInterval / 60))min host=\(apiURL.host ?? "-") current=\(currentVersion.map(String.init(describing:)) ?? "unknown")")
@@ -135,11 +169,20 @@ final class ReleaseUpdater: NSObject, ObservableObject {
 
     /// 用户主动检查（菜单栏 / 偏好设置）
     func checkNow() {
+        // 先打开窗口：已有检查或安装在进行时也让用户看到当前状态，不重复请求。
+        NotificationCenter.default.post(name: .bardeskShowUpdateWindow, object: self)
+        if checkInFlight, !state.isBusy { state = .checking }
         check(reason: "manual")
+    }
+
+    func checkAutomatically(reason: String = "schedule") {
+        check(reason: reason)
     }
 
     func downloadAndInstall() {
         guard case .available(let update) = state else { return }
+        checkGeneration += 1
+        checkInFlight = false
         pending = update
         let work = FileManager.default.temporaryDirectory.appending(path: "bardesk-update-\(UUID().uuidString)")
         do {
@@ -174,78 +217,81 @@ final class ReleaseUpdater: NSObject, ObservableObject {
             }
             return
         }
-        // 已经有更新在提示时：自动检查期间和检查失败后都保持原状态，菜单栏的提示点与首行不闪也不丢；
-        // 手动检查在偏好页显示「正在检查」，失败后同样回到原来的提示
+        guard let channel = UpdateChannel(version: currentVersion) else {
+            lastCheckFailure = (.badResponse, "unsupported update channel")
+            state = .failed(.badResponse, "unsupported update channel")
+            return
+        }
+        // 自动检查保留已知更新；手动检查显示进度，失败后恢复候选并单独显示原因。
         let shown = state.available != nil ? state : nil
         if shown == nil || reason == "manual" { state = .checking }
         if reason == "manual" { lastCheckFailure = nil }
         checkInFlight = true
-        var request = URLRequest(url: apiURL)
-        request.setValue("bardesk/\(currentVersion)", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        let task = session.dataTask(with: request) { [weak self] data, response, error in
-            DispatchQueue.main.async { self?.handleCheck(data: data, response: response, error: error, shown: shown) }
+        checkGeneration += 1
+        let generation = checkGeneration
+        Log.info("update check started reason=\(reason) channel=\(channel) current=\(currentVersion)")
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let loaded = try await ReleaseCatalogue.load(primaryURL: self.apiURL, fallbackURL: self.fallbackURL) { url in
+                    if let releaseLoader = self.releaseLoader {
+                        return try await releaseLoader(url)
+                    }
+                    if url == Self.defaultFeedURL {
+                        return try await ReleaseCatalogue.fetchPublishedFeed(from: url, referenceURL: Self.defaultFeedReferenceURL,
+                                                                             current: currentVersion) {
+                            try await self.session.data(for: $0)
+                        }
+                    }
+                    return try await ReleaseCatalogue.fetch(from: url, current: currentVersion) {
+                        try await self.session.data(for: $0)
+                    }
+                }
+                guard generation == self.checkGeneration else { return }
+                if loaded.usedFallback { Log.info("update catalogue loaded from fallback host=\(self.fallbackURL?.host ?? "-")") }
+                self.finishCheck(releases: loaded.releases, shown: shown, current: currentVersion)
+            } catch {
+                guard generation == self.checkGeneration else { return }
+                self.checkInFlight = false
+                self.lastChecked = Date()
+                guard UpdateState.acceptsCheckResult(in: self.state) else { return }
+                let failure = error as? ReleaseCatalogue.Failure
+                self.failCheck(failure?.reason ?? .network, failure?.detail ?? error.localizedDescription, shown: shown)
+            }
         }
-        task.resume()
     }
 
-    /// 检查失败：之前已有更新在提示就保持它，否则进入失败态
+    /// 检查失败：之前已有更新在提示就保持它，失败原因仍在结果窗口里明确显示。
     private func failCheck(_ failure: UpdateFailure, _ message: String, shown: UpdateState?) {
-        if shown != nil { Log.info("update check failed (\(failure.rawValue)) while an update is shown: the prompt stays") }
+        Log.warn("update check failed (\(failure.rawValue)): \(message)")
         lastCheckFailure = (failure, message)
         state = UpdateState.afterFailedCheck(previous: shown, failure: failure, message: message)
     }
 
-    private func handleCheck(data: Data?, response: URLResponse?, error: Error?, shown: UpdateState?) {
+    private func finishCheck(releases: [ReleaseInfo], shown: UpdateState?, current: SemVer) {
         checkInFlight = false
         lastChecked = Date()
-        // 检查返回前用户已经开始下载或安装：这次检查的结果丢弃
+        // 自动检查期间用户可能已开始安装；目录结果不能覆盖安装状态。
         guard UpdateState.acceptsCheckResult(in: state) else { return }
         lastCheckFailure = nil
-        if let error {
-            // 网络异常静默记日志：自动检查不打扰用户，手动检查在偏好页显示原因
-            Log.warn("update check failed (network): \(error.localizedDescription)")
-            failCheck(.network, error.localizedDescription, shown: shown)
-            return
-        }
-        guard let http = response as? HTTPURLResponse else {
-            Log.warn("update check failed: no HTTP response")
-            failCheck(.badResponse, "no HTTP response", shown: shown)
-            return
-        }
-        guard http.statusCode == 200 else {
-            Log.warn("update check failed: HTTP \(http.statusCode)")
-            failCheck(.network, "HTTP \(http.statusCode)", shown: shown)
-            return
-        }
-        guard let data, let release = try? JSONDecoder().decode(ReleaseInfo.self, from: data) else {
-            Log.warn("update check failed: malformed release payload")
-            failCheck(.badResponse, "malformed release payload", shown: shown)
-            return
-        }
-        let current = currentVersion.map(String.init(describing:)) ?? "?"
-        guard VersionPolicy.shouldOffer(tag: release.tagName, draft: release.draft, prerelease: release.prerelease, current: currentVersion) else {
-            Log.info("update check: up to date (latest=\(release.tagName) current=\(current))")
-            state = .upToDate(version: release.tagName)
-            return
-        }
-        guard let version = SemVer(release.tagName),
-              let update = ReleasePicking.pick(assets: release.assets, version: version.description, notes: release.body ?? "") else {
-            Log.warn("update check: release \(release.tagName) has no zip + sha256 pair")
-            failCheck(.noCompatibleAsset, release.tagName, shown: shown)
-            return
-        }
-        let installable = UpdateInstaller.isInstallableLocation(UpdateInstaller.runningAppBundle())
-        Log.info("update available version=\(update.version) current=\(current) installable=\(installable)")
-        state = installable ? .available(update) : .needsInstallableLocation(update)
-        if showWindowOnUpdate {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                NotificationCenter.default.post(name: .bardeskShowUpdateWindow, object: nil)
+        switch ReleaseSelection.select(releases: releases, current: current) {
+        case .upToDate:
+            Log.info("update check: up to date current=\(current)")
+            state = .upToDate(version: current.description)
+        case .missingAssets(let version):
+            failCheck(.noCompatibleAsset, version, shown: shown)
+        case .available(let update):
+            let installable = canInstall()
+            Log.info("update available version=\(update.version) current=\(current) installable=\(installable)")
+            state = installable ? .available(update) : .needsInstallableLocation(update)
+            if showWindowOnUpdate {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    NotificationCenter.default.post(name: .bardeskShowUpdateWindow, object: nil)
+                }
             }
-        }
-        if autoInstall && installable {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in self?.downloadAndInstall() }
+            if autoInstall && installable {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in self?.downloadAndInstall() }
+            }
         }
     }
 
@@ -342,7 +388,8 @@ extension ReleaseUpdater: URLSessionDownloadDelegate {
     }
 
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let error else { return }
+        // 目录请求也使用同一会话；它的失败由检查流程处理，不能覆盖已知更新。
+        guard task is URLSessionDownloadTask, let error else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
             Log.warn("update download failed: \(error.localizedDescription)")
@@ -355,6 +402,6 @@ extension ReleaseUpdater: URLSessionDownloadDelegate {
 }
 
 extension Notification.Name {
-    /// 演练开关触发：发现更新后打开更新窗口。菜单栏与偏好页直接调用应用委托，不走这个通知
+    /// 手动检查立即展示状态；演练也可在发现更新后打开窗口。
     static let bardeskShowUpdateWindow = Notification.Name("bardesk.showUpdateWindow")
 }
