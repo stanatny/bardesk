@@ -28,30 +28,30 @@
     ]
   },
   {
-    "tag_name": "v0.2.1-alpha.4",
+    "tag_name": "v0.2.2-alpha.1",
     "draft": false,
     "prerelease": true,
-    "body": "## Compact widgets and update improvements\n\n- Thermals & Power now defaults to one column. The 30-second power trend sits inside its dial, alongside temperature, fan speed and peak power; saved two-column layouts remain supported.\n- Charts use the clock's visible size as a reference, with an 8% optical adjustment for the open CPU fan. Memory, battery and network keep their proportions. Narrow layouts reduce overlapping labels.\n- Clock colons are vertically centered and have clearer spacing, including the large clock header.\n- Alpha builds can offer newer stable releases as well as newer Alphas. Stable builds continue to ignore Alphas. The update window explains when installation will switch to the stable channel, and installation still requires confirmation.\n\n## Install or update\n\nExisting v0.2.1 Alpha.2 and Alpha.3 users can choose **Check for update → Download and install**. After restart, About should show **0.2.1-alpha.4**. Alpha.1 users with persistent API errors can install the DMG manually once.\n\nFor a first install, open the macOS arm64 DMG, drag bardesk.app into Applications and open the installed copy. The app uses ad-hoc signing. If macOS blocks first launch, open it once, then use **System Settings → Privacy & Security → Open Anyway** and confirm **Open**.\n\nRequires Apple Silicon and macOS 14 or later. This is a **Pre-release**; stable Latest remains v0.2.0. Detailed English and Chinese installation and update steps are in the README.\n\n```sh\nshasum -a 256 -c bardesk-0.2.1-alpha.4-macOS-arm64.dmg.sha256\n```\n",
+    "body": "## Screen controls and launch at login\n\n- Put **Reselect Screen…** at the top of **Screens**, separated from the display list.\n- Hide the dashboard when its selected display disconnects, without automatically opening the screen picker. Keep the previous selection until another display is chosen. Reconnecting the selected display keeps the dashboard hidden until you show it manually.\n- Keep the screen picker above the dashboard so the picker remains reachable.\n- Provide **Launch at login** in the main menu and **General**. It starts off when the system login item is disabled and respects an existing system choice. First launch and upgrades do not automatically register a login item.\n\n## Install or update\n\nThis is a Pre-release from the development branch. Stable v0.2.1 remains Latest and stable installations do not offer Alpha updates. To try this Alpha from stable, quit bardesk and install the DMG manually. Compatible Alpha clients can check for a newer Alpha and confirm **Download and install**.\n\nOpen the macOS arm64 DMG and drag bardesk.app into Applications. The app uses ad-hoc signing; if macOS blocks first launch, open it once, then use **System Settings → Privacy & Security → Open Anyway** and confirm **Open**.\n\nRequires Apple Silicon and macOS 14 or later.\n\n```sh\nshasum -a 256 -c bardesk-0.2.2-alpha.1-macOS-arm64.dmg.sha256\n```\n",
     "assets": [
       {
-        "name": "bardesk-0.2.1-alpha.4-macOS-arm64.dmg",
-        "size": 24037888,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.4/bardesk-0.2.1-alpha.4-macOS-arm64.dmg"
+        "name": "bardesk-0.2.2-alpha.1-macOS-arm64.dmg",
+        "size": 24061440,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.1/bardesk-0.2.2-alpha.1-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.1-alpha.4-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.2-alpha.1-macOS-arm64.dmg.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.4/bardesk-0.2.1-alpha.4-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.1/bardesk-0.2.2-alpha.1-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.1-alpha.4-macOS-arm64.zip",
-        "size": 22349067,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.4/bardesk-0.2.1-alpha.4-macOS-arm64.zip"
+        "name": "bardesk-0.2.2-alpha.1-macOS-arm64.zip",
+        "size": 22375574,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.1/bardesk-0.2.2-alpha.1-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.1-alpha.4-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.2-alpha.1-macOS-arm64.zip.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1-alpha.4/bardesk-0.2.1-alpha.4-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.1/bardesk-0.2.2-alpha.1-macOS-arm64.zip.sha256"
       }
     ]
   }
