@@ -165,3 +165,7 @@ runner 标签、工具安装方式、签名策略、DMG 布局、产物命名、
 ## 十款动态壁纸 Alpha（D-061，2026-12-14）
 
 `v0.2.2-alpha.2` 从 `design/dynamic-wallpapers-ten` 的 `af8ba8b8` 发布为 Pre-release。公开包回收、十款壁纸原生播放、Alpha.1 升级和正式版通道隔离验证通过。备用目录已更新到 `b803f58d`，正式 Latest 仍为 v0.2.1。详见 [发布记录](发布记录-v0.2.2-alpha.2.md)。
+
+## 壁纸图库 Alpha（D-064，2026-12-14）
+
+`v0.2.2-alpha.3` 从 `design/still-wallpaper-gallery` 的 `61915970` 发布为 Pre-release。公开资产回收、Alpha.2 升级和自定义轮播验证通过。备用目录已更新到 `d47a683b`。正式 Latest 保留 v0.2.1，普通检查与受控 403 均未提示 Alpha。初始选页差异见 Q54。详见 [发布记录](发布记录-v0.2.2-alpha.3.md)。

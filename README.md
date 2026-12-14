@@ -6,7 +6,7 @@ An always-on-top system dashboard for your Mac. Put it on an ultra-wide strip mo
 
 **Stable v0.2.1** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.1)
 
-[Preview v0.2.2-alpha.2](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.2) adds six dynamic wallpapers, bringing the total to ten.
+[Preview v0.2.2-alpha.3](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.3) includes 20 still wallpapers and live previews for all 10 dynamic scenes.
 
 Requires an **Apple Silicon Mac with macOS 14 or later**. Developed by **Stan Shan**.
 
@@ -14,7 +14,7 @@ Screenshots below show the native app with sample metrics.
 
 ![Dial Desk on a 1920×480 strip display, with sample metrics](docs/assets/cpu-optical-20261211/after-seven.png)
 
-## Highlights
+## Stable highlights
 
 - **Two skins.** Dial Desk uses analog gauges and a smooth three-hand clock. Dot Matrix uses LED bars, grids and a dot-matrix clock with a 24-hour ruler. Both show the same metrics.
 - **Eight widgets.** Clock, CPU, Memory, Network, Storage, GPU, Battery, and Thermals & Power. Thermals & Power combines temperature zones, fan speed, live power, thermal pressure and a 30-second trend in one widget. It defaults to one column; saved two-column settings remain supported. Only enabled widgets are sampled.
@@ -39,7 +39,7 @@ Portrait displays use a narrow grid and keep the main readings within each cell:
 
 Sensor availability depends on the Mac. Battery is hidden automatically on desktops unless explicitly enabled; unavailable readings appear as `—`. The network widget shows connection status and, when the driver provides byte counters, live upload and download rates.
 
-## Wallpapers
+## Wallpapers in stable
 
 Choose **Background → Dynamic wallpapers** or **Still wallpapers**. Skin and wallpaper are independent choices.
 
@@ -70,13 +70,19 @@ The settings window has three tabs: **Widget Layout**, **Background & Screen**, 
 
 ![Wallpaper gallery with separate dynamic and still choices](docs/assets/readme/wallpaper-gallery.png)
 
-## Alpha preview · Ten dynamic wallpapers
+## Alpha preview · Wallpaper gallery
 
-[v0.2.2-alpha.2](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.2) adds Mistbound, Koi Pond, Neon Rain, Prismatic Silk, Moonwell Oasis and Moonlit Beacon to the original four. Choose a scene under **Background → Dynamic wallpapers**. In Moonwell Oasis, shifting clouds soften the light over a desert town as the sun, moon and lanterns trace a 72-second cycle.
+[v0.2.2-alpha.3](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.3) adds Pine Inlet, Red Canyon, Canal Lights, Blue Hour, Tea Terraces, Dusk Silk, Tidal Traces and Ink & Copper. Open **Background → Motion & Auto-switch…** to browse by category or search in English or Chinese. Click the current wallpaper name to jump back to it.
 
-![Moonwell Oasis behind the five-widget dashboard](docs/assets/wallpapers-alpha/moonwell.png)
+| 20 still wallpapers | 10 dynamic scenes |
+| --- | --- |
+| ![First page of the still gallery with Canal Lights in use and four images on shuffle](docs/assets/gallery-alpha/still-en.png) | ![Live Koi Pond preview and playback controls](docs/assets/gallery-alpha/dynamic-en.png) |
 
-On v0.2.2-alpha.1, choose **Check for update → Download and install**. Stable installations only offer stable updates. To try this preview from stable, quit the app and [install the Alpha DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.2/bardesk-0.2.2-alpha.2-macOS-arm64.dmg). Your wallpaper selection and custom rotation list carry over. See the [release record](docs/发布记录-v0.2.2-alpha.2.md).
+- **Still wallpapers** appear ten per page. Click once to apply. Choose **New** for the eight additions. Each image has a strip and a regular crop.
+- **Dynamic wallpapers** play in the wide preview. Pause or step through the filtered results, then choose **Set wallpaper** to change the dashboard.
+- **Edit rotation** keeps your picks across pages and filters. Your custom lists carry over. Unrestricted still rotations include the eight new images.
+
+From v0.2.2-alpha.2, choose **Check for update → Download and Install**. Stable installations only offer stable updates. To try this preview from stable, quit the app and [install the Alpha DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.3/bardesk-0.2.2-alpha.3-macOS-arm64.dmg). See the [release record](docs/发布记录-v0.2.2-alpha.3.md).
 
 ### Screen controls from Alpha 1
 
@@ -109,16 +115,16 @@ This allows this downloaded app to run. Apple describes the [Open Anyway procedu
 
 ## Update from inside bardesk
 
-The steps below apply to stable v0.2.1, v0.2.1-alpha.4 and both v0.2.2 Alpha builds. In stable v0.2.0, **Check for update** starts a check; status is shown in **General**, and an update entry appears in the menu when a stable release is available.
+The steps below apply to stable v0.2.1, v0.2.1-alpha.4 and the v0.2.2 Alpha series. In stable v0.2.0, **Check for update** starts a check; status is shown in **General**, and an update entry appears in the menu when a stable release is available.
 
 1. Click the menu-bar icon and choose **Check for update**.
 2. The window shows checking, up to date, an error, or a newer version with its release notes.
-3. Choose **Download and install**. bardesk verifies the download, replaces the app and restarts with your settings preserved. Failed replacement restores the previous copy.
+3. Choose **Download and Install**. bardesk verifies the download, replaces the app and restarts with your settings preserved. Failed replacement restores the previous copy.
 
 Keep bardesk in a writable location such as Applications and run the installed copy rather than the copy inside the DMG. Automatic checks run 10 seconds after launch and every 6 hours; they show a menu-bar indicator and leave installation to you. They can be disabled in **General**.
 
 - **Stable v0.2.0:** choose **Check for update**, then use the available update entry in the menu. Its older checker reports status in **General**; after installing v0.2.1, manual checks use the result window above.
-- **v0.2.1-alpha.4:** use **Check for update → Download and install** to move to stable v0.2.1. The window explains that future checks will then follow stable releases only.
+- **v0.2.1-alpha.4:** use **Check for update → Download and Install** to move to stable v0.2.1. The window explains that future checks will then follow stable releases only.
 - **Earlier v0.2.1 Alphas (1–3):** those builds only offer Alphas. To move directly to stable v0.2.1, quit the app and install the stable DMG manually once.
 - **Stable installations:** only newer stable releases are offered. Alpha.4 and later Alpha builds accept newer Alpha or stable releases, ordered by SemVer; older stable versions are never offered as downgrades.
 - **v0.1.x or a build with persistent API errors:** install the current stable DMG manually once. The current updater includes a fallback catalogue for failed API requests.

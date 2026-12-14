@@ -6,7 +6,7 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 **正式版 v0.2.1** · [下载 DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.dmg) · [下载 ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.zip) · [发布说明](https://github.com/stanatny/bardesk/releases/tag/v0.2.1)
 
-[预览版 v0.2.2-alpha.2](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.2) 新增六款动态壁纸，共十款。
+[预览版 v0.2.2-alpha.3](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.3) 内置 20 张静态壁纸和 10 款动态壁纸，可先试播再应用。
 
 支持 **Apple Silicon Mac，macOS 14 及以上**。个人开发者：**Stan Shan**。
 
@@ -14,7 +14,7 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 ![刻度台原生长条屏窗口，使用示例读数](docs/assets/cpu-optical-20261211/after-seven.png)
 
-## 特性
+## 正式版特性
 
 - **两套皮肤。** 刻度台使用模拟仪表与平滑转动的三针时钟；点阵刻度使用 LED 柱、矩阵与带 24 小时标尺的点阵时钟。两套皮肤显示相同的指标。
 - **八个组件。** 时间、处理器、内存、网络、存储、图形处理器、电池、温控与功耗。温控功耗集中显示分区温度、风扇、实时功耗、热压力和 30 秒走势，默认一格，已保存的两格继续生效。只为启用的组件采样。
@@ -39,7 +39,7 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 传感器可用性取决于机型。台式机默认隐藏电池，除非手动启用；无法读取的指标显示 `—`。网络组件显示连接状态，并在驱动提供字节计数时展示实时上下行速率。
 
-## 壁纸
+## 正式版壁纸
 
 在**背景 → 动态壁纸**或**静态壁纸**中选择。皮肤与壁纸相互独立。
 
@@ -70,13 +70,19 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 ![壁纸设置中的动态与静态图库](docs/assets/readme/wallpaper-gallery.png)
 
-## Alpha 预览 · 十款动态壁纸
+## Alpha 预览 · 壁纸图库
 
-[v0.2.2-alpha.2](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.2) 在原有四款动态壁纸上新增了云岫、锦池、霓虹雨窗、流光琉璃、月泉古城和月下灯塔。打开 **背景 → 动态壁纸** 即可选择。月泉古城以敦煌月牙泉为灵感，薄云下的日月和城灯每 72 秒完成一轮昼夜变换。
+[v0.2.2-alpha.3](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.3) 新增松湾、赤峡、水巷、蓝调山脊、茶山、暮绸、潮痕和墨金。打开 **背景 → 动态背景与自动切换…** 进入图库。用中文或英文搜索，也可以按分类筛选，点当前壁纸名称可跳回它所在的页面。
 
-![月泉古城与五格仪表盘](docs/assets/wallpapers-alpha/moonwell.png)
+| 20 张静态壁纸 | 10 款动态壁纸 |
+| --- | --- |
+| ![静态图库首页，当前为水巷，四张壁纸随机轮播](docs/assets/gallery-alpha/still-zh.png) | ![动态图库的锦池预览和播放控件](docs/assets/gallery-alpha/dynamic-zh.png) |
 
-使用 v0.2.2-alpha.1 时，从 **检查更新 → 下载并安装** 升级。正式版仅接收正式更新，想体验预览版请退出应用并 [下载 Alpha DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.2/bardesk-0.2.2-alpha.2-macOS-arm64.dmg) 手动安装。原来的壁纸选择与自定义轮播列表会保留。详见 [发布记录](docs/发布记录-v0.2.2-alpha.2.md)。
+- **静态壁纸** 每页显示 10 张，单击即可应用。点 **新增** 可直接查看八张新图。每张图都有长条屏和常规屏两种取景。
+- **动态壁纸** 单击缩略图可试播，支持暂停和在筛选结果中前后切换。选择 **设为壁纸** 后，仪表盘才会换图。
+- **轮播选图** 可以跨页勾选，筛选时也保留已选项。升级保留自选列表，全量轮播会包含新增图片。
+
+从 v0.2.2-alpha.2 选择 **检查更新 → 下载并安装**。正式版只提示正式更新。要试用 Alpha，请先退出应用，再 [下载 Alpha DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.3/bardesk-0.2.2-alpha.3-macOS-arm64.dmg) 手动安装。详见 [发布记录](docs/发布记录-v0.2.2-alpha.3.md)。
 
 ### 沿用 Alpha 1 的屏幕控制
 
@@ -105,11 +111,11 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 ## 在应用内更新
 
-以下步骤适用于正式版 v0.2.1、v0.2.1-alpha.4 和 v0.2.2 的前两个 Alpha 版本。正式版 v0.2.0 点击 **检查更新** 后开始检查，状态可在 **通用** 查看；发现更高正式版时，菜单会出现更新入口。
+以下步骤适用于正式版 v0.2.1、v0.2.1-alpha.4 和 v0.2.2 系列 Alpha 版本。正式版 v0.2.0 点击 **检查更新** 后开始检查，状态可在 **通用** 查看；发现更高正式版时，菜单会出现更新入口。
 
 1. 点击菜单栏图标，选择 **检查更新**（英文 **Check for update**）。
 2. 窗口会显示检查中、已是最新、错误原因，或可更新版本及发布说明。
-3. 选择 **下载并安装**（英文 **Download and install**）。校验通过后应用会替换自身并重启，保留已有设置；替换失败时恢复旧版。
+3. 选择 **下载并安装**（英文 **Download and Install**）。校验通过后应用会替换自身并重启，保留已有设置；替换失败时恢复旧版。
 
 请运行「应用程序」等可写目录中的已安装副本，而非 DMG 内的副本。后台在启动 10 秒后及每 6 小时检查一次，只在菜单栏提示，安装由你确认；可在 **通用** 中关闭自动检查。
 
