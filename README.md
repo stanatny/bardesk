@@ -72,7 +72,7 @@ The settings window has three tabs: **Widget Layout**, **Background & Screen**, 
 
 ## Alpha preview: screen controls
 
-The `v0.2.2-alpha.1` development preview updates screen controls while stable v0.2.1 remains available above.
+[v0.2.2-alpha.1](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.1) updates screen controls. [Download its DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.1/bardesk-0.2.2-alpha.1-macOS-arm64.dmg) to try the Alpha; stable v0.2.1 remains available above.
 
 - **Screens → Reselect Screen…** is the first item, separated from the display list.
 - Disconnecting the selected display hides the dashboard without opening the picker. Its selection is remembered until you choose another display. Reconnecting it leaves the dashboard hidden; show it manually with the menu or shortcut.
@@ -80,6 +80,12 @@ The `v0.2.2-alpha.1` development preview updates screen controls while stable v0
 - **Launch at login** is available in the main menu and **General**. It starts off when the system login item is disabled and respects an existing system setting. Enable it explicitly if you want bardesk to start when you sign in.
 
 This Alpha is published from the development branch and does not change the stable release. Follow its [release record](docs/发布记录-v0.2.2-alpha.1.md) for verification status.
+
+These screenshots are from the exact local Alpha build.
+
+![Options menu with Launch at login](docs/assets/screen-controls-alpha/options-en.png)
+
+![Screens submenu with Reselect Screen above the display list](docs/assets/screen-controls-alpha/screens-en.png)
 
 ## Install
 

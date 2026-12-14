@@ -154,3 +154,10 @@ python3 scripts/publish-update-feed.py --alpha "$ALPHA_TAG" --alpha-verification
 ## 7. 变更本文的时机
 
 runner 标签、工具安装方式、签名策略、DMG 布局、产物命名、客户端更新校验链（第 5.1 节）任一变化，必须同步修改本文与对应脚本，在同一次提交里完成。
+
+
+## 当前屏幕控制 Alpha（D-059，2026-12-14）
+
+`feat/screen-controls-alpha` 从 main `4213487` 创建；单硕已授权本轮四项修正后直接提交、推送与发布 Pre-release，不合并 main，也不另设截图确认。版本为 `v0.2.2-alpha.1`，正式 Latest 仍为 v0.2.1。
+
+154 项测试 / 28 组套件及 release 构建通过；屏幕状态原生验证采用受控进程内清单，不修改真实显示器或系统登录项。源码 `4b44eca8263054490a7e67197a8dc5567788b61c` 与注释 tag 已原子推送，精确本地四资产与 About / 仪表盘、同版五态及缺失目标冷启动通过，CI `49212670595` 成功。公开四资产回收、About / 仪表盘 / 正常退出及公开实包五态和两种缺失目标冷启动已通过；原生选屏器和 About 已人工核对。保持 Pre-release / 非 Latest，目录 `8a75264b2c73144053c942a2f585400a6bfcb775` 已发布正式 v0.2.1 与本 Alpha。独立远端核对、真实 Alpha 升级和正式通道隔离检查通过。最终记录见 [本轮 Alpha](发布记录-v0.2.2-alpha.1.md)。

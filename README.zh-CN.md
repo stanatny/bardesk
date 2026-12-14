@@ -72,7 +72,7 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 ## Alpha 预览：屏幕控制
 
-`v0.2.2-alpha.1` 开发预览调整屏幕控制；页首的正式版仍为 v0.2.1。
+[v0.2.2-alpha.1](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.1) 调整屏幕控制，可 [下载 Alpha DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.1/bardesk-0.2.2-alpha.1-macOS-arm64.dmg) 体验；页首的正式版仍为 v0.2.1。
 
 - **屏幕 → 重新选屏…** 放在最上方，用分隔线与显示器列表区分。
 - 所选屏幕断开后隐藏仪表盘，不自动弹出选屏器；改选其他屏幕前记住原选择。原屏幕重连后仍保持隐藏，通过菜单或快捷键手动显示。
@@ -80,6 +80,10 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 - 主菜单与 **通用** 页均提供 **开机启动**。系统登录项未启用时默认关闭，已有系统选择会保留；需要时由用户主动开启，在登录时启动 bardesk。
 
 本 Alpha 从开发分支发布，不改变当前正式版。验收进度见 [发布记录](docs/发布记录-v0.2.2-alpha.1.md)。
+
+下图来自精确版本的本地 Alpha 原生窗口。
+
+![屏幕子菜单顶部的重新选屏与分隔线](docs/assets/screen-controls-alpha/screens-zh.png)
 
 ## 安装
 

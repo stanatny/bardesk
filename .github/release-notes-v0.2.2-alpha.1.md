@@ -7,7 +7,7 @@
 
 ## Install or update
 
-This is a Pre-release from the development branch. Stable v0.2.1 remains Latest and stable installations do not offer Alpha updates. To try this Alpha from stable, quit bardesk and install the DMG manually. Compatible Alpha clients can check for a newer Alpha and confirm **Download and install**.
+This Pre-release is built from commit `4b44eca8` on the development branch. Stable v0.2.1 remains Latest and stable installations do not offer Alpha updates. To try this Alpha from stable, quit bardesk and install the DMG manually. Compatible Alpha clients can check for a newer Alpha and confirm **Download and install**.
 
 Open the macOS arm64 DMG and drag bardesk.app into Applications. The app uses ad-hoc signing; if macOS blocks first launch, open it once, then use **System Settings → Privacy & Security → Open Anyway** and confirm **Open**.
 
