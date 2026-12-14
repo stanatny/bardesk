@@ -23,7 +23,7 @@ Screenshots below show the native app with sample metrics.
 - **English and 简体中文.** Switch immediately from Language. A dedicated About window shows the app version, build and developer.
 - **Silent updates.** Eligible new releases appear as a menu-bar indicator, without system notifications. Downloads are verified before replacement, with rollback if installation fails.
 
-![Dot Matrix with a centered battery indicator and sample metrics](docs/assets/v0.2.2/matrix.png)
+![Dot Matrix with a centered battery indicator and sample metrics](docs/assets/v0.2.2/matrix-en.png)
 
 ## Layouts and widgets
 
@@ -33,13 +33,13 @@ The layout adapts to the display's aspect ratio. Regular displays use a large cl
 
 Portrait displays use a narrow grid and keep the main readings within each cell:
 
-![Portrait layout at 720×1040](docs/assets/v0.2.2/portrait.png)
+![Portrait layout at 720×1040](docs/assets/v0.2.2/portrait-en.png)
 
 Sensor availability depends on the Mac. Battery is hidden automatically on desktops unless explicitly enabled; unavailable readings appear as `—`. The network widget shows connection status and, when the driver provides byte counters, live upload and download rates.
 
 The purple trend tracks the last 30 seconds of system power, with the newest reading on the right. The battery icons below show external power without charging, charging, battery power and a completed charge, from left to right.
 
-![Four battery states with sample readings](docs/assets/v0.2.2/battery.png)
+![Four battery states with sample readings](docs/assets/v0.2.2/battery-en.png)
 
 ## Choose a wallpaper
 
