@@ -161,7 +161,10 @@ struct BackdropImage: View {
     /// 自定义图片的文件地址；没有选过图片或书签损坏时为 nil（画面落到素色）
     static func customImageURL(theme: String, source: CustomImageSource?) -> URL? {
         guard theme == BackgroundTheme.customImage.rawValue, let source else { return nil }
-        let url = source.resolveURL()
+        return validatedURL(source.resolveURL())
+    }
+
+    nonisolated static func validatedURL(_ url: URL) -> URL? {
         // 书签损坏时可能解析出空路径，甚至根目录；只接受可读的、类型是图片的常规文件
         guard !url.path.isEmpty, !url.hasDirectoryPath,
               UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,

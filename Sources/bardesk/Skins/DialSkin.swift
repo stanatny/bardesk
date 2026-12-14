@@ -1365,13 +1365,8 @@ struct DialSkinPage: View {
             .offset(y: -2 * gpuScale)
         case .battery:
             DialBatteryView(
-                percent: s.battery.percent,
-                isCharging: s.battery.isCharging,
-                isFull: s.battery.isFull,
-                isOnAC: s.battery.isOnAC,
-                hasBattery: s.battery.hasBattery,
-                healthPercent: s.battery.healthPercent,
-                healthText: l10n.f(.batteryHealth, s.battery.healthPercent ?? 0),
+                battery: s.battery,
+                l10n: l10n,
                 size: CGSize(width: 300 * batteryScale, height: 220 * batteryScale)
             )
             .equatable()
@@ -1381,7 +1376,9 @@ struct DialSkinPage: View {
                 tempCelsius: s.thermal.socCelsius,
                 watts: s.power.watts,
                 history: s.power.history,
-                historyCaption: s.power.peak30s.map { l10n.f(.powerHistoryCompactPeak, $0) } ?? l10n.t(.powerHistoryCompactNoPeak),
+                historyLabel: l10n.t(thermalScale < 0.8 ? .powerHistoryShort : .powerHistoryLabel),
+                peakText: s.power.watts == nil ? l10n.t(.unavailable) :
+                    (s.power.peak30s.map { l10n.f(.powerHistoryPeak, $0) } ?? l10n.t(.powerHistoryNoPeak)),
                 rpm: s.fan.rpm.first,
                 maxRpm: s.fan.maxRpm.first,
                 statusText: pressureShortText(s.thermal.pressure),
@@ -1410,7 +1407,7 @@ struct DialSkinPage: View {
         let peak = snapshot.power.peak30s.map { l10n.f(.powerHistoryPeak, $0) } ?? l10n.t(.powerHistoryNoPeak)
         let fan = snapshot.fan.rpm.first.map { l10n.f(.fanCaption, $0) } ?? "— RPM"
         return [ThermalMetrics.zoneSummary(snapshot.thermal.channels), fan,
-                l10n.t(.powerHistoryLabel) + ": " + l10n.t(.chartPast) + " → " + l10n.t(.chartNow), peak]
+                l10n.t(.powerHistoryHelp), snapshot.power.watts == nil ? l10n.t(.unavailable) : peak]
             .filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
@@ -1463,9 +1460,9 @@ struct DialSkinPage: View {
             .equatable()
         case .battery:
             Readout(
-                value: s.battery.hasBattery ? "\(s.battery.percent)" : l10n.t(.unavailable),
-                unit: s.battery.hasBattery ? "%" : "",
-                color: s.battery.hasBattery ? DialV2Palette.battery(s.battery.percent) : DialV2Palette.green,
+                value: s.battery.displayedPercent.map(String.init) ?? l10n.t(.unavailable),
+                unit: s.battery.displayedPercent != nil ? "%" : "",
+                color: s.battery.displayedPercent != nil ? DialV2Palette.battery(s.battery.percent) : DialV2Palette.green,
                 numberSize: num,
                 alignment: .center
             )
@@ -1552,7 +1549,7 @@ struct DialSkinPage: View {
             }
             return l10n.f(.gpuCaptionCompact, vram, Int(s.gpu.tilerPercent))
         case .battery:
-            return batteryCaption(s.battery)
+            return s.battery.caption(l10n)
         case .thermalPower:
             // 主表已显示温度、功耗、风扇与热压力，底部补充芯片分区。
             if !s.thermal.channels.isEmpty {
@@ -1611,26 +1608,6 @@ struct DialSkinPage: View {
         case .fair: return DialV2Palette.yellow
         case .serious, .critical: return DialV2Palette.red
         }
-    }
-
-    private func batteryCaption(_ b: BatteryMetrics) -> String {
-        guard b.hasBattery else {
-            return l10n.t(.batteryCaptionNoBattery)
-        }
-        let watts = b.watts.map { String(format: "+%.0f W", $0) } ?? l10n.t(.unavailable)
-        if b.isCharging {
-            if let minutes = b.minutesRemaining {
-                return l10n.f(.batteryCaptionCharging, watts, minutes)
-            }
-            return l10n.f(.batteryCaptionChargingNoTime, watts)
-        }
-        if b.isOnAC {
-            return l10n.t(.batteryCaptionACFull)
-        }
-        if let minutes = b.minutesRemaining {
-            return l10n.f(.batteryCaptionDischarging, watts, minutes)
-        }
-        return l10n.f(.batteryCaptionDischargingNoTime, watts)
     }
 
     // MARK: 分隔线

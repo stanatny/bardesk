@@ -59,6 +59,15 @@ enum BackdropImageStore {
         }
     }
 
+    /// 大图预览只保留当前一张，切换快于解码时由调用方丢弃旧结果。
+    static func preview(theme: BackgroundTheme, regular: Bool, fileURL: URL?) -> CGImage? {
+        if theme == .customImage {
+            guard let fileURL, BackdropImage.validatedURL(fileURL) != nil else { return nil }
+        }
+        let viewport = CGSize(width: 680, height: regular ? 382.5 : 170)
+        return decode(theme: theme.id, viewport: viewport, scale: 2, regular: regular, fileURL: fileURL)
+    }
+
     /// 主题资源地址：长条 / 宽屏图各有 png 与 webp 两种编码，按主题名依次查找。
     /// 宽屏图缺失时回退同主题长条图；素色与未知主题返回 nil。
     static func resourceURL(for theme: String, regular: Bool) -> URL? {

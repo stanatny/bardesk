@@ -952,7 +952,9 @@ struct MatrixSkinPage: View {
             GeometryReader { geo in
                 matrixStage(placement.widget, avail: geo.size)
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
-                    .help(placement.widget.canonical == .thermalPower ? ThermalMetrics.zoneSummary(metrics.snapshot.thermal.channels) : "")
+                    .help(placement.widget.canonical == .thermalPower ?
+                        [ThermalMetrics.zoneSummary(metrics.snapshot.thermal.channels), l10n.t(.powerHistoryHelp)]
+                            .filter { !$0.isEmpty }.joined(separator: "\n") : "")
             }
             .frame(maxWidth: .infinity)
             .frame(height: stageHeight)
@@ -1048,13 +1050,8 @@ struct MatrixSkinPage: View {
             .equatable()
         case .battery:
             MatrixBatteryView(
-                percent: s.battery.percent,
-                isCharging: s.battery.isCharging,
-                isFull: s.battery.isFull,
-                isOnAC: s.battery.isOnAC,
-                hasBattery: s.battery.hasBattery,
-                healthPercent: s.battery.healthPercent,
-                healthText: l10n.f(.batteryHealth, s.battery.healthPercent ?? 0),
+                battery: s.battery,
+                l10n: l10n,
                 size: avail
             )
             .equatable()
@@ -1065,7 +1062,8 @@ struct MatrixSkinPage: View {
                 watts: s.power.watts,
                 history: s.power.history,
                 historyLabel: l10n.t(.powerHistoryLabel),
-                peakText: s.power.peak30s.map { l10n.f(.powerHistoryPeak, $0) } ?? l10n.t(.powerHistoryNoPeak),
+                peakText: s.power.watts == nil ? l10n.t(.powerHistoryNoPeak) :
+                    (s.power.peak30s.map { l10n.f(.powerHistoryPeak, $0) } ?? l10n.t(.powerHistoryNoPeak)),
                 pastLabel: l10n.t(.chartPast),
                 nowLabel: l10n.t(.chartNow),
                 rpm: s.fan.rpm.first,
@@ -1153,9 +1151,9 @@ struct MatrixSkinPage: View {
             .equatable()
         case .battery:
             Readout(
-                value: s.battery.hasBattery ? "\(s.battery.percent)" : l10n.t(.unavailable),
-                unit: s.battery.hasBattery ? "%" : "",
-                color: s.battery.hasBattery ? MatrixPalette.batteryColor(s.battery.percent) : MatrixPalette.green,
+                value: s.battery.displayedPercent.map(String.init) ?? l10n.t(.unavailable),
+                unit: s.battery.displayedPercent != nil ? "%" : "",
+                color: s.battery.displayedPercent != nil ? MatrixPalette.batteryColor(s.battery.percent) : MatrixPalette.green,
                 numberSize: num,
                 alignment: .leading,
                 matrixStyle: true
@@ -1221,7 +1219,7 @@ struct MatrixSkinPage: View {
         case .gpu:
             return s.gpu.isAvailable ? MatrixPalette.loadColor(for: s.gpu.devicePercent / 100) : MatrixPalette.yellow
         case .battery:
-            return s.battery.hasBattery ? MatrixPalette.batteryColor(s.battery.percent) : MatrixPalette.green
+            return s.battery.displayedPercent != nil ? MatrixPalette.batteryColor(s.battery.percent) : MatrixPalette.green
         case .thermalPower:
             return MatrixPalette.green
         case .power:
@@ -1266,26 +1264,6 @@ struct MatrixSkinPage: View {
         }
     }
 
-    private func batteryCaption(_ b: BatteryMetrics) -> String {
-        guard b.hasBattery else {
-            return l10n.t(.batteryCaptionNoBattery)
-        }
-        let watts = b.watts.map { String(format: "+%.0f W", $0) } ?? l10n.t(.unavailable)
-        if b.isCharging {
-            if let minutes = b.minutesRemaining {
-                return l10n.f(.batteryCaptionCharging, watts, minutes)
-            }
-            return l10n.f(.batteryCaptionChargingNoTime, watts)
-        }
-        if b.isOnAC {
-            return l10n.t(.batteryCaptionACFull)
-        }
-        if let minutes = b.minutesRemaining {
-            return l10n.f(.batteryCaptionDischarging, watts, minutes)
-        }
-        return l10n.f(.batteryCaptionDischargingNoTime, watts)
-    }
-
     /// 单元格注解
     private func matrixCaption(_ id: WidgetID) -> String {
         let s = metrics.snapshot
@@ -1320,7 +1298,7 @@ struct MatrixSkinPage: View {
             }
             return l10n.f(.gpuCaptionCompact, vram, Int(s.gpu.tilerPercent))
         case .battery:
-            return batteryCaption(s.battery)
+            return s.battery.caption(l10n)
         case .thermalPower:
             // 温度 / 风扇条与功耗历史共用一格，底部保留芯片分区。
             if !s.thermal.channels.isEmpty {

@@ -181,13 +181,13 @@ struct ScenePreviewTests {
         profile.dynamicSlideshow = SlideshowConfig(interval: .onWake, themes: ["dynamic-dune", "dynamic-drive"])
         let original = profile
         var gallery = WallpaperGallery(kind: .dynamic, current: profile.dynamicWallpaper.id)
-        #expect(gallery.preview == .dune)
-        gallery.focus(.koi)
+        #expect(gallery.preview == .dynamic(.dune))
+        gallery.focus(.dynamic(.koi))
         gallery.previewPaused = true
         gallery.step(by: 1)
-        #expect(gallery.preview == .drive && gallery.previewPaused)
+        #expect(gallery.preview == .dynamic(.drive) && gallery.previewPaused)
         #expect(profile == original)
-        if let scene = gallery.preview { profile.selectDynamicWallpaper(scene) }
+        gallery.applyPreview(to: &profile)
         #expect(profile.wallpaperKind == .dynamic && profile.dynamicWallpaper == .drive)
         #expect(profile.dynamicSlideshow.interval == .off)
         #expect(profile.dynamicSlideshow.themes == original.dynamicSlideshow.themes)
@@ -198,22 +198,22 @@ struct ScenePreviewTests {
     func stepThroughMatches() {
         var gallery = WallpaperGallery(kind: .dynamic, current: "dynamic-aurora")
         gallery.filter = .newest
-        #expect(gallery.preview == .mist)
+        #expect(gallery.preview == .dynamic(.mist))
         gallery.step(by: -1)
-        #expect(gallery.preview == .beacon)
+        #expect(gallery.preview == .dynamic(.beacon))
         gallery.step(by: 1)
-        #expect(gallery.preview == .mist)
+        #expect(gallery.preview == .dynamic(.mist))
         gallery.search = "月"
-        #expect(gallery.preview == .dune)
+        #expect(gallery.preview == .dynamic(.dune))
         gallery.step(by: 1)
-        #expect(gallery.preview == .beacon)
+        #expect(gallery.preview == .dynamic(.beacon))
         gallery.search = "xyz123"
         gallery.step(by: -1)
         #expect(gallery.preview == nil)
         gallery.reveal("dynamic-aurora")
-        #expect(gallery.preview == .aurora && gallery.results.count == 10)
+        #expect(gallery.preview == .dynamic(.aurora) && gallery.results.count == 10)
         let stills = WallpaperGallery(kind: .still, current: "nebula")
-        #expect(stills.preview == nil)
+        #expect(stills.preview == .still(.nebula))
     }
 
     @Test("预览导航和轮播勾选独立，保存另一类子集不切换当前视频或画面")
@@ -236,5 +236,91 @@ struct ScenePreviewTests {
         profile.saveRotation(["copper-ink"], for: .still)
         #expect(profile.usesVideoWallpaper)
         #expect(profile.slideshow.themes == ["copper-ink"])
+    }
+}
+
+
+@Suite("静态壁纸先预览再确认")
+struct StillPreviewTests {
+    @Test("浏览、翻页与选图草稿不会应用壁纸，确认只暂停静态轮播")
+    func applyStill() {
+        var profile = DisplayProfile()
+        profile.selectDynamicWallpaper(.koi)
+        profile.dynamicSlideshow = SlideshowConfig(interval: .hourly, themes: ["dynamic-koi", "dynamic-drive"])
+        profile.slideshow = SlideshowConfig(interval: .minutes15, themes: ["nebula", "quiet-lanes"])
+        let original = profile
+        var gallery = WallpaperGallery(kind: .still, current: "arctic-glacier")
+        gallery.step(by: 1)
+        #expect(gallery.preview == .still(.amethystDust) && gallery.page == 1)
+        gallery.step(by: -1)
+        #expect(gallery.preview == .still(.arcticGlacier) && gallery.page == 0)
+        gallery.selectPage(1)
+        gallery.focus(.still(.quietLanes))
+        gallery.edit(selection: profile.slideshow.themes)
+        gallery.toggle("copper-ink")
+        gallery.applyPreview(to: &profile)
+        #expect(profile == original)
+        gallery.draft = nil
+        gallery.applyPreview(to: &profile)
+        #expect(profile.wallpaperKind == .still && profile.background == "quiet-lanes")
+        #expect(profile.slideshow.interval == .off && profile.slideshow.resumeInterval == .minutes15)
+        #expect(profile.slideshow.themes == original.slideshow.themes)
+        #expect(profile.dynamicSlideshow == original.dynamicSlideshow)
+    }
+
+    @Test("翻页和筛选始终指向可见的预览项，搜索框空值回写不重置初始页")
+    func navigate() {
+        var gallery = WallpaperGallery(kind: .still, current: "copper-ink")
+        gallery.search = ""
+        gallery.filter = .all
+        #expect(gallery.page == 1 && gallery.preview == .still(.copperInk))
+        gallery.step(by: 1)
+        #expect(gallery.page == 0 && gallery.preview == .still(.auroraSoft))
+        gallery.step(by: -1)
+        #expect(gallery.page == 1 && gallery.preview == .still(.copperInk))
+        gallery.filter = .newest
+        gallery.step(by: 1)
+        #expect(gallery.page == 0 && gallery.preview == .still(.pineInlet))
+        gallery.search = "水巷"
+        gallery.step(by: 1)
+        #expect(gallery.preview == .still(.quietLanes))
+        gallery.search = "does not exist"
+        gallery.step(by: 1)
+        #expect(gallery.preview == nil)
+        gallery.reveal("red-canyon")
+        #expect(gallery.page == 1 && gallery.preview == .still(.redCanyon))
+    }
+
+    @Test("新文件仅在确认后覆盖原自定义图，素色不参与轮播")
+    func importedImage() {
+        var profile = DisplayProfile()
+        profile.selectStillWallpaper(.customImage)
+        let old = CustomImageSource(bookmark: .init([1]), fileName: "old.png")
+        let replacement = CustomImageSource(bookmark: .init([2]), fileName: "new.png")
+        profile.customImage = old
+        var gallery = WallpaperGallery(kind: .still, current: profile.activeWallpaperID)
+        gallery.previewImage(replacement)
+        #expect(gallery.preview == .still(.customImage) && profile.customImage == old)
+        gallery.focus(.still(.aurora))
+        #expect(gallery.pendingImage == nil && profile.customImage == old)
+        gallery.previewImage(replacement)
+        gallery.applyPreview(to: &profile)
+        #expect(profile.customImage == replacement && profile.background == "custom-image")
+        gallery.reveal("solid")
+        #expect(profile.background == "custom-image")
+        gallery.applyPreview(to: &profile)
+        #expect(profile.background == "solid" && profile.customImage == replacement)
+        gallery.edit(selection: [])
+        #expect(gallery.draft?.contains("solid") == false && gallery.preview != .still(.solid))
+    }
+
+    @Test("静态大图宽于缩略图，长条和常规取景都可解码，空文件不替换")
+    func stillResolution() throws {
+        for regular in [false, true] {
+            let image = try #require(BackdropImageStore.preview(theme: .quietLanes, regular: regular, fileURL: nil))
+            #expect(image.width > 1000 && image.width <= 1361)
+            #expect(abs(image.height - (regular ? 765 : 340)) <= 1)
+        }
+        #expect(BackdropImageStore.preview(theme: .customImage, regular: false, fileURL: nil) == nil)
     }
 }

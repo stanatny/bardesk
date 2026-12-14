@@ -6,16 +6,16 @@ import UniformTypeIdentifiers
 @MainActor
 final class PrefsState: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
+        case general
         case widgets
         case canvas
-        case general
         var id: String { rawValue }
     }
 
     @Published var tab: Tab
     @Published var hotkeyError: String?
 
-    init(initialTab: Tab = .widgets) {
+    init(initialTab: Tab = .general) {
         tab = initialTab
     }
 }
@@ -67,7 +67,7 @@ final class WindowEditingController: ObservableObject {
     }
 }
 
-/// 设置分为组件布局 / 背景与屏幕 / 通用；布局入口直接聚焦组件的选择与排布。
+/// 设置默认进入最左侧的通用页，布局菜单中的自定义入口直达组件布局。
 struct PreferencesView: View {
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var binder: DisplayBinder
@@ -90,6 +90,9 @@ struct PreferencesView: View {
     var body: some View {
         let table = L10nTable(lang: settings.resolvedLanguage)
         TabView(selection: $state.tab) {
+            GeneralTab(binder: binder, settings: settings, state: state, onShowUpdate: onShowUpdate)
+                .tabItem { Label(table.t(.tabGeneral), systemImage: "gearshape") }
+                .tag(PrefsState.Tab.general)
             WidgetsTab(binder: binder, state: state, hasBattery: binder.hasBattery)
                 .tabItem { Label(table.t(.tabWidgets), systemImage: "square.grid.3x3.square") }
                 .tag(PrefsState.Tab.widgets)
@@ -101,9 +104,6 @@ struct PreferencesView: View {
             )
                 .tabItem { Label(table.t(.tabCanvas), systemImage: "rectangle.inset.filled") }
                 .tag(PrefsState.Tab.canvas)
-            GeneralTab(binder: binder, settings: settings, state: state, onShowUpdate: onShowUpdate)
-                .tabItem { Label(table.t(.tabGeneral), systemImage: "gearshape") }
-                .tag(PrefsState.Tab.general)
         }
         .environment(\.l10n, table)
         .frame(minWidth: 640, idealWidth: 720, minHeight: 640, idealHeight: 860)
@@ -628,13 +628,10 @@ private struct CanvasBackgroundTab: View {
                 startRotation: {
                     profiles.update(for: targetID) { $0.toggleAutoSwitch(ui.gallery.kind) }
                 },
-                choose: { item in
-                    profiles.update(for: targetID) { profile in
-                        switch item {
-                        case .still(let theme): profile.selectStillWallpaper(theme)
-                        case .dynamic(let scene): profile.selectDynamicWallpaper(scene)
-                        }
-                    }
+                apply: {
+                    let gallery = ui.gallery
+                    profiles.update(for: targetID) { gallery.applyPreview(to: &$0) }
+                    if gallery.pendingImage != nil { ui.gallery.reveal(BackgroundTheme.customImage.id) }
                 },
                 saveRotation: { ids in
                     profiles.update(for: targetID) { profile in
@@ -642,15 +639,11 @@ private struct CanvasBackgroundTab: View {
                     }
                 },
                 importMedia: { ui.pickingCustomMedia = true },
-                useMedia: {
+                useVideo: {
                     profiles.update(for: targetID) { profile in
-                        if ui.gallery.kind == .still {
-                            profile.selectStillWallpaper(.customImage)
-                        } else {
-                            profile.wallpaperKind = .dynamic
-                            profile.backgroundMotion = .video
-                            profile.dynamicSlideshow.interval = .off
-                        }
+                        profile.wallpaperKind = .dynamic
+                        profile.backgroundMotion = .video
+                        profile.dynamicSlideshow.interval = .off
                     }
                 }
             )
@@ -658,10 +651,8 @@ private struct CanvasBackgroundTab: View {
             .onChange(of: profile.wallpaperKind) { _, kind in
                 if ui.gallery.kind != kind { browse(kind) }
             }
-            if ui.gallery.kind == profile.wallpaperKind {
-                if profile.wallpaperKind == .dynamic { motionControls }
-                customMediaRows
-            }
+            if ui.gallery.kind == .dynamic && profile.wallpaperKind == .dynamic { motionControls }
+            if ui.gallery.draft == nil { customMediaRows }
         } header: {
             HStack {
                 Text(l10n.t(.menuBackground))
@@ -835,7 +826,7 @@ private struct CanvasBackgroundTab: View {
 
     @ViewBuilder
     private var customMediaRows: some View {
-        if profile.wallpaperKind == .still, let image = profile.customImage {
+        if ui.gallery.kind == .still, let image = profile.customImage {
             HStack {
                 if BackdropImage.customImageURL(theme: BackgroundTheme.customImage.rawValue, source: image) != nil {
                     BackdropImage(theme: BackgroundTheme.customImage.rawValue, regular: false, customImage: image)
@@ -851,7 +842,7 @@ private struct CanvasBackgroundTab: View {
                 Button(l10n.t(.clearCustomImage)) { clearCustomImage() }
             }
         }
-        if profile.wallpaperKind == .dynamic {
+        if ui.gallery.kind == .dynamic && profile.wallpaperKind == .dynamic {
             if let video = profile.videoSource {
                 HStack {
                     Image(systemName: "film").foregroundColor(.secondary)
@@ -990,24 +981,23 @@ private struct CanvasBackgroundTab: View {
             Log.warn("custom media bookmark creation failed: \(url.lastPathComponent)")
             return
         }
-        let type = UTType(filenameExtension: url.pathExtension)
-        let isVideo = type?.conforms(to: .movie) == true
+        if ui.gallery.kind == .still {
+            ui.gallery.previewImage(reference)
+            return
+        }
+        guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true else { return }
         BackgroundEngineStatus.shared.clearVideoFailure()
         profiles.update(for: targetID) { profile in
-            if isVideo {
-                profile.wallpaperKind = .dynamic
-                profile.videoSource = reference
-                profile.backgroundMotion = .video
-                profile.dynamicSlideshow.interval = .off
-            } else {
-                profile.customImage = reference
-                profile.selectStillWallpaper(.customImage)
-            }
+            profile.wallpaperKind = .dynamic
+            profile.videoSource = reference
+            profile.backgroundMotion = .video
+            profile.dynamicSlideshow.interval = .off
         }
-        Log.info("custom background set kind=\(isVideo ? "video" : "image") file=\(reference.fileName)")
+        Log.info("custom background set kind=video file=\(reference.fileName)")
     }
 
     private func clearCustomImage() {
+        if ui.gallery.preview == .still(.customImage) { ui.gallery.reveal(BackgroundTheme.nebula.id) }
         profiles.update(for: targetID) { profile in
             profile.customImage = nil
             if profile.background == BackgroundTheme.customImage.rawValue {

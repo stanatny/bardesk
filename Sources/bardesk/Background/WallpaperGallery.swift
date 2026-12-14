@@ -78,10 +78,11 @@ struct WallpaperGallery {
     static let pageSize = 10
     let kind: WallpaperKind
     let items: [WallpaperItem]
-    private var previewChoice: DynamicWallpaper?
+    private var previewChoice: WallpaperItem?
+    private(set) var pendingImage: CustomImageSource?
     var previewPaused = false
-    var filter = GalleryFilter.all { didSet { page = 0 } }
-    var search = "" { didSet { page = 0 } }
+    var filter = GalleryFilter.all { didSet { if oldValue != filter { resetResults() } } }
+    var search = "" { didSet { if oldValue != search { resetResults() } } }
     var page = 0
     var draft: Set<String>?
 
@@ -102,39 +103,79 @@ struct WallpaperGallery {
 
     var pages: Int { (results.count + Self.pageSize - 1) / Self.pageSize }
 
-    /// 预览只受当前搜索结果和浏览选择影响，轮播推进不会覆盖手动预览。
-    var previewScenes: [DynamicWallpaper] {
-        results.compactMap {
-            if case .dynamic(let scene) = $0 { return scene }
-            return nil
+    /// 浏览只改图库状态，真实屏幕继续使用原选择和轮播计时器。
+    var preview: WallpaperItem? {
+        if let choice = previewChoice {
+            if draft == nil, (choice == .still(.solid) || choice == .still(.customImage)) { return choice }
+            if visible.contains(choice) { return choice }
         }
+        return visible.first
     }
 
-    var preview: DynamicWallpaper? {
-        let scenes = previewScenes
-        if let previewChoice, scenes.contains(previewChoice) { return previewChoice }
-        return scenes.first
+    private mutating func resetResults() {
+        page = 0
+        pendingImage = nil
+        if let choice = previewChoice, !visible.contains(choice) { previewChoice = nil }
     }
 
-    mutating func focus(_ scene: DynamicWallpaper) {
-        guard previewScenes.contains(scene) else { return }
-        previewChoice = scene
+    mutating func focus(_ item: WallpaperItem) {
+        guard let index = results.firstIndex(of: item) else { return }
+        pendingImage = nil
+        previewChoice = item
+        page = index / Self.pageSize
+    }
+
+    mutating func selectPage(_ index: Int) {
+        guard index >= 0, index < pages else { return }
+        page = index
+        pendingImage = nil
+        previewChoice = visible.first
     }
 
     mutating func step(by offset: Int) {
-        let scenes = previewScenes
-        guard let preview, let index = scenes.firstIndex(of: preview) else { return }
-        previewChoice = scenes[(index + scenes.count + offset % scenes.count) % scenes.count]
+        let matches = results
+        guard let preview, !matches.isEmpty else { return }
+        guard let index = matches.firstIndex(of: preview) else {
+            focus(offset < 0 ? matches[matches.count - 1] : matches[0])
+            return
+        }
+        focus(matches[(index + matches.count + offset % matches.count) % matches.count])
     }
 
     mutating func reveal(_ id: String) {
-        previewChoice = kind == .dynamic ? DynamicWallpaper.resolve(id) : nil
         search = ""
         filter = .all
+        pendingImage = nil
         page = (items.firstIndex { $0.id == id } ?? 0) / Self.pageSize
+        switch kind {
+        case .dynamic: previewChoice = DynamicWallpaper.resolve(id).map(WallpaperItem.dynamic)
+        case .still: previewChoice = BackgroundTheme(rawValue: id).map(WallpaperItem.still)
+        }
+    }
+
+    mutating func previewImage(_ image: CustomImageSource) {
+        guard kind == .still, draft == nil else { return }
+        reveal(BackgroundTheme.customImage.rawValue)
+        pendingImage = image
+    }
+
+    /// 只有按下确认按钮才提交。导入新图也等到此时才替换已有书签。
+    func applyPreview(to profile: inout DisplayProfile) {
+        guard draft == nil, let preview else { return }
+        switch preview {
+        case .still(let theme):
+            if theme == .customImage {
+                guard let image = pendingImage ?? profile.customImage else { return }
+                profile.customImage = image
+            }
+            profile.selectStillWallpaper(theme)
+        case .dynamic(let scene):
+            profile.selectDynamicWallpaper(scene)
+        }
     }
 
     mutating func edit(selection: [String]) {
+        if let preview, !items.contains(preview) { selectPage(page) }
         let ids = Set(items.map(\.id))
         draft = selection.isEmpty ? ids : ids.intersection(selection)
     }

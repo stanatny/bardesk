@@ -334,10 +334,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         stillItem.submenu = stillMenu
         bgMenu.addItem(stillItem)
-        bgMenu.addItem(.separator())
-        let backgroundSettings = NSMenuItem(title: t.t(.menuBackgroundSettings), action: #selector(openBackgroundSettings), keyEquivalent: "")
-        backgroundSettings.target = self
-        bgMenu.addItem(backgroundSettings)
         bgItem.submenu = bgMenu
         menu.addItem(bgItem)
 
@@ -410,12 +406,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         menu.addItem(.separator())
-        let check = NSMenuItem(title: t.t(.menuCheckUpdates), action: #selector(checkUpdatesAction), keyEquivalent: "")
-        check.target = self
-        menu.addItem(check)
         let prefs = NSMenuItem(title: t.t(.menuPreferences), action: #selector(openPreferences), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
+        let check = NSMenuItem(title: t.t(.menuCheckUpdates), action: #selector(checkUpdatesAction), keyEquivalent: "")
+        check.target = self
+        menu.addItem(check)
 
         menu.addItem(.separator())
         let about = NSMenuItem(title: t.t(.menuAbout), action: #selector(openAbout), keyEquivalent: "")
@@ -927,14 +923,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let out = env["BARDESK_PREFS_CAPTURE"] {
             let scrollBeforeCapture = env["BARDESK_PREFS_SCROLL"] == "bottom"
-            let tab: PrefsState.Tab = switch env["BARDESK_PREFS_TAB"] {
-            case "canvas": .canvas
-            case "background": .canvas   // 背景设置已并入「屏幕尺寸 · 动态背景 · 语言」页，保留旧取值兼容
-            case "general": .general
-            default: .widgets
+            let tab = env["BARDESK_PREFS_TAB"].flatMap { name in
+                name == "background" ? .canvas : PrefsState.Tab(rawValue: name)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                self?.showPreferences(initialTab: tab)
+                if let tab { self?.showPreferences(initialTab: tab) } else { self?.openPreferences() }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                     guard let window = self?.prefsWindow else { return }
                     // BARDESK_PREFS_SCROLL=bottom：先把页面滚到底再截，用来核对页面下半部分
@@ -1291,10 +1284,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showPreferences(initialTab: .widgets)
     }
 
-    @objc private func openBackgroundSettings() {
-        showPreferences(initialTab: .canvas)
-    }
-
     @objc private func openAbout() {
         if aboutWindow == nil {
             let window = NSWindow(
@@ -1317,16 +1306,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openPreferences() {
-        showPreferences(initialTab: nil)
+        showPreferences(initialTab: .general)
     }
 
-    private func showPreferences(initialTab: PrefsState.Tab?) {
-        prefsState.tab = initialTab ?? .widgets
+    private func showPreferences(initialTab: PrefsState.Tab) {
+        prefsState.tab = initialTab
         if prefsWindow == nil {
             let view = PreferencesView(
                 binder: binder,
                 metrics: metrics,
-                initialTab: initialTab ?? .widgets,
+                initialTab: initialTab,
                 editing: editing,
                 onUnlock: { [weak self] in self?.unlockWindow() },
                 onShowUpdate: { [weak self] in self?.showUpdateWindow() },

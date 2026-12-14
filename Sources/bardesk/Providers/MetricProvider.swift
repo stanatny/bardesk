@@ -29,14 +29,14 @@ struct GPUMetrics: Equatable {
 
 /// 电池状态（IOKit.ps + AppleSmartBattery）
 struct BatteryMetrics: Equatable {
-    var isAvailable = false        // 已完成探测（知道有没有内置电池）
+    var isAvailable = false        // 已确认无电池，或本次已取得有效电源数据
     var hasBattery = false
     var percent = 0                // 0...100
     var isCharging = false
     var isOnAC = false
     var isFull = false
     var minutesRemaining: Int?     // 充电：距充满；放电：可用时间
-    var watts: Double?             // 充放电功率（W），方向由 isCharging 决定
+    var watts: Double?             // 电池瞬时功率绝对值（W）
     var healthPercent: Int?
     var cycleCount: Int?
 }

@@ -18,10 +18,10 @@ final class BatteryProvider: MetricProvider {
     init(interval: TimeInterval, probedHasBattery: Bool) {
         self.interval = interval
         self.probedHasBattery = probedHasBattery
-        metrics.isAvailable = true
+        metrics.isAvailable = !probedHasBattery
         metrics.hasBattery = probedHasBattery
         // 没有内置电池却在运行的机器必然由外接电源供电
-        metrics.isOnAC = probedHasBattery ? Self.hasACSource() : true
+        metrics.isOnAC = !probedHasBattery
     }
 
     /// 启动时一次性探测：电源列表里是否存在内置电池
@@ -35,49 +35,47 @@ final class BatteryProvider: MetricProvider {
         }
     }
 
-    private static func hasACSource() -> Bool {
-        guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [CFTypeRef] else {
-            return false
-        }
-        return sources.contains { source in
-            guard let desc = describe(snapshot, source) else { return false }
-            return (desc["Type"] as? String) == kIOPSInternalBatteryType
-                || (desc["Power Source State"] as? String) == kIOPSACPowerValue
-        }
-    }
-
     private static func describe(_ snapshot: CFTypeRef, _ source: CFTypeRef) -> [String: Any]? {
         IOPSGetPowerSourceDescription(snapshot, source)?.takeUnretainedValue() as? [String: Any]
+    }
+
+    /// 每次从空读数开始，避免短暂丢失电源描述时沿用上一次的充电状态或假报 0%。
+    static func reading(from desc: [String: Any]) -> BatteryMetrics {
+        var next = BatteryMetrics(hasBattery: true)
+        guard (desc[kIOPSIsPresentKey] as? Bool) != false,
+              let maxCapacity = desc[kIOPSMaxCapacityKey] as? Int, maxCapacity > 0,
+              let current = desc[kIOPSCurrentCapacityKey] as? Int, (0...maxCapacity).contains(current),
+              let source = desc[kIOPSPowerSourceStateKey] as? String,
+              source == kIOPSACPowerValue || source == kIOPSBatteryPowerValue,
+              let charging = desc[kIOPSIsChargingKey] as? Bool,
+              !charging || source == kIOPSACPowerValue else { return next }
+        next.isAvailable = true
+        // 非百分制的容量接近上限时，避免四舍五入把尚未到顶的读数显示成满格。
+        let rounded = Int((Double(current) / Double(maxCapacity) * 100).rounded())
+        next.percent = current == maxCapacity ? 100 : min(99, rounded)
+        next.isOnAC = source == kIOPSACPowerValue
+        next.isCharging = charging
+        next.isFull = (desc[kIOPSIsChargedKey] as? Bool) == true
+        if charging || !next.isOnAC {
+            let key = charging ? kIOPSTimeToFullChargeKey : kIOPSTimeToEmptyKey
+            if let minutes = desc[key] as? Int, minutes > 0 {
+                next.minutesRemaining = minutes
+            }
+        }
+        return next
     }
 
     func sample() {
         guard probedHasBattery else {
             return   // 台式机：不轮询
         }
-        var next = metrics
-        next.isAvailable = true
-        next.hasBattery = true
+        var next = BatteryMetrics(hasBattery: true)
 
         if let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
            let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [CFTypeRef] {
             for source in sources {
                 guard let desc = Self.describe(snapshot, source), desc["Type"] as? String == kIOPSInternalBatteryType else { continue }
-                let maxCapacity = (desc[kIOPSMaxCapacityKey] as? Int) ?? 100
-                let current = (desc[kIOPSCurrentCapacityKey] as? Int) ?? 0
-                next.percent = maxCapacity > 0 ? Int((Double(current) / Double(maxCapacity) * 100).rounded()) : current
-                next.isCharging = (desc[kIOPSIsChargingKey] as? Bool) ?? false
-                next.isOnAC = (desc[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue
-                let unknown = Int(kIOPSTimeRemainingUnknown)
-                if next.isCharging {
-                    let minutes = (desc[kIOPSTimeToFullChargeKey] as? Int) ?? unknown
-                    next.minutesRemaining = minutes != unknown ? minutes : nil
-                } else if !next.isOnAC {
-                    let minutes = (desc[kIOPSTimeToEmptyKey] as? Int) ?? unknown
-                    next.minutesRemaining = minutes != unknown ? minutes : nil
-                } else {
-                    next.minutesRemaining = nil
-                }
+                next = Self.reading(from: desc)
                 break
             }
         }
@@ -97,7 +95,7 @@ final class BatteryProvider: MetricProvider {
                 next.healthPercent = min(100, Int((Double(capacity) / Double(design) * 100).rounded()))
             }
             next.cycleCount = number("CycleCount")?.intValue
-            next.isFull = number("FullyCharged")?.boolValue ?? false
+            next.isFull = next.isFull || number("FullyCharged")?.boolValue == true
             if let amperage = number("InstantAmperage")?.intValue, let voltage = number("Voltage")?.intValue, voltage > 0 {
                 let watts = abs(Double(amperage)) * Double(voltage) / 1_000_000.0   // mA × mV → W
                 next.watts = (watts * 10).rounded() / 10

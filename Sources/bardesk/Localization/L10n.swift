@@ -45,7 +45,7 @@ enum L10nKey: String, CaseIterable {
     case menuSkin, menuBackground, menuScreens, menuLayout, menuReselectScreen, menuKeepOnTop
     case menuSwitchSkin, menuQuickBackground
     case menuNextBackground, menuUpdateAvailable, menuCheckUpdates, menuCheckUpdatesFormat
-    case menuUnlockWindow, menuLockWindow, menuBackgroundSettings, menuAbout, menuAutoSwitch
+    case menuUnlockWindow, menuLockWindow, menuAbout, menuAutoSwitch
     case aboutDescription, aboutVersion, aboutBuild, aboutProject, aboutDeveloper
     case backgroundType, backgroundDynamic, backgroundStill, dynamicAurora, dynamicCosmos, dynamicCorona, dynamicOcean
     case dynamicMist, dynamicKoi, dynamicDrive, dynamicPrism, dynamicDune, dynamicBeacon
@@ -67,10 +67,11 @@ enum L10nKey: String, CaseIterable {
     case cpuCaption, cpuCaptionMatrix, memoryCaption, memoryCaptionMatrix
     case diskCaption, diskCaptionMatrix, networkCaptionUnavailable
     case gpuCaption, gpuCaptionMatrix
-    case batteryCaptionCharging, batteryCaptionDischarging, batteryCaptionACFull, batteryCaptionNoBattery, batteryHealth
-    case batteryCaptionChargingNoTime, batteryCaptionDischargingNoTime, gpuCaptionCompact, thermalCaptionMatrix
+    case batteryCharging, batteryOnAC, batteryFull, batteryOnBattery, batteryNotCharging
+    case batteryTimeToFull, batteryTimeLeft, batteryCaptionNoBattery, batteryHealth
+    case gpuCaptionCompact, thermalCaptionMatrix
     case thermalPressureNominal, thermalPressureFair, thermalPressureSerious, thermalPressureCritical
-    case fanCaption, fanless, powerCaption, powerCaptionNoPeak, powerHistoryLabel, powerHistoryPeak, powerHistoryNoPeak, powerHistoryCompactPeak, powerHistoryCompactNoPeak, thermalCaption, thermalSourceFallback
+    case fanCaption, fanless, powerCaption, powerCaptionNoPeak, powerHistoryLabel, powerHistoryShort, powerHistoryPeak, powerHistoryNoPeak, powerHistoryHelp, thermalCaption, thermalSourceFallback
     case thermalShortNominal, thermalShortFair, thermalShortSerious, thermalShortCritical
     case matrixSocTemp, matrixSystemPower, matrixFanSpeed, noFan
     // 皮肤内固定文字
@@ -92,7 +93,7 @@ enum L10nKey: String, CaseIterable {
     case galleryRotationCount
     case previewApply, previewInUse, previewPin, previewPrevious
     case previewNext, previewPause, previewPlay, previewStartRotation
-    case previewLabel, previewUnavailable, previewAdd, previewRemove
+    case previewLabel, previewUnavailable, previewImageFailed, previewAdd, previewRemove
     case slideshowOrder, slideshowSequential, slideshowShuffle, slideshowCustom, slideshowCustomSeconds
     case slideshowTransitionDuration, slideshowTransitionHint, slideshowTransitionSecondsFormat
     case slideshowSection, slideshowOff, slideshow15m, slideshow30m, slideshow1h, slideshowOnWake, slideshowThemes, slideshowAllHint
@@ -157,7 +158,6 @@ struct L10nTable: Equatable {
         case .menuCheckManual: return "手动"
         case .menuUnlockWindow: return "解锁窗口"
         case .menuLockWindow: return "锁定窗口"
-        case .menuBackgroundSettings: return "动态背景与自动切换…"
         case .menuAbout: return "关于 bardesk"
         case .aboutDescription: return "常驻屏幕的系统仪表盘"
         case .aboutVersion: return "版本 %@"
@@ -184,7 +184,7 @@ struct L10nTable: Equatable {
         case .backgroundFrozenUnavailable: return "动态渲染不可用：显示预览"
         case .backgroundTypeSlideshowHint: return "自动切换只使用当前类型的壁纸；动态和静态分别保存设置。"
 
-        case .menuPreferences: return "组件布局…"
+        case .menuPreferences: return "设置…"
         case .menuQuit: return "退出 bardesk"
         case .prefsWindowTitle: return "设置"
         case .pickerWindowTitle: return "bardesk · 选择要覆盖的屏幕"
@@ -265,12 +265,14 @@ struct L10nTable: Equatable {
         case .networkCaptionUnavailable: return "接口入站计数不可用"
         case .gpuCaption: return "渲染 %d%% · 瓦片 %d%% · 显存 %@"
         case .gpuCaptionMatrix: return "渲染 %d%% · 瓦片 %d%% · %@"
-        case .batteryCaptionCharging: return "充电中 · %@ · 剩余 %d 分钟"
-        case .batteryCaptionDischarging: return "使用电池 · %@ · 剩余 %d 分钟"
-        case .batteryCaptionACFull: return "外接电源 · 已充满"
+        case .batteryCharging: return "充电中"
+        case .batteryOnAC: return "已接电源"
+        case .batteryFull: return "已充满"
+        case .batteryOnBattery: return "电池供电"
+        case .batteryNotCharging: return "未充电"
+        case .batteryTimeToFull: return "约 %d 分钟充满"
+        case .batteryTimeLeft: return "剩余 %d 分钟"
         case .batteryCaptionNoBattery: return "外接电源 · 无内置电池"
-        case .batteryCaptionChargingNoTime: return "充电中 · %@"
-        case .batteryCaptionDischargingNoTime: return "使用电池 · %@"
         case .gpuCaptionCompact: return "显存 %@ · 瓦片 %d%%"
         case .thermalCaptionMatrix: return "%d 路分区监控 · %@"
         case .batteryHealth: return "健康度 %d%%"
@@ -282,11 +284,11 @@ struct L10nTable: Equatable {
         case .fanless: return "无风扇 · 被动散热"
         case .powerCaption: return "PSTR 整机 · 30秒峰值 %.1f W"
         case .powerCaptionNoPeak: return "PSTR 整机"
-        case .powerHistoryLabel: return "功耗 · 30 秒"
+        case .powerHistoryLabel: return "功耗走势 30 秒"
+        case .powerHistoryShort: return "功耗 30s"
         case .powerHistoryPeak: return "峰值 %.1f W"
         case .powerHistoryNoPeak: return "峰值 —"
-        case .powerHistoryCompactPeak: return "30 秒 · 峰值 %.1f W"
-        case .powerHistoryCompactNoPeak: return "30 秒 · 峰值 —"
+        case .powerHistoryHelp: return "最近 30 秒的整机功耗（W），越高越耗电，最右侧为当前读数。"
         case .thermalCaption: return "SoC 峰值 %d°C · %@"
         case .thermalSourceFallback: return "系统热压力"
         case .thermalShortNominal: return "正常"
@@ -425,6 +427,7 @@ struct L10nTable: Equatable {
         case .previewStartRotation: return "开启轮播"
         case .previewLabel: return "预览"
         case .previewUnavailable: return "静态预览"
+        case .previewImageFailed: return "无法读取图片，请重新选择"
         case .previewAdd: return "加入轮播"
         case .previewRemove: return "移出轮播"
         case .slideshowOrder: return "切换顺序"
@@ -518,7 +521,6 @@ struct L10nTable: Equatable {
         case .menuCheckManual: return "Manual"
         case .menuUnlockWindow: return "Unlock Window"
         case .menuLockWindow: return "Lock Window"
-        case .menuBackgroundSettings: return "Motion & Auto-switch…"
         case .menuAbout: return "About bardesk"
         case .aboutDescription: return "Your always-on system dashboard"
         case .aboutVersion: return "Version %@"
@@ -545,7 +547,7 @@ struct L10nTable: Equatable {
         case .backgroundFrozenUnavailable: return "Motion unavailable: showing preview"
         case .backgroundTypeSlideshowHint: return "Auto-switch stays within this wallpaper type. Dynamic and still settings are saved separately."
 
-        case .menuPreferences: return "Widget Layout…"
+        case .menuPreferences: return "Settings…"
         case .menuQuit: return "Quit bardesk"
         case .prefsWindowTitle: return "Settings"
         case .pickerWindowTitle: return "bardesk · Choose the Screen to Cover"
@@ -626,12 +628,14 @@ struct L10nTable: Equatable {
         case .networkCaptionUnavailable: return "inbound counter unavailable"
         case .gpuCaption: return "render %d%% · tiler %d%% · VRAM %@"
         case .gpuCaptionMatrix: return "render %d%% · tiler %d%% · %@"
-        case .batteryCaptionCharging: return "charging · %@ · %d min left"
-        case .batteryCaptionDischarging: return "on battery · %@ · %d min left"
-        case .batteryCaptionACFull: return "on AC · fully charged"
+        case .batteryCharging: return "Charging"
+        case .batteryOnAC: return "Plugged in"
+        case .batteryFull: return "Fully charged"
+        case .batteryOnBattery: return "On battery"
+        case .batteryNotCharging: return "Not charging"
+        case .batteryTimeToFull: return "%d min to full"
+        case .batteryTimeLeft: return "%d min left"
         case .batteryCaptionNoBattery: return "AC power · no built-in battery"
-        case .batteryCaptionChargingNoTime: return "charging · %@"
-        case .batteryCaptionDischargingNoTime: return "on battery · %@"
         case .gpuCaptionCompact: return "VRAM %@ · tiler %d%%"
         case .thermalCaptionMatrix: return "%d zones · %@"
         case .batteryHealth: return "Health %d%%"
@@ -643,11 +647,11 @@ struct L10nTable: Equatable {
         case .fanless: return "fanless · passive cooling"
         case .powerCaption: return "PSTR system · 30s peak %.1f W"
         case .powerCaptionNoPeak: return "PSTR system"
-        case .powerHistoryLabel: return "POWER · 30 s"
+        case .powerHistoryLabel: return "POWER · 30s"
+        case .powerHistoryShort: return "W · 30s"
         case .powerHistoryPeak: return "PEAK %.1f W"
         case .powerHistoryNoPeak: return "PEAK —"
-        case .powerHistoryCompactPeak: return "30 s · PEAK %.1f W"
-        case .powerHistoryCompactNoPeak: return "30 s · PEAK —"
+        case .powerHistoryHelp: return "System power (W) over the last 30 seconds. Higher means more power. The latest reading is on the right."
         case .thermalCaption: return "SoC peak %d°C · %@"
         case .thermalSourceFallback: return "system thermal state"
         case .thermalShortNominal: return "NORMAL"
@@ -786,6 +790,7 @@ struct L10nTable: Equatable {
         case .previewStartRotation: return "Start rotation"
         case .previewLabel: return "Preview"
         case .previewUnavailable: return "Still preview"
+        case .previewImageFailed: return "Unable to load image. Choose another image."
         case .previewAdd: return "Add to rotation"
         case .previewRemove: return "Remove from rotation"
         case .slideshowOrder: return "Order"

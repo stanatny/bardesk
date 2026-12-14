@@ -327,7 +327,7 @@ struct DialGPUView: View, Equatable {
     }
 }
 
-// MARK: - 电池（顶部标尺 + 圆角精密电池舱 + 10 格能量单元 + 充电徽章 + 健康度细条）
+// MARK: - 电池（状态、十格电量与健康度）
 
 /// 电池十格能量格的换算：每格 10%，末格按余数部分填充。
 /// v0.2.0-M1 里这里误写成 `min(10, percent) / 10`，10% 以上的电量都只亮一格；对照设计稿时发现，已改正。
@@ -339,56 +339,23 @@ enum BatteryLevelCells {
 }
 
 struct DialBatteryView: View, Equatable {
-    let percent: Int                 // 0...100
-    let isCharging: Bool
-    let isFull: Bool
-    let isOnAC: Bool
-    let hasBattery: Bool
-    let healthPercent: Int?
-    let healthText: String
+    let battery: BatteryMetrics
+    let l10n: L10nTable
     let size: CGSize
-
-    static func == (lhs: DialBatteryView, rhs: DialBatteryView) -> Bool {
-        lhs.percent == rhs.percent && lhs.isCharging == rhs.isCharging && lhs.isFull == rhs.isFull
-            && lhs.isOnAC == rhs.isOnAC && lhs.hasBattery == rhs.hasBattery && lhs.healthPercent == rhs.healthPercent
-            && lhs.healthText == rhs.healthText
-            && abs(lhs.size.width - rhs.size.width) < 0.5 && abs(lhs.size.height - rhs.size.height) < 0.5
-    }
 
     var body: some View {
         let s = DialDesignSpace(size: size)
         let cx = 150.0, cy = 104.0
         let bw = 186.0, bh = 86.0
         let bx = cx - bw / 2 - 4, by = cy - bh / 2
-        let color = hasBattery ? DialV2Palette.battery(percent) : Color(red: 0.737, green: 0.957, blue: 0.522).opacity(0.55)
-        let (fullCells, partial) = BatteryLevelCells.split(percent: percent)
+        let color = battery.displayedPercent.map(DialV2Palette.battery) ?? DialV2Palette.label
+        let (fullCells, partial) = BatteryLevelCells.split(percent: battery.displayedPercent ?? 0)
         let cells = 10
-        let padX = 11.0, padY = 12.0, gap = 4.5
+        let padX = 8.0, padY = 8.0, gap = 3.5
         let cw = (bw - padX * 2 - gap * Double(cells - 1)) / Double(cells)
         let ch = bh - padY * 2
 
         ZStack {
-            // 顶部标尺刻度与 0 / 50 / 100
-            DesignPath { s, p in
-                for i in 0...20 where i % 10 == 0 {
-                    let x = bx + 10 + (bw - 20) * Double(i) / 20
-                    p.move(to: s.point(x, by - 14)); p.addLine(to: s.point(x, by - 22))
-                }
-            }
-            .stroke(Color(red: 0.710, green: 0.776, blue: 0.867), lineWidth: max(1, s.len(1.4)))
-            DesignPath { s, p in
-                for i in 0...20 where i % 10 != 0 {
-                    let x = bx + 10 + (bw - 20) * Double(i) / 20
-                    p.move(to: s.point(x, by - 14)); p.addLine(to: s.point(x, by - 18))
-                }
-            }
-            .stroke(Color(red: 0.333, green: 0.408, blue: 0.510), lineWidth: max(0.8, s.len(1)))
-            if s.k >= 0.65 {
-                DesignText(text: "0%", color: DialV2Palette.labelDim, size: size, space: s, x: bx + 10, baseline: by - 27, anchor: .start, designSize: 11)
-                DesignText(text: "50%", color: DialV2Palette.labelDim, size: size, space: s, x: bx + bw / 2, baseline: by - 27, anchor: .middle, designSize: 11)
-                DesignText(text: "100%", color: DialV2Palette.labelDim, size: size, space: s, x: bx + bw - 10, baseline: by - 27, anchor: .end, designSize: 11)
-            }
-
             // 电池精密外壳 + 正极柱
             DesignPath { s, p in
                 p.addRoundedRect(in: rectPath(s, bx, by, bw, bh), cornerSize: CGSize(width: s.len(14), height: s.len(14)))
@@ -422,15 +389,15 @@ struct DialBatteryView: View, Equatable {
                     p.addRoundedRect(in: rectPath(s, x, by + padY, cw, ch), cornerSize: CGSize(width: s.len(3), height: s.len(3)))
                 }
             }
-            .fill(Color(red: 0.137, green: 0.184, blue: 0.275))
-            if hasBattery {
+            .fill(DialV2Palette.track)
+            if battery.displayedPercent != nil {
                 DesignPath { s, p in
                     for i in 0..<fullCells {
                         let x = bx + padX + Double(i) * (cw + gap)
                         p.addRoundedRect(in: rectPath(s, x, by + padY, cw, ch), cornerSize: CGSize(width: s.len(3), height: s.len(3)))
                     }
                 }
-                .fill(color.opacity(0.92))
+                .fill(color)
                 DesignPath { s, p in
                     for i in 0..<fullCells {
                         let x = bx + padX + Double(i) * (cw + gap)
@@ -438,66 +405,25 @@ struct DialBatteryView: View, Equatable {
                     }
                 }
                 .fill(Color(red: 0.937, green: 1.0, blue: 0.973).opacity(0.55))
-                if partial > 0.05 {
-                    let ph = ch * partial
+                if partial > 0 {
+                    // 余量从左向右填，中央图标上、下两端都可读。
                     DesignPath { s, p in
                         let x = bx + padX + Double(fullCells) * (cw + gap)
-                        p.addRoundedRect(in: rectPath(s, x, by + padY + ch - ph, cw, ph), cornerSize: CGSize(width: s.len(2.5), height: s.len(2.5)))
+                        p.addRoundedRect(in: rectPath(s, x, by + padY, cw * partial, ch), cornerSize: CGSize(width: s.len(2.5), height: s.len(2.5)))
                     }
-                    .fill(color.opacity(0.58))
+                    .fill(color)
                 }
             }
 
-            // 中央徽章：充电闪电 / 已充满对勾 / 无内置电池插头
-            DesignPath { s, p in
-                p.addEllipse(in: circleRect(s, cx - 4, cy, 17))
-            }
-            .fill(Color(red: 0.071, green: 0.102, blue: 0.165).opacity(0.92))
-            .overlay(
-                DesignPath { s, p in
-                    p.addEllipse(in: circleRect(s, cx - 4, cy, 17))
-                }
-                .stroke(color, lineWidth: max(1, s.len(1.5)))
-            )
-            if hasBattery {
-                if isCharging && !isFull {
-                    DesignPath { s, p in
-                        p.move(to: s.point(cx - 2, cy - 10))
-                        p.addLine(to: s.point(cx - 10, cy + 1))
-                        p.addLine(to: s.point(cx - 3.5, cy + 1))
-                        p.addLine(to: s.point(cx - 6, cy + 10))
-                        p.addLine(to: s.point(cx + 3, cy - 1.5))
-                        p.addLine(to: s.point(cx - 3.5, cy - 1.5))
-                        p.closeSubpath()
-                    }
-                    .fill(Color(red: 0.914, green: 1.0, blue: 0.965))
-                } else if isFull || isOnAC {
-                    // 外接电源且已充满：对勾
-                    DesignPath { s, p in
-                        p.move(to: s.point(cx - 10, cy))
-                        p.addLine(to: s.point(cx - 5, cy + 5))
-                        p.addLine(to: s.point(cx + 4, cy - 5))
-                    }
-                    .stroke(Color(red: 0.914, green: 1.0, blue: 0.965), style: StrokeStyle(lineWidth: max(1.4, s.len(2.4)), lineCap: .round, lineJoin: .round))
-                }
-            } else {
-                // 无内置电池：外接电源插头
-                DesignPath { s, p in
-                    p.move(to: s.point(cx - 9, cy + 1)); p.addLine(to: s.point(cx + 1, cy + 1))
-                    p.move(to: s.point(cx - 4, cy + 1)); p.addLine(to: s.point(cx - 4, cy + 8))
-                    p.move(to: s.point(cx - 7, cy - 8)); p.addLine(to: s.point(cx - 7, cy - 3))
-                    p.move(to: s.point(cx - 1, cy - 8)); p.addLine(to: s.point(cx - 1, cy - 3))
-                    p.addRoundedRect(in: rectPath(s, cx - 10, cy - 3, 12, 5), cornerSize: CGSize(width: s.len(2), height: s.len(2)))
-                }
-                .stroke(Color(red: 0.914, green: 1.0, blue: 0.965), style: StrokeStyle(lineWidth: max(1.2, s.len(1.8)), lineCap: .round, lineJoin: .round))
-            }
+            BatteryStatusBadge(status: battery.status, l10n: l10n, bodyHeight: s.len(bh))
+                .position(s.point(bx + bw / 2, by + bh / 2))
 
             // 下方健康度细条
-            if hasBattery, let healthPercent {
-                DesignText(text: healthText, color: Color(red: 0.612, green: 0.690, blue: 0.796), size: size, space: s, x: bx + 2, baseline: by + bh + 28, anchor: .start, designSize: 12)
+            if battery.displayedPercent != nil, let healthPercent = battery.healthPercent {
+                DesignText(text: l10n.f(.batteryHealth, healthPercent), color: DialV2Palette.label, size: size, space: s, x: bx + 2, baseline: by + bh + 28, anchor: .start, designSize: 12)
                 // 缩小到字号下限后保留健康度文字，省去会穿过文字的装饰条。
                 if s.k >= 0.80 {
-                    let barX = bx + 78, barW = bw - 78
+                    let barX = bx + 102, barW = bw - 102
                     DesignPath { s, p in
                         p.addRoundedRect(in: rectPath(s, barX, by + bh + 21, barW, 5), cornerSize: CGSize(width: s.len(2.5), height: s.len(2.5)))
                     }
@@ -520,7 +446,8 @@ struct DialThermalPowerView: View, Equatable {
     let tempCelsius: Double?
     let watts: Double?
     let history: [Double]
-    let historyCaption: String
+    let historyLabel: String
+    let peakText: String
     let rpm: Int?
     let maxRpm: Int?
     let statusText: String
@@ -531,7 +458,7 @@ struct DialThermalPowerView: View, Equatable {
 
     static func == (lhs: DialThermalPowerView, rhs: DialThermalPowerView) -> Bool {
         lhs.tempCelsius == rhs.tempCelsius && lhs.watts == rhs.watts && lhs.history == rhs.history
-            && lhs.historyCaption == rhs.historyCaption && lhs.rpm == rhs.rpm
+            && lhs.historyLabel == rhs.historyLabel && lhs.peakText == rhs.peakText && lhs.rpm == rhs.rpm
             && lhs.maxRpm == rhs.maxRpm && lhs.statusText == rhs.statusText && lhs.statusColor == rhs.statusColor
             && abs(lhs.size.width - rhs.size.width) < 0.5 && abs(lhs.size.height - rhs.size.height) < 0.5
     }
@@ -543,18 +470,18 @@ struct DialThermalPowerView: View, Equatable {
         let powerColor = watts.map { DialV2Palette.powerTone($0) } ?? Self.muted
         let tempRatio = tempCelsius.map { clampRatio(($0 - 20) / 85) } ?? 0
         let powerRatio = watts.map { clampRatio($0 / 90) } ?? 0
-        // 左半圆：温度弧（底左 -155° → 顶左 -25°）；右半圆：功耗弧（底右 155° → 顶右 25°）
-        let tempStart = -155.0, tempEnd = -25.0
-        let powerStart = 155.0, powerEnd = 25.0
+        // 左右实时弧对称收短，给圆内横向图及其注记留出开口。
+        let tempStart = -132.0, tempEnd = -25.0
+        let powerStart = 132.0, powerEnd = 25.0
         let tempTip = tempStart + (tempEnd - tempStart) * tempRatio
         let powerCurrent = powerStart - (powerStart - powerEnd) * powerRatio
         let fanRatio: Double = {
             guard let rpm, let maxRpm, maxRpm > 0 else { return 0 }
             return clampRatio(Double(rpm) / Double(maxRpm))
         }()
-        let fanCenterY = cy - 6
-        let values = Array(history.suffix(30))
-        let ceiling = max(30, ceil((values.filter { $0.isFinite }.max() ?? 0) / 30) * 30)
+        let fanY = cy - 16, fanCenterY = fanY - 8
+        let trend = PowerTrend(history: history, watts: watts)
+        let chartWidth = 96.0, chartHeight = 24.0
 
         return ZStack {
             DesignPath { s, p in
@@ -632,27 +559,27 @@ struct DialThermalPowerView: View, Equatable {
 
             // 中央风扇叶轮 + 转速环
             DesignPath { s, p in
-                p.addEllipse(in: circleRect(s, cx, cy, 42))
+                p.addEllipse(in: circleRect(s, cx, fanY, 31))
             }
             .fill(Color(red: 0.071, green: 0.102, blue: 0.165).opacity(0.95))
             .overlay(
                 DesignPath { s, p in
-                    p.addEllipse(in: circleRect(s, cx, cy, 42))
+                    p.addEllipse(in: circleRect(s, cx, fanY, 31))
                 }
                 .stroke(Color(red: 0.569, green: 0.659, blue: 0.776).opacity(0.28), lineWidth: max(0.8, s.len(1)))
             )
             DesignPath { s, p in
-                addDesignArc(&p, s, cx: cx, cy: cy, radius: 38, from: -135, to: 135)
+                addDesignArc(&p, s, cx: cx, cy: fanY, radius: 28, from: -135, to: 135)
             }
             .stroke(Color(red: 0.255, green: 0.314, blue: 0.416).opacity(0.5), lineWidth: max(1, s.len(3)))
             if fanRatio > 0 {
                 DesignPath { s, p in
-                    addDesignArc(&p, s, cx: cx, cy: cy, radius: 38, from: -135, to: -135 + 270 * fanRatio)
+                    addDesignArc(&p, s, cx: cx, cy: fanY, radius: 28, from: -135, to: -135 + 270 * fanRatio)
                 }
                 .stroke(DialV2Palette.sky, style: StrokeStyle(lineWidth: max(1, s.len(3)), lineCap: .round))
             }
             DesignPath { s, p in
-                addFanBlades(&p, s, cx: cx, fcy: fanCenterY, far: 15, near: 10, startDeg: -18)
+                addFanBlades(&p, s, cx: cx, fcy: fanCenterY, far: 11, near: 7, startDeg: -18)
             }
             .fill(Color(red: 0.608, green: 0.761, blue: 0.875).opacity(0.82))
             DesignPath { s, p in
@@ -665,42 +592,34 @@ struct DialThermalPowerView: View, Equatable {
                 }
                 .stroke(Color(red: 0.831, green: 0.910, blue: 0.984), lineWidth: max(0.8, s.len(1.3)))
             )
-            DesignText(text: rpm.map(String.init) ?? "—", color: Color(red: 0.847, green: 0.906, blue: 0.973), size: size, space: s, x: cx, baseline: cy + 23, anchor: .middle, designSize: 12.5, weight: .semibold)
+            DesignText(text: rpm.map(String.init) ?? "—", color: Color(red: 0.847, green: 0.906, blue: 0.973), size: size, space: s, x: cx, baseline: cy, anchor: .middle, designSize: 12, weight: .semibold)
             // 紧凑竖屏优先保留转速数值；单位在悬停详情中显示，避免 11 px 字号下限挤在同一处。
-            if s.k >= 0.65 {
-                DesignText(text: "RPM", color: Color(red: 0.514, green: 0.596, blue: 0.710), size: size, space: s, x: cx, baseline: cy + 35, anchor: .middle, designSize: 9)
+            if s.k >= 0.85 {
+                DesignText(text: "RPM", color: DialV2Palette.label, size: size, space: s, x: cx, baseline: cy + 12, anchor: .middle, designSize: 10)
             }
 
-            // 历史走势嵌入风扇与实时外弧之间，左旧右新；半径表示功耗，不再单独占一行。
-            DesignPath { s, p in
-                addDesignArc(&p, s, cx: cx, cy: cy, radius: 57, from: 120, to: 240)
-            }
-            .stroke(powerColor.opacity(0.07), lineWidth: max(1, s.len(14)))
-            DesignPath { s, p in
-                addDesignArc(&p, s, cx: cx, cy: cy, radius: 50, from: 120, to: 240)
-            }
-            .stroke(DialV2Palette.labelDim.opacity(0.35), lineWidth: max(0.6, s.len(0.7)))
-            DesignPath { s, p in
-                guard values.count >= 2 else { return }
-                for (index, value) in values.enumerated() {
-                    let angle = 240 - 120 * Double(index) / Double(values.count - 1)
-                    let radius = 50 + 14 * clampRatio(value / ceiling)
-                    let point = s.polar(cx, cy, radius, angle)
-                    if index == 0 { p.move(to: point) } else { p.addLine(to: point) }
+            // 左旧右新，垂直高度为瓦数，右端点与实时功耗同色。
+            if let latest = trend.values.last {
+                ZStack(alignment: .bottom) {
+                    Rectangle().fill(DialV2Palette.labelDim.opacity(0.65)).frame(height: 1)
+                    PowerHistorySparkline(trend: trend, closesArea: true)
+                        .fill(LinearGradient(colors: [powerColor.opacity(0.48), powerColor.opacity(0.06)], startPoint: .top, endPoint: .bottom))
+                    PowerHistorySparkline(trend: trend)
+                        .stroke(powerColor, style: StrokeStyle(lineWidth: max(1.4, s.len(1.9)), lineCap: .round, lineJoin: .round))
+                    Circle().fill(powerColor)
+                        .frame(width: s.len(5), height: s.len(5))
+                        .offset(x: s.len(chartWidth / 2), y: s.len(2.5 - chartHeight * latest / trend.ceiling))
                 }
+                .frame(width: s.len(chartWidth), height: s.len(chartHeight))
+                .position(s.point(cx, cy + 30))
+            } else {
+                DesignText(text: "—", color: DialV2Palette.label, size: size, space: s, x: cx, baseline: cy + 37, anchor: .middle, designSize: 15)
             }
-            .stroke(powerColor, style: StrokeStyle(lineWidth: max(1.2, s.len(1.6)), lineCap: .round, lineJoin: .round))
-            if let current = values.last {
-                DesignPath { s, p in
-                    let point = s.polar(cx, cy, 50 + 14 * clampRatio(current / ceiling), 120)
-                    let r = max(1.3, s.len(2))
-                    p.addEllipse(in: CGRect(x: point.x - r, y: point.y - r, width: r * 2, height: r * 2))
-                }
-                .fill(powerColor)
-            }
-            // 上方开口放热压力，底部只留一行时间与峰值；当前瓦数仍只显示在主读数里。
             DesignText(text: statusText, color: statusColor, size: size, space: s, x: cx, baseline: cy - 56, anchor: .middle, designSize: 10.5, tracking: 0.6)
-            DesignText(text: historyCaption, color: DialV2Palette.label, size: size, space: s, x: cx, baseline: cy + 84, anchor: .middle, designSize: 11)
+            DesignText(text: historyLabel, color: powerColor, size: size, space: s, x: cx, baseline: cy + (s.k < 0.8 ? 66 : 57), anchor: .middle, designSize: 11.5, weight: .semibold, floor: 10)
+            if s.k >= 0.8 && !trend.values.isEmpty {
+                DesignText(text: peakText, color: DialV2Palette.label, size: size, space: s, x: cx, baseline: cy + 72, anchor: .middle, designSize: 11)
+            }
         }
         .frame(width: size.width, height: size.height)
     }
@@ -812,23 +731,21 @@ struct DialPowerView: View, Equatable {
 
 /// 功耗微图：复用单条 Path 画历史曲线，按可用矩形缩放，不创建逐帧计时器。
 struct PowerHistorySparkline: Shape {
-    let values: [Double]
-    let ceiling: Double
+    let trend: PowerTrend
     var closesArea = false
 
     func path(in rect: CGRect) -> Path {
-        guard values.count >= 2, ceiling > 0 else { return Path() }
+        guard trend.values.count >= 2 else { return Path() }
         var path = Path()
-        let inset = min(1, rect.height / 2)
-        let top = rect.minY + inset, bottom = rect.maxY - inset
-        let step = rect.width / CGFloat(values.count - 1)
-        for (index, value) in values.enumerated() {
-            let point = CGPoint(x: rect.minX + CGFloat(index) * step, y: bottom - CGFloat(clampRatio(value / ceiling)) * (bottom - top))
+        let step = rect.width / CGFloat(PowerTrend.count - 1)
+        let start = rect.minX + CGFloat(trend.firstIndex) * step
+        for (index, value) in trend.values.enumerated() {
+            let point = CGPoint(x: start + CGFloat(index) * step, y: rect.maxY - CGFloat(value / trend.ceiling) * rect.height)
             if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
         }
         if closesArea {
-            path.addLine(to: CGPoint(x: rect.maxX, y: bottom))
-            path.addLine(to: CGPoint(x: rect.minX, y: bottom))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: start, y: rect.maxY))
             path.closeSubpath()
         }
         return path

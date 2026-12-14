@@ -219,34 +219,21 @@ struct MatrixGPUView: View, Equatable {
     }
 }
 
-// MARK: - 电池（工业外框 + 16 根竖直 LED 电量条 + 像素闪电 + 健康度底条）
+// MARK: - 电池（状态、十格 LED 电量与健康度）
 
 struct MatrixBatteryView: View, Equatable {
-    let percent: Int
-    let isCharging: Bool
-    let isFull: Bool
-    let isOnAC: Bool
-    let hasBattery: Bool
-    let healthPercent: Int?
-    let healthText: String
+    let battery: BatteryMetrics
+    let l10n: L10nTable
     let size: CGSize
-
-    static func == (lhs: MatrixBatteryView, rhs: MatrixBatteryView) -> Bool {
-        lhs.percent == rhs.percent && lhs.isCharging == rhs.isCharging && lhs.isFull == rhs.isFull
-            && lhs.isOnAC == rhs.isOnAC && lhs.hasBattery == rhs.hasBattery && lhs.healthPercent == rhs.healthPercent
-            && lhs.healthText == rhs.healthText
-            && abs(lhs.size.width - rhs.size.width) < 0.5 && abs(lhs.size.height - rhs.size.height) < 0.5
-    }
 
     var body: some View {
         let s = MatrixDesignSpace(size: size)
-        let bx = 2.0, by = 18.0, bw = 298.0, bh = 88.0
-        let color = hasBattery ? MatrixPalette.batteryColor(percent) : MatrixPalette.green.opacity(0.55)
-        let segments = 16
-        let pad = 9.0, gap = 3.6
+        let bx = 2.0, by = 38.0, bw = 298.0, bh = 88.0
+        let color = battery.displayedPercent.map(MatrixPalette.batteryColor) ?? MatrixPalette.axis
+        let segments = 10
+        let pad = 8.0, gap = 4.0
         let segW = (bw - pad * 2 - Double(segments - 1) * gap) / Double(segments)
-        let lit = hasBattery ? Int((Double(segments) * Double(max(0, min(100, percent))) / 100).rounded()) : 0
-        let badgeX = bx + bw - 34, badgeY = by + bh / 2
+        let (lit, partial) = BatteryLevelCells.split(percent: battery.displayedPercent ?? 0)
 
         ZStack {
             // 顶部工业硬朗直角外框 + 右侧正极端子块
@@ -265,7 +252,7 @@ struct MatrixBatteryView: View, Equatable {
             }
             .fill(color.opacity(0.72))
 
-            // 16 根竖直 LED 电量条
+            // 每格代表 10%，最后一格按实际电量部分点亮。
             MatrixDesignPath { s, p in
                 for i in 0..<segments {
                     p.addRect(s.rect(bx + pad + Double(i) * (segW + gap), by + pad, segW, bh - pad * 2))
@@ -274,6 +261,10 @@ struct MatrixBatteryView: View, Equatable {
             .fill(MatrixPalette.unlitMem)
             MatrixDesignPath { s, p in
                 addSegments(&p, s, x: bx + pad, y: by + pad, count: segments, segmentWidth: segW, gap: gap, height: bh - pad * 2, lit: lit, range: 0..<segments)
+                if partial > 0 {
+                    // 与表盘一致，余量横向填充，避开中央图标。
+                    p.addRect(s.rect(bx + pad + Double(lit) * (segW + gap), by + pad, segW * partial, bh - pad * 2))
+                }
             }
             .fill(color)
             MatrixDesignPath { s, p in
@@ -281,77 +272,27 @@ struct MatrixBatteryView: View, Equatable {
             }
             .fill(Color.white.opacity(0.32))
 
-            // 右中暗底徽章：像素闪电（充电）/ 对勾（已充满）/ 插头（无内置电池）
-            MatrixDesignPath { s, p in
-                p.addRect(s.rect(badgeX - 17, badgeY - 20, 34, 40))
-            }
-            .fill(Color(red: 0.078, green: 0.090, blue: 0.075).opacity(0.92))
-            .overlay(
-                MatrixDesignPath { s, p in
-                    p.addRect(s.rect(badgeX - 17, badgeY - 20, 34, 40))
-                }
-                .stroke(color, lineWidth: max(1, s.len(1.5)))
-            )
-            if hasBattery {
-                if isCharging && !isFull {
-                    MatrixDesignPath { s, p in
-                        for (r, row) in MatrixBatteryView.bolt.enumerated() {
-                            for (c, ch) in row.enumerated() where ch == "1" {
-                                p.addRect(s.rect(badgeX - 10 + Double(c) * 4, badgeY - 12 + Double(r) * 4, 3.3, 3.3))
-                            }
-                        }
-                    }
-                    .fill(Color(red: 0.953, green: 1.0, blue: 0.941))
-                } else if isFull || isOnAC {
-                    MatrixDesignPath { s, p in
-                        p.move(to: s.point(badgeX - 8, badgeY))
-                        p.addLine(to: s.point(badgeX - 3, badgeY + 5))
-                        p.addLine(to: s.point(badgeX + 8, badgeY - 5))
-                    }
-                    .stroke(Color(red: 0.953, green: 1.0, blue: 0.941), style: StrokeStyle(lineWidth: max(1.4, s.len(2.4)), lineCap: .round, lineJoin: .round))
-                }
-            } else {
-                MatrixDesignPath { s, p in
-                    p.move(to: s.point(badgeX - 9, badgeY + 1)); p.addLine(to: s.point(badgeX + 1, badgeY + 1))
-                    p.move(to: s.point(badgeX - 4, badgeY + 1)); p.addLine(to: s.point(badgeX - 4, badgeY + 8))
-                    p.move(to: s.point(badgeX - 7, badgeY - 8)); p.addLine(to: s.point(badgeX - 7, badgeY - 3))
-                    p.move(to: s.point(badgeX - 1, badgeY - 8)); p.addLine(to: s.point(badgeX - 1, badgeY - 3))
-                    p.addRect(s.rect(badgeX - 10, badgeY - 3, 12, 5))
-                }
-                .stroke(Color(red: 0.953, green: 1.0, blue: 0.941), style: StrokeStyle(lineWidth: max(1.2, s.len(1.8)), lineCap: .round, lineJoin: .round))
-            }
+            BatteryStatusBadge(status: battery.status, l10n: l10n, bodyHeight: s.len(bh))
+                .position(s.point(bx + bw / 2, by + bh / 2))
 
-            // 健康度像素细条（20 格青色）
-            if hasBattery, let healthPercent {
-                MatrixDesignText(text: healthText, color: MatrixPalette.axis, size: size, space: s, x: 2, baseline: 131, anchor: .start, designSize: 12.5, mono: false, floor: 12)
-                let hSegments = 20, hGap = 2.2, hW = (214.0 - Double(hSegments - 1) * hGap) / Double(hSegments)
-                let hLit = Int((Double(hSegments) * Double(max(0, min(100, healthPercent))) / 100).rounded())
-                MatrixDesignPath { s, p in
-                    addSegmentBackdrop(&p, s, x: 104, y: 122, count: hSegments, segmentWidth: hW, gap: hGap, height: 8, from: 0)
+            if battery.displayedPercent != nil, let healthPercent = battery.healthPercent {
+                MatrixDesignText(text: l10n.f(.batteryHealth, healthPercent), color: MatrixPalette.axis, size: size, space: s, x: 2, baseline: 152, anchor: .start, designSize: 14, mono: false, floor: 12)
+                if s.k >= 0.75 {
+                    let hSegments = 20, hGap = 2.2, hW = (204.0 - Double(hSegments - 1) * hGap) / Double(hSegments)
+                    let hLit = Int((Double(hSegments) * Double(max(0, min(100, healthPercent))) / 100).rounded())
+                    MatrixDesignPath { s, p in
+                        addSegmentBackdrop(&p, s, x: 114, y: 143, count: hSegments, segmentWidth: hW, gap: hGap, height: 8, from: 0)
+                    }
+                    .fill(MatrixPalette.unlitCpu)
+                    MatrixDesignPath { s, p in
+                        addSegments(&p, s, x: 114, y: 143, count: hSegments, segmentWidth: hW, gap: hGap, height: 8, lit: hLit, range: 0..<hSegments)
+                    }
+                    .fill(MatrixPalette.cyan)
                 }
-                .fill(MatrixPalette.unlitCpu)
-                MatrixDesignPath { s, p in
-                    addSegments(&p, s, x: 104, y: 122, count: hSegments, segmentWidth: hW, gap: hGap, height: 8, lit: hLit, range: 0..<hSegments)
-                }
-                .fill(MatrixPalette.cyan)
             }
-
-            MatrixDesignText(text: "0%", color: MatrixPalette.axis, size: size, space: s, x: 2, baseline: 157, anchor: .start, designSize: 14, floor: 14)
-            MatrixDesignText(text: "50%", color: MatrixPalette.axis, size: size, space: s, x: 158, baseline: 157, anchor: .middle, designSize: 14, floor: 14)
-            MatrixDesignText(text: "100%", color: MatrixPalette.axis, size: size, space: s, x: 318, baseline: 157, anchor: .end, designSize: 14, floor: 14)
         }
         .frame(width: size.width, height: size.height)
     }
-
-    /// 像素闪电字模
-    private static let bolt = [
-        "..11.",
-        ".11..",
-        "11111",
-        "..11.",
-        ".11..",
-        "11...",
-    ]
 }
 
 // MARK: - 功耗与温度（合并单格：温度 / 风扇 LED 条 + 30 秒功耗走势）
@@ -394,10 +335,9 @@ struct MatrixThermalPowerView: View, Equatable {
             return clampRatio(Double(rpm) / Double(maxRpm))
         }()
 
-        let values = Array(history.suffix(30))
+        let trend = PowerTrend(history: history, watts: watts)
         let chartTop = 109.0, chartBottom = 139.0
-        let ceiling = max(30, ceil((values.max() ?? 0) / 30) * 30)
-        let count = max(1, values.count)
+        let count = PowerTrend.count
         let gap = 2.4
         let barWidth = (316.0 - Double(count - 1) * gap) / Double(count)
 
@@ -416,28 +356,30 @@ struct MatrixThermalPowerView: View, Equatable {
                   ratio: fanRatio, lit: rpm == nil ? 0 : Int((24 * fanRatio).rounded()), graded: false, solid: MatrixPalette.cyan)
 
             // 原实时功耗条改为 30 秒柱形走势，当前瓦数只保留在格子下方的大读数中。
-            MatrixDesignText(text: historyLabel, color: MatrixPalette.axis, size: size, space: s, x: 2, baseline: 102, anchor: .start, designSize: 11.5, mono: false, floor: 11)
+            MatrixDesignText(text: historyLabel, color: powerColor, size: size, space: s, x: 2, baseline: 102, anchor: .start, designSize: 11.5, mono: false, floor: 11)
             MatrixDesignText(text: peakText, color: powerColor, size: size, space: s, x: 318, baseline: 102, anchor: .end, designSize: 11.5, floor: 11)
             MatrixDesignPath { s, p in
                 p.move(to: s.point(2, chartBottom)); p.addLine(to: s.point(318, chartBottom))
             }
             .stroke(MatrixPalette.gridLine, lineWidth: max(0.8, s.len(0.8)))
             MatrixDesignPath { s, p in
-                for (index, value) in values.enumerated() {
-                    let height = max(1, clampRatio(value / ceiling) * (chartBottom - chartTop))
-                    p.addRect(s.rect(2 + Double(index) * (barWidth + gap), chartBottom - height, barWidth, height))
+                for (index, value) in trend.values.enumerated() {
+                    let height = max(1, value / trend.ceiling * (chartBottom - chartTop))
+                    p.addRect(s.rect(2 + Double(trend.firstIndex + index) * (barWidth + gap), chartBottom - height, barWidth, height))
                 }
             }
-            .fill(MatrixPalette.barBody)
+            .fill(powerColor.opacity(0.45))
             MatrixDesignPath { s, p in
-                for (index, value) in values.enumerated() where value > 0 {
-                    let height = max(1, clampRatio(value / ceiling) * (chartBottom - chartTop))
-                    p.addRect(s.rect(2 + Double(index) * (barWidth + gap), chartBottom - height, barWidth, min(2, height)))
+                for (index, value) in trend.values.enumerated() {
+                    let height = max(1, value / trend.ceiling * (chartBottom - chartTop))
+                    let slot = trend.firstIndex + index
+                    let cap = slot == count - 1 ? height : min(2, height)
+                    p.addRect(s.rect(2 + Double(slot) * (barWidth + gap), chartBottom - height, barWidth, cap))
                 }
             }
             .fill(powerColor)
             MatrixDesignText(text: pastLabel, color: MatrixPalette.axis, size: size, space: s, x: 2, baseline: 157, anchor: .start, designSize: 12, floor: 11)
-            MatrixDesignText(text: nowLabel, color: MatrixPalette.axis, size: size, space: s, x: 318, baseline: 157, anchor: .end, designSize: 12, mono: false, floor: 11)
+            MatrixDesignText(text: nowLabel, color: powerColor, size: size, space: s, x: 318, baseline: 157, anchor: .end, designSize: 12, mono: false, floor: 11)
         }
         .frame(width: size.width, height: size.height)
     }

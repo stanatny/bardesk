@@ -8,10 +8,10 @@ struct WallpaperGalleryView: View {
     let active: Bool
     let showCurrent: () -> Void
     let startRotation: () -> Void
-    let choose: (WallpaperItem) -> Void
+    let apply: () -> Void
     let saveRotation: ([String]) -> Void
     let importMedia: () -> Void
-    let useMedia: () -> Void
+    let useVideo: () -> Void
 
     @Environment(\.l10n) private var table
     private var editing: Bool { gallery.draft != nil }
@@ -24,17 +24,18 @@ struct WallpaperGalleryView: View {
     var body: some View {
         VStack(spacing: 12) {
             filters
-            if let scene = gallery.preview, active {
+            if let item = gallery.preview, active {
                 ScenePreviewBar(
-                    gallery: $gallery, scene: scene, profile: profile, regular: regular,
-                    apply: { choose(.dynamic(scene)) }
+                    gallery: $gallery, item: item, profile: profile, regular: regular, apply: apply
                 )
             }
             if gallery.results.isEmpty {
                 VStack(spacing: 10) {
                     Label(table.t(.galleryNoResults), systemImage: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                    Button(table.t(.galleryReset)) { gallery.reveal(profile.activeWallpaperID) }
+                    Button(table.t(.galleryReset)) {
+                        gallery.reveal(gallery.kind == .still ? profile.background : profile.dynamicWallpaper.id)
+                    }
                 }
                 .frame(maxWidth: .infinity, minHeight: 124)
             } else {
@@ -42,9 +43,8 @@ struct WallpaperGalleryView: View {
                     ForEach(gallery.visible) { item in
                         let checked = gallery.draft?.contains(item.id) ?? (current == item)
                         Button {
-                            if case .dynamic(let scene) = item { gallery.focus(scene) }
+                            gallery.focus(item)
                             if editing { gallery.toggle(item.id) }
-                            else if case .still = item { choose(item) }
                         } label: {
                             WallpaperTile(
                                 item: item, selected: checked, editing: editing, regular: regular,
@@ -117,12 +117,12 @@ struct WallpaperGalleryView: View {
 
     private var pagination: some View {
         HStack(spacing: 8) {
-            Button { gallery.page -= 1 } label: { Image(systemName: "chevron.left") }
+            Button { gallery.selectPage(gallery.page - 1) } label: { Image(systemName: "chevron.left") }
                 .disabled(gallery.page == 0)
                 .accessibilityLabel(table.t(.galleryPrevious))
             Text("\(gallery.page + 1) / \(gallery.pages)")
                 .monospacedDigit()
-            Button { gallery.page += 1 } label: { Image(systemName: "chevron.right") }
+            Button { gallery.selectPage(gallery.page + 1) } label: { Image(systemName: "chevron.right") }
                 .disabled(gallery.page + 1 >= gallery.pages)
                 .accessibilityLabel(table.t(.galleryNext))
         }
@@ -161,17 +161,17 @@ struct WallpaperGalleryView: View {
     private var fixedActions: some View {
         HStack(spacing: 9) {
             if gallery.kind == .still {
-                Button { choose(.still(.solid)) } label: {
+                Button { gallery.reveal(BackgroundTheme.solid.id) } label: {
                     Label(table.t(.themeSolid), systemImage: "square.fill")
                 }
                 Button {
-                    if profile.customImage != nil { useMedia() } else { importMedia() }
+                    if profile.customImage != nil { gallery.reveal(BackgroundTheme.customImage.id) } else { importMedia() }
                 } label: {
                     Label(table.t(.themeCustomImage), systemImage: "photo")
                 }
             } else {
                 Button {
-                    if profile.videoSource != nil { useMedia() } else { importMedia() }
+                    if profile.videoSource != nil { useVideo() } else { importMedia() }
                 } label: {
                     Label(table.t(.customVideoTitle), systemImage: "film")
                 }
@@ -232,13 +232,13 @@ private struct WallpaperTile: View {
                 }
                 .clipShape(shape)
                 .overlay {
-                    let highlighted = editing ? selected : (previewed || (selected && !isDynamic))
+                    let highlighted = editing ? selected : previewed
                     shape.strokeBorder(highlighted ? Color.accentColor : Color.primary.opacity(0.1),
                                        lineWidth: highlighted ? 2.5 : 1)
                 }
                 .overlay(alignment: .topLeading) {
                     if previewed {
-                        Image(systemName: "play.fill")
+                        Image(systemName: isDynamic ? "play.fill" : "eye.fill")
                             .font(.system(size: 9, weight: .medium))
                             .foregroundStyle(.white)
                             .frame(width: 17, height: 17)
