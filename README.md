@@ -6,7 +6,7 @@ An always-on-top system dashboard for your Mac. Put it on an ultra-wide strip mo
 
 **Stable v0.2.1** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.1)
 
-The previous [v0.2.1-alpha.4 preview](https://github.com/stanatny/bardesk/releases/tag/v0.2.1-alpha.4) remains available in release history.
+[Preview v0.2.2-alpha.2](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.2) adds six dynamic wallpapers, bringing the total to ten.
 
 Requires an **Apple Silicon Mac with macOS 14 or later**. Developed by **Stan Shan**.
 
@@ -70,18 +70,22 @@ The settings window has three tabs: **Widget Layout**, **Background & Screen**, 
 
 ![Wallpaper gallery with separate dynamic and still choices](docs/assets/readme/wallpaper-gallery.png)
 
-## Alpha preview: screen controls
+## Alpha preview · Ten dynamic wallpapers
 
-[v0.2.2-alpha.1](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.1) updates screen controls. [Download its DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.1/bardesk-0.2.2-alpha.1-macOS-arm64.dmg) to try the Alpha; stable v0.2.1 remains available above.
+[v0.2.2-alpha.2](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.2) adds Mistbound, Koi Pond, Neon Rain, Prismatic Silk, Moonwell Oasis and Moonlit Beacon to the original four. Choose a scene under **Background → Dynamic wallpapers**. In Moonwell Oasis, shifting clouds soften the light over a desert town as the sun, moon and lanterns trace a 72-second cycle.
+
+![Moonwell Oasis behind the five-widget dashboard](docs/assets/wallpapers-alpha/moonwell.png)
+
+On v0.2.2-alpha.1, choose **Check for update → Download and install**. Stable installations only offer stable updates. To try this preview from stable, quit the app and [install the Alpha DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.2/bardesk-0.2.2-alpha.2-macOS-arm64.dmg). Your wallpaper selection and custom rotation list carry over. See the [release record](docs/发布记录-v0.2.2-alpha.2.md).
+
+### Screen controls from Alpha 1
 
 - **Screens → Reselect Screen…** is the first item, separated from the display list.
-- Disconnecting the selected display hides the dashboard without opening the picker. Its selection is remembered until you choose another display. Reconnecting it leaves the dashboard hidden; show it manually with the menu or shortcut.
+- Disconnecting the selected display hides the dashboard without opening the picker. Its selection is remembered until you choose another display. Reconnecting it leaves the dashboard hidden. Show it manually with the menu or shortcut.
 - The screen picker stays above the dashboard so it remains reachable.
 - **Launch at login** is available in the main menu and **General**. It starts off when the system login item is disabled and respects an existing system setting. Enable it explicitly if you want bardesk to start when you sign in.
 
-This Alpha is published from the development branch and does not change the stable release. Follow its [release record](docs/发布记录-v0.2.2-alpha.1.md) for verification status.
-
-These screenshots are from the exact local Alpha build.
+The menu screenshots below are from Alpha 1.
 
 ![Options menu with Launch at login](docs/assets/screen-controls-alpha/options-en.png)
 
@@ -105,7 +109,7 @@ This allows this downloaded app to run. Apple describes the [Open Anyway procedu
 
 ## Update from inside bardesk
 
-The result-window steps below apply to v0.2.1 and v0.2.1-alpha.4. In stable v0.2.0, **Check for update** starts a check; status is shown in **General**, and an update entry appears in the menu when a stable release is available.
+The steps below apply to stable v0.2.1, v0.2.1-alpha.4 and both v0.2.2 Alpha builds. In stable v0.2.0, **Check for update** starts a check; status is shown in **General**, and an update entry appears in the menu when a stable release is available.
 
 1. Click the menu-bar icon and choose **Check for update**.
 2. The window shows checking, up to date, an error, or a newer version with its release notes.

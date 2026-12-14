@@ -6,7 +6,7 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 **正式版 v0.2.1** · [下载 DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.dmg) · [下载 ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.zip) · [发布说明](https://github.com/stanatny/bardesk/releases/tag/v0.2.1)
 
-此前的 [v0.2.1-alpha.4 预览版](https://github.com/stanatny/bardesk/releases/tag/v0.2.1-alpha.4) 保留在历史版本中。
+[预览版 v0.2.2-alpha.2](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.2) 新增六款动态壁纸，共十款。
 
 支持 **Apple Silicon Mac，macOS 14 及以上**。个人开发者：**Stan Shan**。
 
@@ -70,18 +70,22 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 ![壁纸设置中的动态与静态图库](docs/assets/readme/wallpaper-gallery.png)
 
-## Alpha 预览：屏幕控制
+## Alpha 预览 · 十款动态壁纸
 
-[v0.2.2-alpha.1](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.1) 调整屏幕控制，可 [下载 Alpha DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.1/bardesk-0.2.2-alpha.1-macOS-arm64.dmg) 体验；页首的正式版仍为 v0.2.1。
+[v0.2.2-alpha.2](https://github.com/stanatny/bardesk/releases/tag/v0.2.2-alpha.2) 在原有四款动态壁纸上新增了云岫、锦池、霓虹雨窗、流光琉璃、月泉古城和月下灯塔。打开 **背景 → 动态壁纸** 即可选择。月泉古城以敦煌月牙泉为灵感，薄云下的日月和城灯每 72 秒完成一轮昼夜变换。
+
+![月泉古城与五格仪表盘](docs/assets/wallpapers-alpha/moonwell.png)
+
+使用 v0.2.2-alpha.1 时，从 **检查更新 → 下载并安装** 升级。正式版仅接收正式更新，想体验预览版请退出应用并 [下载 Alpha DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.2/bardesk-0.2.2-alpha.2-macOS-arm64.dmg) 手动安装。原来的壁纸选择与自定义轮播列表会保留。详见 [发布记录](docs/发布记录-v0.2.2-alpha.2.md)。
+
+### 沿用 Alpha 1 的屏幕控制
 
 - **屏幕 → 重新选屏…** 放在最上方，用分隔线与显示器列表区分。
-- 所选屏幕断开后隐藏仪表盘，不自动弹出选屏器；改选其他屏幕前记住原选择。原屏幕重连后仍保持隐藏，通过菜单或快捷键手动显示。
+- 所选屏幕断开后隐藏仪表盘，不自动弹出选屏器。改选其他屏幕前记住原选择。原屏幕重连后仍保持隐藏，通过菜单或快捷键手动显示。
 - 选屏器位于仪表盘上方，避免被遮挡而无法操作。
-- 主菜单与 **通用** 页均提供 **开机启动**。系统登录项未启用时默认关闭，已有系统选择会保留；需要时由用户主动开启，在登录时启动 bardesk。
+- 主菜单与 **通用** 页均提供 **开机启动**。系统登录项未启用时默认关闭，已有系统选择会保留。需要时由用户主动开启，在登录时启动 bardesk。
 
-本 Alpha 从开发分支发布，不改变当前正式版。验收进度见 [发布记录](docs/发布记录-v0.2.2-alpha.1.md)。
-
-下图来自精确版本的本地 Alpha 原生窗口。
+以下菜单截图来自 Alpha 1。
 
 ![屏幕子菜单顶部的重新选屏与分隔线](docs/assets/screen-controls-alpha/screens-zh.png)
 
@@ -101,7 +105,7 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 ## 在应用内更新
 
-下面的结果窗口步骤适用于正式版 v0.2.1 和 v0.2.1-alpha.4。正式版 v0.2.0 点击 **检查更新** 后开始检查，状态可在 **通用** 查看；发现更高正式版时，菜单会出现更新入口。
+以下步骤适用于正式版 v0.2.1、v0.2.1-alpha.4 和 v0.2.2 的前两个 Alpha 版本。正式版 v0.2.0 点击 **检查更新** 后开始检查，状态可在 **通用** 查看；发现更高正式版时，菜单会出现更新入口。
 
 1. 点击菜单栏图标，选择 **检查更新**（英文 **Check for update**）。
 2. 窗口会显示检查中、已是最新、错误原因，或可更新版本及发布说明。
