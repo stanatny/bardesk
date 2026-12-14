@@ -48,6 +48,7 @@ enum L10nKey: String, CaseIterable {
     case menuUnlockWindow, menuLockWindow, menuBackgroundSettings, menuAbout, menuAutoSwitch
     case aboutDescription, aboutVersion, aboutBuild, aboutProject, aboutDeveloper
     case backgroundType, backgroundDynamic, backgroundStill, dynamicAurora, dynamicCosmos, dynamicCorona, dynamicOcean
+    case dynamicMist, dynamicKoi, dynamicDrive, dynamicPrism, dynamicDune, dynamicBeacon
     case backgroundPausedHidden, backgroundDynamicPlaying, backgroundFrozenLowPower, backgroundFrozenReduceMotion, backgroundFrozenUnavailable, backgroundTypeSlideshowHint
     case menuPreferences, menuQuit, menuCheckAuto, menuCheckManual
     case prefsWindowTitle, pickerWindowTitle, pickerTitle, pickerBody, pickerMain, pickerRecommended, pickerPoints, pickerRetina, pickerChoose
@@ -159,6 +160,12 @@ struct L10nTable: Equatable {
         case .dynamicAurora: return "流动极光"
         case .dynamicCorona: return "日冕风暴"
         case .dynamicOcean: return "深海流光"
+        case .dynamicMist: return "云岫"
+        case .dynamicKoi: return "锦池"
+        case .dynamicDrive: return "霓虹雨窗"
+        case .dynamicPrism: return "流光琉璃"
+        case .dynamicDune: return "月泉古城"
+        case .dynamicBeacon: return "月下灯塔"
         case .dynamicCosmos: return "宇宙星云"
         case .backgroundPausedHidden: return "仪表盘隐藏：暂停动画"
         case .backgroundDynamicPlaying: return "正在播放"
@@ -473,6 +480,12 @@ struct L10nTable: Equatable {
         case .dynamicAurora: return "Flowing Aurora"
         case .dynamicCorona: return "Solar Corona"
         case .dynamicOcean: return "Ocean Glow"
+        case .dynamicMist: return "Mistbound"
+        case .dynamicKoi: return "Koi Pond"
+        case .dynamicDrive: return "Neon Rain"
+        case .dynamicPrism: return "Prismatic Silk"
+        case .dynamicDune: return "Moonwell Oasis"
+        case .dynamicBeacon: return "Moonlit Beacon"
         case .dynamicCosmos: return "Cosmic Nebula"
         case .backgroundPausedHidden: return "Dashboard hidden: animation paused"
         case .backgroundDynamicPlaying: return "Playing"
@@ -907,6 +920,12 @@ extension DynamicWallpaper {
         case .aurora: return t.t(.dynamicAurora)
         case .corona: return t.t(.dynamicCorona)
         case .ocean: return t.t(.dynamicOcean)
+        case .mist: return t.t(.dynamicMist)
+        case .koi: return t.t(.dynamicKoi)
+        case .drive: return t.t(.dynamicDrive)
+        case .prism: return t.t(.dynamicPrism)
+        case .dune: return t.t(.dynamicDune)
+        case .beacon: return t.t(.dynamicBeacon)
         case .cosmos: return t.t(.dynamicCosmos)
         }
     }

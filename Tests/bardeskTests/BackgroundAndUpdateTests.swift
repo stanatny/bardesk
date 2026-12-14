@@ -339,8 +339,11 @@ struct BackgroundMotionPolicyTests {
         let still = BackgroundPolicy.wallpaperIDs(kind: .still, selected: [])
         let dynamic = BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: [])
         #expect(still == BackgroundTheme.imageThemes.map(\.rawValue))
-        #expect(dynamic == ["dynamic-aurora", "dynamic-cosmos", "dynamic-corona", "dynamic-ocean"])
-        #expect(DynamicWallpaper.allCases.count == 4)
+        #expect(dynamic == [
+            "dynamic-aurora", "dynamic-cosmos", "dynamic-corona", "dynamic-ocean",
+            "dynamic-mist", "dynamic-koi", "dynamic-drive", "dynamic-prism", "dynamic-dune", "dynamic-beacon",
+        ])
+        #expect(Set(dynamic).count == 10)
         #expect(Set(still).isDisjoint(with: Set(dynamic)))
         let mixed = ["aurora", "nebula", "dynamic-aurora", "dynamic-orbs", "unknown", "solid"]
         #expect(BackgroundPolicy.wallpaperIDs(kind: .still, selected: mixed) == ["aurora", "nebula"])
@@ -349,7 +352,41 @@ struct BackgroundMotionPolicyTests {
         #expect(BackgroundPolicy.wallpaperIDs(kind: .still, selected: ["dynamic-orbs"]).isEmpty)
         #expect(BackgroundPolicy.nextDynamicWallpaper(after: .aurora, in: DynamicWallpaper.allCases) == .cosmos)
         #expect(BackgroundPolicy.nextDynamicWallpaper(after: .cosmos, in: DynamicWallpaper.allCases) == .corona)
-        #expect(BackgroundPolicy.nextDynamicWallpaper(after: .ocean, in: DynamicWallpaper.allCases) == .aurora)
+        #expect(BackgroundPolicy.nextDynamicWallpaper(after: .ocean, in: DynamicWallpaper.allCases) == .mist)
+        #expect(BackgroundPolicy.nextDynamicWallpaper(after: .beacon, in: DynamicWallpaper.allCases) == .aurora)
+        let oldSubset = BackgroundPolicy.dynamicWallpapers(selected: Array(dynamic.prefix(4)))
+        #expect(BackgroundPolicy.nextDynamicWallpaper(after: .ocean, in: oldSubset) == .aurora)
+    }
+
+    @Test("六款新动态壁纸可保存、恢复并使用独立海报，双语名称各不相同")
+    func generatedPostersAndSelection() throws {
+        let scenes = DynamicWallpaper.allCases
+        for table in [L10nTable(lang: .zhHans), L10nTable(lang: .en)] {
+            #expect(Set(scenes.map { $0.title(table) }).count == scenes.count)
+        }
+        for scene in scenes.dropFirst(4) {
+            var profile = DisplayProfile()
+            profile.selectDynamicWallpaper(scene)
+            let stored = try JSONEncoder().encode(profile)
+            let restored = try JSONDecoder().decode(DisplayProfile.self, from: stored)
+            #expect(restored.activeWallpaperID == scene.id)
+            let url = try #require(BackdropImageStore.resourceURL(for: scene.id, regular: false))
+            let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+            let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            #expect(image.width == 1920 && image.height == 480)
+        }
+    }
+
+    @Test("月泉古城沿用旧轮播标识，城景与窗灯按原始像素坐标对齐")
+    func oasisMaterials() throws {
+        let scene = try #require(DynamicWallpaper.resolve("dynamic-dune"))
+        #expect(scene.title(L10nTable(lang: .zhHans)) == "月泉古城")
+        for layer in ["oasis-city", "oasis-lights"] {
+            let url = try #require(Resources.url(forResource: layer, withExtension: "webp"))
+            let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+            let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            #expect(image.width == 2172 && image.height == 724)
+        }
     }
 
     @Test("旧光球及地平线选择与动态轮播子集迁移到日冕，保留静态一侧和时间")

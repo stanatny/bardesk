@@ -26,6 +26,12 @@ enum DynamicWallpaper: String, Codable, CaseIterable, Identifiable, Hashable {
     case cosmos = "dynamic-cosmos"
     case corona = "dynamic-corona"
     case ocean = "dynamic-ocean"
+    case mist = "dynamic-mist"
+    case koi = "dynamic-koi"
+    case drive = "dynamic-drive"
+    case prism = "dynamic-prism"
+    case dune = "dynamic-dune"
+    case beacon = "dynamic-beacon"
 
     var id: String { rawValue }
 

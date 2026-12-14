@@ -30,7 +30,7 @@ enum BardeskDefaults {
 /// | `BARDESK_PREVIEW_TIME=11:33` | 仅预览数据固定 HH:mm，便于核对时钟排版；不改系统时间 |
 /// | `BARDESK_LANG=en\|zhHans` | 界面语言 |
 /// | `BARDESK_SCREEN=0\|main` | 直接绑定目标屏，不弹选屏面板、不写入绑定 |
-/// | `BARDESK_WALLPAPER_KIND=still\|dynamic` / `BARDESK_DYNAMIC_WALLPAPER=aurora\|cosmos\|corona\|ocean` | 壁纸类型与动态场景 |
+/// | `BARDESK_WALLPAPER_KIND=still\|dynamic` / `BARDESK_DYNAMIC_WALLPAPER=aurora\|cosmos\|corona\|ocean\|mist\|koi\|drive\|prism\|dune\|beacon` | 壁纸类型与动态场景 |
 /// | `BARDESK_MOTION=still\|subtle\|shader\|video` | 背景动效档位（不写入设置） |
 /// | `BARDESK_MOTION_SPEED=2` / `BARDESK_DIMMING=0.8` | 动效流速 / 暗化遮罩强度 |
 /// | `BARDESK_SLIDESHOW=off\|15m\|30m\|1h\|custom\|wake` | 轮播间隔 |

@@ -31,10 +31,10 @@ final class ProceduralWallpaperMetalView: MTKView {
 
   private var queue: MTLCommandQueue?
   private var pipeline: MTLRenderPipelineState?
-  /// 单次只持有当前场景的一张 1920×480 纹理，避免四组材质同时占用 GPU 内存。
+  /// 单次只持有当前场景的一张底图纹理，纯程序化场景复用透明占位纹理。
   private var material: MTLTexture?
-  /// 鲸鱼只在深海场景中加载；其它场景仅绑定四字节的透明占位纹理。
-  private var oceanWhale: MTLTexture?
+  /// 深海加载鲸鱼，古城加载窗灯分布，其余场景绑定透明占位纹理。
+  private var sceneDetail: MTLTexture?
   private var emptyDetail: MTLTexture?
   private var materialScene: DynamicWallpaper?
   private var scene: DynamicWallpaper = .aurora
@@ -127,13 +127,35 @@ final class ProceduralWallpaperMetalView: MTKView {
     applyPausedState()
   }
 
-  /// 内置长条材质固定上限为 1920×480；其它窗口比例在着色器中按 cover 居中取样。
+  /// 雨窗用完整城市素材适配窄幅取景，其余有纹理的场景沿用长条材质。
   private func loadMaterial(_ scene: DynamicWallpaper) {
-    if scene != .ocean { oceanWhale = nil }
+    sceneDetail = nil
+    if scene == .dune {
+      guard let device,
+        let city = loadOasisTexture("oasis-city", device: device),
+        let lights = loadOasisTexture("oasis-lights", device: device)
+      else {
+        fail("oasis wallpaper textures unavailable")
+        return
+      }
+      material = city
+      sceneDetail = lights
+      materialScene = scene
+      needsFrozenFrame = true
+      return
+    }
+    // 纯程序场景无需底图，静态海报仅供图库、回退和载入时使用。
+    guard let theme = DynamicWallpaperMaterial.texture(for: scene) else {
+      material = emptyDetail
+      materialScene = scene
+      needsFrozenFrame = true
+      return
+    }
+    let regular = scene == .drive
     guard let device,
       let image = BackdropImageStore.image(
-        theme: DynamicWallpaperMaterial.themeName(for: scene),
-        viewport: CGSize(width: 1920, height: 480), scale: 1, regular: false)
+        theme: theme, viewport: CGSize(width: 1920, height: regular ? 1088 : 480),
+        scale: 1, regular: regular)
     else {
       fail("dynamic wallpaper material missing: \(scene.rawValue)")
       return
@@ -147,7 +169,7 @@ final class ProceduralWallpaperMetalView: MTKView {
           .generateMipmaps: false,
         ])
       materialScene = scene
-      oceanWhale = scene == .ocean ? loadOceanWhale(device: device) : nil
+      sceneDetail = scene == .ocean ? loadOceanWhale(device: device) : nil
       needsFrozenFrame = true
       Log.info(
         "dynamic wallpaper material loaded scene=\(scene.rawValue) size=\(image.width)x\(image.height)"
@@ -155,6 +177,16 @@ final class ProceduralWallpaperMetalView: MTKView {
     } catch {
       fail("dynamic wallpaper material failed: \(error)")
     }
+  }
+
+  // 城市和窗灯共用同一套原始图像坐标，长条屏与竖屏由着色器各自取景。
+  private func loadOasisTexture(_ name: String, device: MTLDevice) -> MTLTexture? {
+    guard let url = Resources.url(forResource: name, withExtension: "webp"),
+      let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+      let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    else { return nil }
+    return try? MTKTextureLoader(device: device).newTexture(
+      cgImage: image, options: [.SRGB: false, .origin: MTKTextureLoader.Origin.topLeft.rawValue])
   }
 
   private static func makeEmptyDetail(device: MTLDevice) -> MTLTexture? {
@@ -270,6 +302,12 @@ final class ProceduralWallpaperMetalView: MTKView {
     case .cosmos: return 1
     case .corona: return 2
     case .ocean: return 3
+    case .mist: return 4
+    case .koi: return 5
+    case .drive: return 6
+    case .prism: return 7
+    case .dune: return 8
+    case .beacon: return 9
     }
   }
 
@@ -532,9 +570,16 @@ final class ProceduralWallpaperMetalView: MTKView {
         return finishColor(color,uv);
     }
 
+    \(MistWallpaper.source)
+    \(KoiWallpaper.source)
+    \(DriveWallpaper.source)
+    \(PrismWallpaper.source)
+    \(DuneWallpaper.source)
+    \(BeaconWallpaper.source)
+
     fragment float4 wallpaper_fragment(VertexOut in [[stage_in]], constant Uniforms &u [[buffer(0)]],
                                         texture2d<float> image [[texture(0)]],
-                                        texture2d<float> whale [[texture(1)]]) {
+                                        texture2d<float> detail [[texture(1)]]) {
         float viewportAspect = u.screen.x / max(1.0,u.screen.y);
         float materialAspect = float(image.get_width()) / max(1.0,float(image.get_height()));
         float2 q = coverUV(in.uv,viewportAspect,materialAspect);
@@ -548,7 +593,17 @@ final class ProceduralWallpaperMetalView: MTKView {
             q.x -= 0.47 * coverScaleX - 0.231;
             color = spaceDetails(corona(image,in.uv,q,materialAspect,t),in.uv,viewportAspect,t);
         }
-        else if (scene == 3) color = ocean(image,whale,in.uv,q,materialAspect,viewportAspect,t);
+        else if (scene == 3) color = ocean(image,detail,in.uv,q,materialAspect,viewportAspect,t);
+        else if (scene >= 4) {
+            float2 topDown = float2(in.uv.x, 1.0 - in.uv.y);
+            if (scene == 4) color = mistScene(topDown,viewportAspect,t);
+            else if (scene == 5) color = koiScene(topDown,viewportAspect,t);
+            else if (scene == 6) color = driveScene(image,topDown,viewportAspect,t);
+            else if (scene == 7) color = prismScene(topDown,viewportAspect,t);
+            else if (scene == 8) color = duneScene(image,detail,topDown,viewportAspect,t);
+            else color = beaconScene(topDown,viewportAspect,t);
+            color = finishColor(color,in.uv);
+        }
         else color = aurora(image,in.uv,q,materialAspect,t);
         return float4(color,1.0);
     }
@@ -573,7 +628,7 @@ extension ProceduralWallpaperMetalView: MTKViewDelegate {
     encoder.setRenderPipelineState(pipeline)
     encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
     encoder.setFragmentTexture(material, index: 0)
-    encoder.setFragmentTexture(oceanWhale ?? emptyDetail, index: 1)
+    encoder.setFragmentTexture(sceneDetail ?? emptyDetail, index: 1)
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     encoder.endEncoding()
     command.present(drawable)
@@ -591,19 +646,25 @@ extension ProceduralWallpaperMetalView: MTKViewDelegate {
   }
 }
 
-/// 动态场景使用的材质来源。预览与运行态共用同一张纹理，避免缩略图失真。
+/// 原有四款的封面沿用底图，其余场景使用着色器生成的海报。
 private enum DynamicWallpaperMaterial {
   static func themeName(for scene: DynamicWallpaper) -> String {
+    scene == .drive ? scene.rawValue : texture(for: scene) ?? scene.rawValue
+  }
+
+  static func texture(for scene: DynamicWallpaper) -> String? {
     switch scene {
     case .aurora: return BackgroundTheme.aurora.rawValue
     case .cosmos: return BackgroundTheme.nebula.rawValue
     case .corona: return BackgroundTheme.solarCorona.rawValue
     case .ocean: return BackgroundTheme.abyss.rawValue
+    case .drive: return BackgroundTheme.cyberNight.rawValue
+    case .mist, .koi, .prism, .dune, .beacon: return nil
     }
   }
 }
 
-/// 静态海报使用运行时相同的源材质；图库卡片与无 Metal 回退保持真实构图。
+/// 图库与无 Metal 回退复用源材质或对应着色器渲染的海报。
 struct DynamicWallpaperPoster: View {
   let scene: DynamicWallpaper
 
