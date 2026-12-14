@@ -465,5 +465,152 @@
         }
       }
     }
-  ]
+  ],
+  "still_gallery": {
+    "generator": "OpenAI ImageGen",
+    "date": "2026-12-14",
+    "input_size": [
+      1672,
+      941
+    ],
+    "encoder": "tools/encode_still_gallery.sh",
+    "items": [
+      {
+        "theme": "pine-inlet",
+        "prompt": "Create a single beautiful native desktop wallpaper in landscape 16:9, wide high resolution 1920x1088, edge to edge. Pine Inlet: photographic panoramic blue-hour image of wild dark fir forest wrapping around a misty Norwegian lake. Still low silver-green mist flowing along tree line, natural jade reflections, hand-built cabin with two tiny amber-lit windows partly hidden in the firs near right third. Rich texture, dark nocturne. Art direction: low-key and tranquil, deep tones retaining shadow detail, muted highlights, natural quality like a curated macOS wallpaper. Design for white gauges superimposed later across the picture: avoid bright white areas or direct sun. Keep essential visual interest inside the middle 40 percent vertically, so a center crop to wide 4:1 still works. Entire picture is just the artwork, absolutely no UI, text, marks, presentation frame, people, logos or watermark.",
+        "original_sha256": "96427ceb5cf22ae9a3e717c27e6a35441f59ff4dcbada29b8e218bfa40529a9c",
+        "outputs": [
+          {
+            "file": "strip/pine-inlet-1920x480.webp",
+            "bytes": 117614,
+            "sha256": "838adb451fa413f61eaeb07a93dc89fc17482ee27c4edeb69bda0342dd6d9415"
+          },
+          {
+            "file": "regular/pine-inlet-1920x1088.webp",
+            "bytes": 290166,
+            "sha256": "f29d61f4eaed8d17edbe58896f9f01386e9778e99e8b3a790975038d45f939e6"
+          }
+        ]
+      },
+      {
+        "theme": "red-canyon",
+        "prompt": "Create a single beautiful native desktop wallpaper in landscape 16:9, wide high resolution 1920x1088, edge to edge. Red Canyon: elegant monochromatic fine-art landscape photograph, view from deep inside a narrow carved red sandstone slot canyon, sweeping wave-like rock strata framing a sinuous soft ember-colored reflected glow bending along the right third, wine and dark aubergine shadows, realistic fine grain, no sky. Art direction: low-key and tranquil, deep tones retaining shadow detail, muted highlights, natural quality like a curated macOS wallpaper. Design for white gauges superimposed later across the picture: avoid bright white areas or direct sun. Keep essential visual interest inside the middle 40 percent vertically, so a center crop to wide 4:1 still works. Entire picture is just the artwork, absolutely no UI, text, marks, presentation frame, people, logos or watermark.",
+        "original_sha256": "204f08c209c523c5b2720a980ba4efea7f9385142fb593509c2832bd09dba94f",
+        "outputs": [
+          {
+            "file": "strip/red-canyon-1920x480.webp",
+            "bytes": 106202,
+            "sha256": "1d65c5715302fa716407deb36063f5cf11723b8a43075e2b83c3a191ec490a5e"
+          },
+          {
+            "file": "regular/red-canyon-1920x1088.webp",
+            "bytes": 185084,
+            "sha256": "c6c094ffb6743500cb59f0e06683674b2c6de3d84fb975712dc3f1ce80c5d1ac"
+          }
+        ]
+      },
+      {
+        "theme": "quiet-lanes",
+        "prompt": "Create a single beautiful native desktop wallpaper in landscape 16:9, wide high resolution 1920x1088, edge to edge. Canal Lights: atmospheric twilight photograph of an ancient Jiangnan water town in soft rain. Layered slate-tile rooftops, a single graceful dark stone arch bridge in the right third above a still narrow canal. Tiny warm muted amber lanterns reflected in ink-blue rippling water, wisps of mist, exquisite distant details. No signage. Art direction: low-key and tranquil, deep tones retaining shadow detail, muted highlights, natural quality like a curated macOS wallpaper. Design for white gauges superimposed later across the picture: avoid bright white areas or direct sun. Keep essential visual interest inside the middle 40 percent vertically, so a center crop to wide 4:1 still works. Entire picture is just the artwork, absolutely no UI, text, marks, presentation frame, people, logos or watermark.",
+        "original_sha256": "d3cf365e3d9613e9d712949064d91a49dc0a3106063ce61443c377150ddde760",
+        "outputs": [
+          {
+            "file": "strip/quiet-lanes-1920x480.webp",
+            "bytes": 223618,
+            "sha256": "521d948b70bd41165955f348c4d4d2c1d594a7a89746acee06f2fe8bceb1a47a"
+          },
+          {
+            "file": "regular/quiet-lanes-1920x1088.webp",
+            "bytes": 444578,
+            "sha256": "ecd7657a3e4bec98f2e7e5304bb263c508c688fcb2f52a1838ce3169f151e4ae"
+          }
+        ]
+      },
+      {
+        "theme": "blue-hour",
+        "prompt": "Create a single beautiful native desktop wallpaper in landscape 16:9, wide high resolution 1920x1088, edge to edge. Blue Hour: elegant long-lens photographic panorama of snow ridges slicing through an indigo dusk. A delicate muted alpine rose alpenglow illuminates the jagged edges of an immense off-center snowy summit. Foreground overlapping charcoal silhouettes, airy negative space. Very fine detail, refined and tranquil. Art direction: low-key and tranquil, deep tones retaining shadow detail, muted highlights, natural quality like a curated macOS wallpaper. Design for white gauges superimposed later across the picture: avoid bright white areas or direct sun. Keep essential visual interest inside the middle 40 percent vertically, so a center crop to wide 4:1 still works. Entire picture is just the artwork, absolutely no UI, text, marks, presentation frame, people, logos or watermark.",
+        "original_sha256": "56531c674c2d9c24907dece9702c08aacc5a3ac7d419e56b5f4a939e8bfa3340",
+        "outputs": [
+          {
+            "file": "strip/blue-hour-1920x480.webp",
+            "bytes": 70228,
+            "sha256": "4d682675fa3ab49ee8f349de6de68458f2b979411d656e0f6c3d94a56645f452"
+          },
+          {
+            "file": "regular/blue-hour-1920x1088.webp",
+            "bytes": 100608,
+            "sha256": "4c7d37f27e04cf66ebeb0c6cc099f45dbd59fbb14a713fb916f2f519ad9ed039"
+          }
+        ]
+      },
+      {
+        "theme": "tea-terraces",
+        "prompt": "Create a single beautiful native desktop wallpaper in landscape 16:9, wide high resolution 1920x1088, edge to edge. Tea Terraces: dark fine-art aerial landscape photograph looking across the rhythmic organic contours of emerald tea fields curving along undulating hills at blue hour near Longjing. Single small windswept tree at right of center, thin cloud of soft mist, cool moss green and shadowy petrol tones, no roads. Art direction: low-key and tranquil, deep tones retaining shadow detail, muted highlights, natural quality like a curated macOS wallpaper. Design for white gauges superimposed later across the picture: avoid bright white areas or direct sun. Keep essential visual interest inside the middle 40 percent vertically, so a center crop to wide 4:1 still works. Entire picture is just the artwork, absolutely no UI, text, marks, presentation frame, people, logos or watermark.",
+        "original_sha256": "20dc68459e1bb2204ded34250560a50d15c9824279ed0a7bf3495d28be8e5b4a",
+        "outputs": [
+          {
+            "file": "strip/tea-terraces-1920x480.webp",
+            "bytes": 104408,
+            "sha256": "00373e92ca6f1a9f6fac85d5296c85619f425c18ee0b5cd11dd0fc1401fe12ba"
+          },
+          {
+            "file": "regular/tea-terraces-1920x1088.webp",
+            "bytes": 208360,
+            "sha256": "8d0d2837139930d1e1db5f2bc205decf718843545ba196c5299e537650976623"
+          }
+        ]
+      },
+      {
+        "theme": "silk-dusk",
+        "prompt": "Create a single beautiful native desktop wallpaper in landscape 16:9, wide high resolution 1920x1088, edge to edge. Dusk Silk: high-end minimalist abstract macro photograph of folded dark mulberry silk crepe. One weightless billowing wave of dusky coral bending into dark garnet and midnight plum, dusky peach edge light grazing fine textile fibers, sweeping diagonally across the frame. Soft and tactile, no sparkles, no artificial particle effects. Art direction: low-key and tranquil, deep tones retaining shadow detail, muted highlights, natural quality like a curated macOS wallpaper. Design for white gauges superimposed later across the picture: avoid bright white areas or direct sun. Keep essential visual interest inside the middle 40 percent vertically, so a center crop to wide 4:1 still works. Entire picture is just the artwork, absolutely no UI, text, marks, presentation frame, people, logos or watermark.",
+        "original_sha256": "8e2a61c5d6afd14ccc6389a8576d71379d4d6eb404f6f5769918334a1a3ef793",
+        "outputs": [
+          {
+            "file": "strip/silk-dusk-1920x480.webp",
+            "bytes": 117736,
+            "sha256": "da09efb4f5b8ca67f462bf5c11970b2a5f5ba2d7822d8eff3cdbd291122badb3"
+          },
+          {
+            "file": "regular/silk-dusk-1920x1088.webp",
+            "bytes": 155874,
+            "sha256": "86663228d80847c0042571f717a4fec13b06edc9106c130f8d54464fd8ab54c4"
+          }
+        ]
+      },
+      {
+        "theme": "tidal-sand",
+        "prompt": "Create a single beautiful native desktop wallpaper in landscape 16:9, wide high resolution 1920x1088, edge to edge. Tidal Traces: sublime minimalist aerial fine-art photograph pointing straight down at an Icelandic black volcanic sand beach. One delicate band of teal-blue surf sweeps in a shallow diagonal S-curve across the frame. A lace of muted silver foam, deeply dark basalt sand, rich petrol water, fine texture. No horizon or rocks. Art direction: low-key and tranquil, deep tones retaining shadow detail, muted highlights, natural quality like a curated macOS wallpaper. Design for white gauges superimposed later across the picture: avoid bright white areas or direct sun. Keep essential visual interest inside the middle 40 percent vertically, so a center crop to wide 4:1 still works. Entire picture is just the artwork, absolutely no UI, text, marks, presentation frame, people, logos or watermark.",
+        "original_sha256": "6f1612821dfd692553b47ae572a8b6fb159576a777adb08e700677ae271c77f9",
+        "outputs": [
+          {
+            "file": "strip/tidal-sand-1920x480.webp",
+            "bytes": 168572,
+            "sha256": "67e5e422ee40e3a35d62f7273282c4c6c4dfdd92691025819a37dea765476aa5"
+          },
+          {
+            "file": "regular/tidal-sand-1920x1088.webp",
+            "bytes": 293454,
+            "sha256": "ea4cb4ab13a8ceb879706700ff36f54adaee1ed6eca2efcd0ba00ac427723c9b"
+          }
+        ]
+      },
+      {
+        "theme": "copper-ink",
+        "prompt": "Create a single beautiful native desktop wallpaper in landscape 16:9, wide high resolution 1920x1088, edge to edge. Ink and Copper: exquisite matte black slate and layered ink-wash fine art with fine oxidized bronze leaf, evoking distant mountain ridges. Irregular thin copper veins tracing eroded contours in the lower half, very subtle patina, soft black negative space above, natural mineral grain, Japanese lacquer craftsmanship. Rich graphite, burnt umber, tarnished gold, no glare. Art direction: low-key and tranquil, deep tones retaining shadow detail, muted highlights, natural quality like a curated macOS wallpaper. Design for white gauges superimposed later across the picture: avoid bright white areas or direct sun. Keep essential visual interest inside the middle 40 percent vertically, so a center crop to wide 4:1 still works. Entire picture is just the artwork, absolutely no UI, text, marks, presentation frame, people, logos or watermark.",
+        "original_sha256": "95e74c94c05d53a831df95adb0f911ec3ef4af4cb96ff0d1d2893c5aec7ff6c3",
+        "outputs": [
+          {
+            "file": "strip/copper-ink-1920x480.webp",
+            "bytes": 115340,
+            "sha256": "bda2361a1adb7752308b602c64b4d6493402e1de875fb8c980752ffbc7cc2872"
+          },
+          {
+            "file": "regular/copper-ink-1920x1088.webp",
+            "bytes": 159672,
+            "sha256": "ee98230f1323f9cb0410843ee457bc4722b26e01089507ad05a97437e373c96f"
+          }
+        ]
+      }
+    ]
+  }
 }

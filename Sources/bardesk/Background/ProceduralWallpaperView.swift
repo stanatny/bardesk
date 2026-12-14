@@ -50,7 +50,11 @@ final class ProceduralWallpaperMetalView: MTKView {
   private var cadenceFrames = 0
   private let onUnavailable: (String) -> Void
 
-  init(onUnavailable: @escaping (String) -> Void) {
+  /// 小幅预览保留原始像素，避免半分辨率下的鲸鱼和灯光细节消失。
+  private let preview: Bool
+
+  init(preview: Bool = false, onUnavailable: @escaping (String) -> Void) {
+    self.preview = preview
     self.onUnavailable = onUnavailable
     let device = MTLCreateSystemDefaultDevice()
     super.init(frame: .zero, device: device)
@@ -286,7 +290,7 @@ final class ProceduralWallpaperMetalView: MTKView {
     let scale = window?.backingScaleFactor ?? 1
     let backing = CGSize(width: bounds.width * scale, height: bounds.height * scale)
     guard backing.width > 1, backing.height > 1 else { return }
-    let factor = min(0.5, 1280 / backing.width)
+    let factor = min(preview ? 1 : 0.5, 1280 / backing.width)
     let next = CGSize(
       width: (backing.width * factor).rounded(), height: (backing.height * factor).rounded())
     if drawableSize != next {
@@ -647,7 +651,7 @@ extension ProceduralWallpaperMetalView: MTKViewDelegate {
 }
 
 /// 原有四款的封面沿用底图，其余场景使用着色器生成的海报。
-private enum DynamicWallpaperMaterial {
+enum DynamicWallpaperMaterial {
   static func themeName(for scene: DynamicWallpaper) -> String {
     scene == .drive ? scene.rawValue : texture(for: scene) ?? scene.rawValue
   }

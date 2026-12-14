@@ -55,6 +55,7 @@ enum L10nKey: String, CaseIterable {
     case skinDial, skinMatrix
     case themeSolid, themeAuroraSoft, themeAurora, themeSynthwave, themeChrome, themeNebula, themeAbyss, themeDatastream
     case themeSolarCorona, themeCyberNight, themeArcticGlacier, themeAmethystDust, themeJadeMist, themeCustomImage
+    case themePineInlet, themeRedCanyon, themeQuietLanes, themeBlueHour, themeTeaTerraces, themeSilkDusk, themeTidalSand, themeCopperInk
     case layoutAuto, layoutCompact, layoutRegular
     case presetLite4, presetClassic5, presetDev6, presetWide4x2, presetCustom, customLayoutHint
     case densityFull, densityCompact, densityMinimal, gridChipFormat, layoutColumnsFormat, statusChipFormat
@@ -83,6 +84,15 @@ enum L10nKey: String, CaseIterable {
     case prefsPerDisplayNote, prefsCanvasSection, gridLayoutLabel, canvasAnchorHint, motionThemeSection, motionStatusFormat
     case customMediaCard, customVideoTitle, clearCustomImage, guardSection, guardBody
     case videoChoose, videoClear, videoNone, videoHint, videoUnplayable, videoLoopNote
+    case galleryAll, galleryNew, galleryLandscape, gallerySky
+    case galleryArt, gallerySearch, galleryNoResults, galleryReset
+    case galleryPrevious, galleryNext, galleryCurrent, galleryReveal
+    case galleryRotation, galleryCount, gallerySelectAll, galleryClear
+    case galleryCancel, galleryReplace, galleryClearSearch, galleryRotationAll
+    case galleryRotationCount
+    case previewApply, previewInUse, previewPin, previewPrevious
+    case previewNext, previewPause, previewPlay, previewStartRotation
+    case previewLabel, previewUnavailable, previewAdd, previewRemove
     case slideshowOrder, slideshowSequential, slideshowShuffle, slideshowCustom, slideshowCustomSeconds
     case slideshowTransitionDuration, slideshowTransitionHint, slideshowTransitionSecondsFormat
     case slideshowSection, slideshowOff, slideshow15m, slideshow30m, slideshow1h, slideshowOnWake, slideshowThemes, slideshowAllHint
@@ -176,7 +186,7 @@ struct L10nTable: Equatable {
 
         case .menuPreferences: return "组件布局…"
         case .menuQuit: return "退出 bardesk"
-        case .prefsWindowTitle: return "组件布局"
+        case .prefsWindowTitle: return "设置"
         case .pickerWindowTitle: return "bardesk · 选择要覆盖的屏幕"
         case .pickerTitle: return "bardesk 要覆盖哪块屏幕？"
         case .pickerBody: return "所选屏幕会被记住。断开后隐藏；重新连接后，请从菜单手动显示。"
@@ -189,17 +199,25 @@ struct L10nTable: Equatable {
         case .skinMatrix: return "B · 点阵刻度"
         case .themeSolid: return "素色"
         case .themeAuroraSoft: return "弱极光"
-        case .themeAurora: return "Aurora · 极光"
-        case .themeSynthwave: return "Synthwave · 赛博网格"
-        case .themeChrome: return "Chrome Flow · 液态金属"
-        case .themeNebula: return "Nebula · 星云"
-        case .themeAbyss: return "Abyss · 深海荧光"
-        case .themeDatastream: return "Datastream · 数据流"
-        case .themeSolarCorona: return "Solar Corona · 熔岩日冕"
-        case .themeCyberNight: return "Cyber Night · 赛博霓虹夜"
-        case .themeArcticGlacier: return "Arctic Glacier · 极地冰川"
-        case .themeAmethystDust: return "Amethyst Dust · 紫晶星尘"
-        case .themeJadeMist: return "Jade Mist · 翡翠光雾"
+        case .themeAurora: return "极光"
+        case .themeSynthwave: return "赛博网格"
+        case .themeChrome: return "液态金属"
+        case .themeNebula: return "星云"
+        case .themeAbyss: return "深海荧光"
+        case .themeDatastream: return "数据流"
+        case .themeSolarCorona: return "熔岩日冕"
+        case .themeCyberNight: return "赛博霓虹夜"
+        case .themeArcticGlacier: return "极地冰川"
+        case .themeAmethystDust: return "紫晶星尘"
+        case .themeJadeMist: return "翡翠光雾"
+        case .themePineInlet: return "松湾"
+        case .themeRedCanyon: return "赤峡"
+        case .themeQuietLanes: return "水巷"
+        case .themeBlueHour: return "蓝调山脊"
+        case .themeTeaTerraces: return "茶山"
+        case .themeSilkDusk: return "暮绸"
+        case .themeTidalSand: return "潮痕"
+        case .themeCopperInk: return "墨金"
         case .themeCustomImage: return "自定义图片"
         case .layoutAuto: return "自动"
         case .layoutCompact: return "紧凑（长条屏）"
@@ -376,6 +394,39 @@ struct L10nTable: Equatable {
         case .guardBody: return "老板键隐藏 / 锁屏自动静帧；低电量自动切静态"
         case .slideshowSection: return "自动切换背景"
         case .menuAutoSwitch: return "自动切换"
+        case .galleryAll: return "全部"
+        case .galleryNew: return "新增"
+        case .galleryLandscape: return "风景"
+        case .gallerySky: return "星空"
+        case .galleryArt: return "光影"
+        case .gallerySearch: return "搜索壁纸"
+        case .galleryNoResults: return "没有匹配的壁纸"
+        case .galleryReset: return "清除筛选"
+        case .galleryPrevious: return "上一页"
+        case .galleryNext: return "下一页"
+        case .galleryCurrent: return "当前 · %@"
+        case .galleryReveal: return "定位当前壁纸"
+        case .galleryRotation: return "轮播选图"
+        case .galleryCount: return "已选 %d / %d"
+        case .gallerySelectAll: return "全选"
+        case .galleryClear: return "清空"
+        case .galleryCancel: return "取消"
+        case .galleryReplace: return "更换…"
+        case .galleryClearSearch: return "清除搜索"
+        case .galleryRotationAll: return "全部 %d 张"
+        case .galleryRotationCount: return "%d 张"
+        case .previewApply: return "设为壁纸"
+        case .previewInUse: return "使用中"
+        case .previewPin: return "固定此张"
+        case .previewPrevious: return "上一款"
+        case .previewNext: return "下一款"
+        case .previewPause: return "暂停预览"
+        case .previewPlay: return "播放预览"
+        case .previewStartRotation: return "开启轮播"
+        case .previewLabel: return "预览"
+        case .previewUnavailable: return "静态预览"
+        case .previewAdd: return "加入轮播"
+        case .previewRemove: return "移出轮播"
         case .slideshowOrder: return "切换顺序"
         case .slideshowSequential: return "顺序"
         case .slideshowShuffle: return "随机"
@@ -496,7 +547,7 @@ struct L10nTable: Equatable {
 
         case .menuPreferences: return "Widget Layout…"
         case .menuQuit: return "Quit bardesk"
-        case .prefsWindowTitle: return "Widget Layout"
+        case .prefsWindowTitle: return "Settings"
         case .pickerWindowTitle: return "bardesk · Choose the Screen to Cover"
         case .pickerTitle: return "Which screen should bardesk cover?"
         case .pickerBody: return "Your screen is remembered. Disconnecting hides bardesk; reconnecting keeps it hidden until you choose Show."
@@ -520,6 +571,14 @@ struct L10nTable: Equatable {
         case .themeArcticGlacier: return "Arctic Glacier"
         case .themeAmethystDust: return "Amethyst Dust"
         case .themeJadeMist: return "Jade Mist"
+        case .themePineInlet: return "Pine Inlet"
+        case .themeRedCanyon: return "Red Canyon"
+        case .themeQuietLanes: return "Canal Lights"
+        case .themeBlueHour: return "Blue Hour"
+        case .themeTeaTerraces: return "Tea Terraces"
+        case .themeSilkDusk: return "Dusk Silk"
+        case .themeTidalSand: return "Tidal Traces"
+        case .themeCopperInk: return "Ink & Copper"
         case .themeCustomImage: return "Custom image"
         case .layoutAuto: return "Auto"
         case .layoutCompact: return "Compact (strip)"
@@ -696,6 +755,39 @@ struct L10nTable: Equatable {
         case .guardBody: return "Hidden or locked: rendering pauses. On low power: falls back to still."
         case .slideshowSection: return "Auto-switch backgrounds"
         case .menuAutoSwitch: return "Auto-switch"
+        case .galleryAll: return "All"
+        case .galleryNew: return "New"
+        case .galleryLandscape: return "Scenery"
+        case .gallerySky: return "Sky"
+        case .galleryArt: return "Art"
+        case .gallerySearch: return "Search wallpapers"
+        case .galleryNoResults: return "No matching wallpapers"
+        case .galleryReset: return "Reset filters"
+        case .galleryPrevious: return "Previous page"
+        case .galleryNext: return "Next page"
+        case .galleryCurrent: return "Current · %@"
+        case .galleryReveal: return "Show current wallpaper"
+        case .galleryRotation: return "Edit rotation"
+        case .galleryCount: return "%d of %d selected"
+        case .gallerySelectAll: return "Select all"
+        case .galleryClear: return "Clear all"
+        case .galleryCancel: return "Cancel"
+        case .galleryReplace: return "Replace…"
+        case .galleryClearSearch: return "Clear search"
+        case .galleryRotationAll: return "All %d"
+        case .galleryRotationCount: return "%d selected"
+        case .previewApply: return "Set wallpaper"
+        case .previewInUse: return "In use"
+        case .previewPin: return "Pin wallpaper"
+        case .previewPrevious: return "Previous wallpaper"
+        case .previewNext: return "Next wallpaper"
+        case .previewPause: return "Pause preview"
+        case .previewPlay: return "Play preview"
+        case .previewStartRotation: return "Start rotation"
+        case .previewLabel: return "Preview"
+        case .previewUnavailable: return "Still preview"
+        case .previewAdd: return "Add to rotation"
+        case .previewRemove: return "Remove from rotation"
         case .slideshowOrder: return "Order"
         case .slideshowSequential: return "Sequential"
         case .slideshowShuffle: return "Shuffle"
@@ -869,6 +961,14 @@ extension BackgroundTheme {
         case .arcticGlacier: return t.t(.themeArcticGlacier)
         case .amethystDust: return t.t(.themeAmethystDust)
         case .jadeMist: return t.t(.themeJadeMist)
+        case .pineInlet: return t.t(.themePineInlet)
+        case .redCanyon: return t.t(.themeRedCanyon)
+        case .quietLanes: return t.t(.themeQuietLanes)
+        case .blueHour: return t.t(.themeBlueHour)
+        case .teaTerraces: return t.t(.themeTeaTerraces)
+        case .silkDusk: return t.t(.themeSilkDusk)
+        case .tidalSand: return t.t(.themeTidalSand)
+        case .copperInk: return t.t(.themeCopperInk)
         case .customImage: return t.t(.themeCustomImage)
         }
     }

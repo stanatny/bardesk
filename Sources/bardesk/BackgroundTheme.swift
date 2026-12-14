@@ -40,6 +40,15 @@ enum BackgroundTheme: String, CaseIterable, Identifiable {
     case arcticGlacier = "arctic-glacier"
     case amethystDust = "amethyst-dust"
     case jadeMist = "jade-mist"
+    // 在原有十二款之后追加，保留旧档的顺序轮播次序。
+    case pineInlet = "pine-inlet"
+    case redCanyon = "red-canyon"
+    case quietLanes = "quiet-lanes"
+    case blueHour = "blue-hour"
+    case teaTerraces = "tea-terraces"
+    case silkDusk = "silk-dusk"
+    case tidalSand = "tidal-sand"
+    case copperInk = "copper-ink"
     /// 用户导入的本地图片（适配档里的 `customImage`）；没有选过图片时不可选
     case customImage = "custom-image"
     var id: String { rawValue }
@@ -50,7 +59,7 @@ enum BackgroundTheme: String, CaseIterable, Identifiable {
     /// v0.2.0 新增的五套
     static let addedInV02: [BackgroundTheme] = [.solarCorona, .cyberNight, .arcticGlacier, .amethystDust, .jadeMist]
 
-    /// 12 套内置主题图（不含素色与自定义图片）；枚举顺序即菜单、主题画廊与轮播的顺序
+    /// 内置主题图（不含素色与自定义图片）。枚举顺序即默认轮播顺序。
     static let imageThemes: [BackgroundTheme] = allCases.filter { $0 != .solid && $0 != .customImage }
 
     /// 菜单与画廊里列出的主题：素色、内置主题，以及（选过图片时的）自定义图片
@@ -85,6 +94,14 @@ enum BackgroundTheme: String, CaseIterable, Identifiable {
         case .arcticGlacier: return MotionPalette(band: .ice, counter: .teal, glow: .cyan)
         case .amethystDust: return MotionPalette(band: .lavender, counter: .violet, glow: .magenta)
         case .jadeMist: return MotionPalette(band: .emerald, counter: .teal, glow: .emerald)
+        case .pineInlet: return MotionPalette(band: .teal, counter: .steel, glow: .emerald)
+        case .redCanyon: return MotionPalette(band: .ember, counter: .gold, glow: .indigo)
+        case .quietLanes: return MotionPalette(band: .gold, counter: .indigo, glow: .ember)
+        case .blueHour: return MotionPalette(band: .indigo, counter: .ice, glow: .lavender)
+        case .teaTerraces: return MotionPalette(band: .emerald, counter: .gold, glow: .teal)
+        case .silkDusk: return MotionPalette(band: .magenta, counter: .lavender, glow: .ember)
+        case .tidalSand: return MotionPalette(band: .teal, counter: .gold, glow: .ice)
+        case .copperInk: return MotionPalette(band: .gold, counter: .steel, glow: .ember)
         case .customImage: return MotionPalette(band: .teal, counter: .steel, glow: .indigo)
         }
     }

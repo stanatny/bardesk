@@ -203,7 +203,7 @@ struct BackgroundMotionPolicyTests {
         let all = BackgroundPolicy.carouselThemes(selected: [])
         #expect(all == BackgroundTheme.imageThemes)
         #expect(!all.contains(.solid))
-        #expect(all.count == 12)
+        #expect(all.count == 20)
         #expect(BackgroundTheme.addedInV02.allSatisfy { all.contains($0) })
         let picked = BackgroundPolicy.carouselThemes(selected: ["nebula", "solid", "unknown", "aurora", "nebula"])
         #expect(picked == [.aurora, .nebula])
@@ -482,20 +482,63 @@ struct BackgroundMotionPolicyTests {
         #expect(decoded == profile)
     }
 
-    @Test("主题枚举：素色、12 套内置主题图加自定义图片，资源按 webp / png 两种编码查找")
+    @Test("主题枚举：素色、20 套内置主题图和自定义图片，中英文名称各自唯一")
     func themeCatalog() {
-        #expect(BackgroundTheme.allCases.count == 14)
+        #expect(BackgroundTheme.allCases.count == 22)
         #expect(BackgroundTheme.addedInV02.count == 5)
         // 菜单与画廊：没有自定义图片时不列「自定义图片」，选过之后才列出；自定义图片不参与轮播
         #expect(!BackgroundTheme.pickerThemes(hasCustomImage: false).contains(.customImage))
         #expect(BackgroundTheme.pickerThemes(hasCustomImage: true).last == .customImage)
         #expect(!BackgroundTheme.imageThemes.contains(.customImage))
         #expect(BackdropImageStore.resourceURL(for: BackgroundTheme.customImage.rawValue, regular: false) == nil)
-        for theme in BackgroundTheme.addedInV02 {
-            #expect(BackdropImageStore.resourceURL(for: theme.rawValue, regular: false) != nil, "missing strip for \(theme.rawValue)")
-            #expect(BackdropImageStore.resourceURL(for: theme.rawValue, regular: true) != nil, "missing regular for \(theme.rawValue)")
+        let zh = L10nTable(lang: .zhHans)
+        let en = L10nTable(lang: .en)
+        let themes = BackgroundTheme.imageThemes
+        for table in [zh, en] {
+            let titles = themes.map { $0.title(table) }
+            #expect(Set(titles).count == themes.count)
+            #expect(!titles.contains(""))
         }
+        #expect(themes.allSatisfy { $0.title(zh) != $0.title(en) })
         #expect(BackdropImageStore.resourceURL(for: BackgroundTheme.solid.rawValue, regular: false) == nil)
+    }
+
+    @Test("静态图库扩充保留原顺序和显式子集，新图支持单选和按目录轮播")
+    func expandedStillSelections() throws {
+        let original = [
+            "aurora-soft", "aurora", "synthwave", "chrome", "nebula", "abyss", "datastream",
+            "solar-corona", "cyber-night", "arctic-glacier", "amethyst-dust", "jade-mist",
+        ]
+        let added = [
+            "pine-inlet", "red-canyon", "quiet-lanes", "blue-hour",
+            "tea-terraces", "silk-dusk", "tidal-sand", "copper-ink",
+        ]
+        #expect(BackgroundPolicy.wallpaperIDs(kind: .still, selected: []) == original + added)
+        #expect(BackgroundPolicy.wallpaperIDs(kind: .still, selected: original) == original)
+        let mixed = ["copper-ink", "jade-mist", "pine-inlet", "dynamic-ocean"]
+        #expect(BackgroundPolicy.wallpaperIDs(kind: .still, selected: mixed) == ["jade-mist", "pine-inlet", "copper-ink"])
+        for id in added {
+            let theme = try #require(BackgroundTheme(rawValue: id))
+            var profile = DisplayProfile()
+            profile.slideshow = SlideshowConfig(interval: .hourly, themes: original)
+            profile.selectStillWallpaper(theme)
+            let restored = try JSONDecoder().decode(DisplayProfile.self, from: JSONEncoder().encode(profile))
+            #expect(restored.activeWallpaperID == id)
+            #expect(restored.slideshow.interval == .off)
+            #expect(restored.slideshow.themes == original)
+        }
+    }
+
+    @Test("每张静态壁纸的长条与常规资源都能解码，宽屏不得回退到长条")
+    func stillWallpaperAssets() throws {
+        for theme in BackgroundTheme.imageThemes {
+            for regular in [false, true] {
+                let url = try #require(BackdropImageStore.resourceURL(for: theme.id, regular: regular))
+                let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+                let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+                #expect(image.width == 1920 && image.height == (regular ? 1088 : 480), "\(url.lastPathComponent)")
+            }
+        }
     }
 
     @Test("cover 裁切：只取窗口显示到的居中区域，解码不放大原图")

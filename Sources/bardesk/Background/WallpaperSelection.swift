@@ -14,10 +14,21 @@ extension DisplayProfile {
         if wasActive { activeSlideshow.interval = .off }
         else {
             activeSlideshow.resume()
-            // 素色、自定义图或子集外的当前图立即进入轮播目录，避免开启后长时间没有反馈。
-            let sequence = BackgroundPolicy.wallpaperIDs(kind: kind, selected: activeSlideshow.themes)
-            if !sequence.contains(activeWallpaperID), let first = sequence.first { activeWallpaperID = first }
+            alignWallpaperToRotation()
         }
+    }
+
+    /// 仅在轮播已开启时应用新范围。编辑已暂停的列表不改变当前固定壁纸。
+    mutating func alignWallpaperToRotation() {
+        guard isAutoSwitching(wallpaperKind) else { return }
+        let sequence = BackgroundPolicy.wallpaperIDs(kind: wallpaperKind, selected: activeSlideshow.themes)
+        if !sequence.contains(activeWallpaperID), let first = sequence.first { activeWallpaperID = first }
+    }
+
+    /// 浏览另一类时可先保存该类的轮播范围，不触发桌面切换。
+    mutating func saveRotation(_ ids: [String], for kind: WallpaperKind) {
+        if kind == .dynamic { dynamicSlideshow.themes = ids } else { slideshow.themes = ids }
+        if kind == wallpaperKind { alignWallpaperToRotation() }
     }
 
     /// 手动选择固定壁纸只暂停本类轮播，保留顺序、间隔、子集和过渡时长。

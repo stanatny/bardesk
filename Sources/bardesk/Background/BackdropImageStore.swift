@@ -25,11 +25,38 @@ enum BackdropImageStore {
         return cache
     }()
 
+    /// 图库单独缓存，浏览缩略图时不淘汰仪表盘正在使用的背景。
+    private static let thumbnails: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.totalCostLimit = 8 * 1024 * 1024
+        cache.countLimit = 32
+        cache.name = "bardesk.backdrop.thumbnails"
+        return cache
+    }()
+
+    private static let thumbnailLock = NSLock()
+
     /// 尺寸量化步长（点）：拖动缩放窗口时每变化一步才重新解码一次
     private static let sizeStep: CGFloat = 64
 
     static func clear() {
         cache.removeAllObjects()
+        thumbnailLock.withLock { thumbnails.removeAllObjects() }
+    }
+
+    /// 内置图库使用固定的两倍分辨率。命中时直接返回，未命中时串行降采样，避免多张图同时解码。
+    static func thumbnail(theme: String, regular: Bool) -> CGImage? {
+        let key = "\(theme)|\(regular ? "r" : "c")" as NSString
+        if let cached = thumbnails.object(forKey: key) { return cached }
+        return thumbnailLock.withLock {
+            if let cached = thumbnails.object(forKey: key) { return cached }
+            let viewport = CGSize(width: 165, height: 82)
+            guard let image = decode(theme: theme, viewport: viewport, scale: 2, regular: regular) else {
+                return nil
+            }
+            thumbnails.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
+            return image
+        }
     }
 
     /// 主题资源地址：长条 / 宽屏图各有 png 与 webp 两种编码，按主题名依次查找。
