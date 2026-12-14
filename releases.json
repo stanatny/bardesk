@@ -28,30 +28,30 @@
     ]
   },
   {
-    "tag_name": "v0.2.2-alpha.2",
+    "tag_name": "v0.2.2-alpha.3",
     "draft": false,
     "prerelease": true,
-    "body": "## Ten dynamic wallpapers\n\nOpen **Background → Dynamic wallpapers** to try six new scenes alongside the original four.\n\n- **Mistbound** and **Koi Pond** bring drifting mountain mist and swimming koi to the dashboard.\n- **Neon Rain** follows raindrops on a window above city lights. **Prismatic Silk** unfolds in shifting bands of light.\n- **Moonwell Oasis** moves from sunrise to moonlight over a desert town in 72 seconds at normal speed. Thin clouds soften the sun and water reflections so the gauges stay readable.\n- **Moonlit Beacon** sweeps a lighthouse beam across the night coast.\n\nYour existing wallpaper choice and custom rotation list are preserved. To include new scenes in a custom rotation, select them under **Motion & Auto-switch…**. This build includes Alpha 1's screen controls and optional launch at login.\n\n## Install or update\n\n- **Already on v0.2.2-alpha.1?** Choose **Check for update** and confirm **Download and install**.\n- **On stable v0.2.1?** Stable installations only offer stable updates. To try this preview, quit bardesk, open the DMG below, and drag bardesk.app into Applications.\n- Requires Apple Silicon and macOS 14 or later. This build uses ad-hoc signing. If macOS blocks the first launch, verify that you downloaded the app from this release, then open **System Settings → Privacy & Security → Open Anyway** and confirm **Open**.\n\nTo check the DMG, put its matching checksum file in the same folder and run\n\n```sh\nshasum -a 256 -c bardesk-0.2.2-alpha.2-macOS-arm64.dmg.sha256\n```\n",
+    "body": "## A new wallpaper gallery\n\nOpen **Background & Screen** in Settings to browse 20 still wallpapers and 10 dynamic scenes.\n\n- **Eight new stills** include Pine Inlet, Red Canyon, Canal Lights, Blue Hour, Tea Terraces, Dusk Silk, Tidal Traces, and Ink & Copper. Each comes in two crops for strip and regular displays.\n- **Preview before applying.** Select a dynamic scene to play it in the wide preview. Pause or step through the filtered results, then choose **Set wallpaper** to change the dashboard. Still images apply with one click.\n- **Find a favorite** by category or by searching in English or Chinese. Jump back to the current wallpaper at any time.\n- **Edit rotation** keeps your selections while you search or change pages. Save or cancel your edits. Your existing custom lists stay intact, and an unrestricted still rotation includes all eight new images.\n\n## Install or update\n\n- From v0.2.2-alpha.2, choose **Check for update** and confirm **Download and install**.\n- Stable installations only offer stable updates. To try this Alpha from stable v0.2.1, quit bardesk, open the DMG below, and drag bardesk.app into Applications.\n- Requires Apple Silicon and macOS 14 or later. This build uses ad-hoc signing. If macOS blocks the first launch, verify the download and open **System Settings → Privacy & Security → Open Anyway**, then confirm **Open**.\n\nTo verify the DMG, place its matching checksum file in the same folder and run\n\n```sh\nshasum -a 256 -c bardesk-0.2.2-alpha.3-macOS-arm64.dmg.sha256\n```\n",
     "assets": [
       {
-        "name": "bardesk-0.2.2-alpha.2-macOS-arm64.dmg",
-        "size": 25000960,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.2/bardesk-0.2.2-alpha.2-macOS-arm64.dmg"
+        "name": "bardesk-0.2.2-alpha.3-macOS-arm64.dmg",
+        "size": 27952640,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.3/bardesk-0.2.2-alpha.3-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.2-alpha.2-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.2-alpha.3-macOS-arm64.dmg.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.2/bardesk-0.2.2-alpha.2-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.3/bardesk-0.2.2-alpha.3-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.2-alpha.2-macOS-arm64.zip",
-        "size": 23308144,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.2/bardesk-0.2.2-alpha.2-macOS-arm64.zip"
+        "name": "bardesk-0.2.2-alpha.3-macOS-arm64.zip",
+        "size": 26265291,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.3/bardesk-0.2.2-alpha.3-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.2-alpha.2-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.2-alpha.3-macOS-arm64.zip.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.2/bardesk-0.2.2-alpha.2-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2-alpha.3/bardesk-0.2.2-alpha.3-macOS-arm64.zip.sha256"
       }
     ]
   }
