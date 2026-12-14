@@ -1,29 +1,29 @@
 [
   {
-    "tag_name": "v0.2.1",
+    "tag_name": "v0.2.2",
     "draft": false,
     "prerelease": false,
-    "body": "## Compact widgets and clearer updates\n\nThis stable release carries the dashboard and update behavior approved in v0.2.1-alpha.4.\n\n- Eight widgets, with Power History integrated into Thermals & Power. Its 30-second trend stays inside the dial; the widget defaults to one column and preserves saved two-column settings.\n- Charts are balanced against the clock's visible size, with an optical adjustment for the open CPU fan. Portrait layouts constrain the grid and reduce redundant labels.\n- Clock colons are vertically centered with clearer spacing, including the regular-layout header.\n- Manual update checks show progress, current / available versions and errors. A verified fallback catalogue handles failed API requests. Download and installation require confirmation.\n- Stable installations only offer newer stable releases. Alpha.4 can offer this stable release and explains that future checks will then follow the stable channel.\n\n## Install or update\n\nStable v0.2.0 users can choose **Check for update** and then use the update entry in the menu. Its older checker reports status in **General**. v0.2.1-alpha.4 users can choose **Check for update → Download and install**; after restart, About should show **0.2.1**.\n\nEarlier v0.2.1 Alphas (1–3) only offer Alpha releases. To move directly to stable, quit bardesk and install this DMG manually once. v0.1.x users also need a manual installation.\n\nFor a first install, open the macOS arm64 DMG, drag bardesk.app into Applications and open the installed copy. The app uses ad-hoc signing. If macOS blocks first launch, try opening it once, then use **System Settings → Privacy & Security → Open Anyway** and confirm **Open**.\n\nRequires Apple Silicon and macOS 14 or later. English and Chinese installation and update steps are in the README.\n\n```sh\nshasum -a 256 -c bardesk-0.2.1-macOS-arm64.dmg.sha256\n```\n",
+    "body": "## What's new in bardesk 0.2.2\n\n- **Preview wallpapers before applying.** Browse 20 still wallpapers and 10 dynamic scenes under **Settings → Background & Screen**. Search, filter and page through results without changing your display. Select **Set wallpaper** to apply your choice. The Background menu still offers quick switching.\n- **Manage each rotation separately.** Edit a selection across pages, choose shuffle or sequential playback, and adjust the still-image crossfade. Pinning a wallpaper keeps your rotation list for later.\n- **Get to settings faster.** Settings (⌘,) opens on General, followed by Widget Layout and Background & Screen. Launch at login is opt-in.\n- **Reconnect displays on your terms.** Screens puts Reselect Screen first. The picker stays above the dashboard. Disconnecting the selected display hides the dashboard. Reconnecting restores the selection unless you chose another display, and the dashboard stays hidden until you show it.\n- **Read power and battery status at a glance.** Thermals & Power shows the last 30 seconds of system power, with the newest reading on the right. The battery gauge uses a plug for external power without charging, a bolt for charging, a down arrow for battery power and a full battery icon for a completed charge.\n\n## Install or update\n\nOn v0.2.1 or any v0.2.2 Alpha, choose **Check for update** and confirm **Download and install**. Updating from Alpha moves you to the stable channel. Stable builds only offer newer stable releases.\n\nFor a new installation, download the DMG and drag bardesk.app to Applications. A ZIP is also available. Requires an Apple Silicon Mac running macOS 14 or later. The app is ad-hoc signed and has not been notarized. If macOS blocks first launch, verify your download before using **System Settings → Privacy & Security → Open Anyway**.\n\nTo check the downloaded DMG, save its matching checksum file in the same folder and run\n\n```sh\nshasum -a 256 -c bardesk-0.2.2-macOS-arm64.dmg.sha256\n```\n",
     "assets": [
       {
-        "name": "bardesk-0.2.1-macOS-arm64.dmg",
-        "size": 24037888,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.dmg"
+        "name": "bardesk-0.2.2-macOS-arm64.dmg",
+        "size": 27974144,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2/bardesk-0.2.2-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.1-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.2-macOS-arm64.dmg.sha256",
         "size": 96,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2/bardesk-0.2.2-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.1-macOS-arm64.zip",
-        "size": 22349058,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.zip"
+        "name": "bardesk-0.2.2-macOS-arm64.zip",
+        "size": 26284767,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2/bardesk-0.2.2-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.1-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.2-macOS-arm64.zip.sha256",
         "size": 96,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.1/bardesk-0.2.1-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2/bardesk-0.2.2-macOS-arm64.zip.sha256"
       }
     ]
   },
