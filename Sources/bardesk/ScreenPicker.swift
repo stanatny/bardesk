@@ -1,10 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// 首次启动 / 目标屏消失时的选屏面板：列出所有屏幕，悬停时在对应屏上闪一下色块，点击选中并记住
+/// 首次启动或用户主动请求时显示；断屏不会强制弹出。
 @MainActor
 final class ScreenPickerCoordinator: NSObject {
+    static let presentationLevel = NSWindow.Level(rawValue: DashboardWindow.pinnedLevel.rawValue + 2)
+    static let flashLevel = NSWindow.Level(rawValue: DashboardWindow.pinnedLevel.rawValue + 1)
     private var window: NSWindow?
+    private var coveredDisplayID: CGDirectDisplayID?
+    var presentedWindow: NSWindow? { window }
     private let onSelect: (NSScreen) -> Void
     private var flash: FlashWindow?
     /// 当前界面语言（随偏好即时更新）
@@ -22,40 +26,59 @@ final class ScreenPickerCoordinator: NSObject {
         window?.title = table.t(.pickerWindowTitle)
     }
 
-    func show(screens: [NSScreen], recommended: NSScreen?) {
+    func show(screens: [NSScreen], recommended: NSScreen?, coveredDisplayID: CGDirectDisplayID? = nil) {
+        self.coveredDisplayID = coveredDisplayID
+        configure(screens: screens, recommended: recommended)
+        guard let window, !screens.isEmpty else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        Log.info("screen picker presented level=\(window.level.rawValue) frame=\(NSStringFromRect(window.frame))")
+    }
+
+    /// 清单变化时只刷新已打开的面板，不抢焦点、不自动打开。
+    func refresh(screens: [NSScreen], recommended: NSScreen?) {
+        guard window?.isVisible == true else { return }
+        configure(screens: screens, recommended: recommended)
+    }
+
+    private func configure(screens: [NSScreen], recommended: NSScreen?) {
+        guard let id = ScreenPickerPlacement.preferredDisplayID(available: screens.map(\.displayID),
+                                                               main: NSScreen.main?.displayID, covered: coveredDisplayID),
+              let screen = screens.first(where: { $0.displayID == id }) else {
+            hide()
+            return
+        }
         let view = ScreenPickerView(
             screens: screens,
             recommended: recommended,
             onHover: { [weak self] screen in self?.flash(screen, briefly: true) },
             onSelect: { [weak self] screen in
-                self?.window?.close()
+                self?.hide()
                 self?.onSelect(screen)
             }
-        )
-        .environment(\.l10n, table)
+        ).environment(\.l10n, table)
         let height = max(240, 128 + 78 * CGFloat(screens.count))
         if window == nil {
-            let w = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 500, height: height),
-                styleMask: [.titled, .closable],
-                backing: .buffered,
-                defer: false
-            )
-            w.title = table.t(.pickerWindowTitle)
-            w.contentView = NSHostingView(rootView: view)
-            w.center()
-            w.isReleasedWhenClosed = false
-            window = w
-        } else {
-            window?.contentView = NSHostingView(rootView: view)
-            window?.setContentSize(NSSize(width: 500, height: height))
-            window?.title = table.t(.pickerWindowTitle)
+            let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: height),
+                                 styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            panel.isReleasedWhenClosed = false
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            window = panel
         }
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
+        guard let window else { return }
+        window.level = Self.presentationLevel
+        window.title = table.t(.pickerWindowTitle)
+        window.contentView = NSHostingView(rootView: view)
+        let desired = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: 500, height: height)).size
+        window.setFrame(ScreenPickerPlacement.frame(windowSize: desired, visibleFrame: screen.visibleFrame), display: true)
     }
 
-    func hide() { window?.close() }
+    func hide() {
+        flash?.orderOut(nil)
+        flash = nil
+        window?.orderOut(nil)
+    }
 
     /// 在指定屏上闪一下色块，帮助用户确认是哪一块
     func flash(_ screen: NSScreen, briefly: Bool) {
@@ -72,7 +95,7 @@ final class ScreenPickerCoordinator: NSObject {
 final class FlashWindow: NSWindow {
     init(screen: NSScreen) {
         super.init(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        level = .statusBar   // 略低于 bardesk 置顶层，高于普通窗口
+        level = ScreenPickerCoordinator.flashLevel
         isOpaque = false
         backgroundColor = .clear
         ignoresMouseEvents = true
@@ -100,16 +123,19 @@ struct ScreenPickerView: View {
             Text(l10n.t(.pickerBody))
                 .font(.caption)
                 .foregroundColor(.secondary)
-            ForEach(screens, id: \.displayID) { screen in
-                ScreenRow(
-                    screen: screen,
-                    isRecommended: screen == recommended,
-                    isMain: screen == NSScreen.main,
-                    onHover: { onHover(screen) },
-                    onSelect: { onSelect(screen) }
-                )
+            ScrollView {
+                VStack(spacing: 8) {
+                    ForEach(screens, id: \.displayID) { screen in
+                        ScreenRow(
+                            screen: screen,
+                            isRecommended: screen == recommended,
+                            isMain: screen == NSScreen.main,
+                            onHover: { onHover(screen) },
+                            onSelect: { onSelect(screen) }
+                        )
+                    }
+                }
             }
-            Spacer(minLength: 0)
         }
         .padding(20)
     }

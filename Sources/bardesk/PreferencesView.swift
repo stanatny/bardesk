@@ -434,8 +434,12 @@ private struct GeneralTab: View {
                     get: { settings.launchAtLogin },
                     set: { settings.setLaunchAtLogin($0) }
                 ))
+                .onAppear { settings.refreshLaunchAtLogin() }
                 if let message = settings.launchAtLoginMessage {
                     Text(message).font(.caption).foregroundColor(.orange)
+                    Button(l10n.t(.launchAtLoginOpenSettings)) {
+                        settings.openLoginItemSettings()
+                    }
                 }
                 Picker(l10n.t(.refreshInterval), selection: $settings.refreshInterval) {
                     Text(l10n.f(.secondsFormat, 1)).tag(1.0)

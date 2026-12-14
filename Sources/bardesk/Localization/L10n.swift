@@ -100,6 +100,7 @@ enum L10nKey: String, CaseIterable {
     case canvasSize, canvasFullScreen, canvasCustom, canvasWidth, canvasHeight, canvasAnchor, canvasOffsetX, canvasOffsetY, canvasCornerRadius
     case unlockWindow, lockWindow, unlockHint, pxUnit
     case keepOnTop, launchAtLogin, launchAtLoginHint, refreshInterval, secondsFormat
+    case launchAtLoginApprovalRequired, launchAtLoginOpenSettings, launchAtLoginFailed
     case networkTile, networkAuto, networkStatusOnly, netLiveSuffix, netUploadFormat
     case languageLabel, langSystem
     case hotkeySection, hotkeyBossKey, hotkeyTaken, hotkeyHint
@@ -171,7 +172,7 @@ struct L10nTable: Equatable {
         case .prefsWindowTitle: return "组件布局"
         case .pickerWindowTitle: return "bardesk · 选择要覆盖的屏幕"
         case .pickerTitle: return "bardesk 要覆盖哪块屏幕？"
-        case .pickerBody: return "选择后 bardesk 会记住这块屏；只有它被移除时才会再次询问。"
+        case .pickerBody: return "所选屏幕会被记住。断开后隐藏；重新连接后，请从菜单手动显示。"
         case .pickerMain: return "主屏"
         case .pickerRecommended: return "推荐 · 长条屏"
         case .pickerPoints: return "%d × %d 点"
@@ -309,6 +310,9 @@ struct L10nTable: Equatable {
         case .keepOnTop: return "保持置顶（盖住菜单栏与其他应用）"
         case .launchAtLogin: return "开机启动"
         case .launchAtLoginHint: return "需安装到 /Applications 后方可启用开机启动"
+        case .launchAtLoginApprovalRequired: return "请在「系统设置 → 通用 → 登录项」中允许 bardesk。"
+        case .launchAtLoginOpenSettings: return "打开登录项设置"
+        case .launchAtLoginFailed: return "无法修改开机启动。请确认应用已放入「应用程序」，并检查系统登录项设置。"
         case .refreshInterval: return "刷新间隔"
         case .secondsFormat: return "%d 秒"
         case .networkTile: return "网络格显示"
@@ -482,7 +486,7 @@ struct L10nTable: Equatable {
         case .prefsWindowTitle: return "Widget Layout"
         case .pickerWindowTitle: return "bardesk · Choose the Screen to Cover"
         case .pickerTitle: return "Which screen should bardesk cover?"
-        case .pickerBody: return "bardesk remembers this screen and only asks again when it is removed."
+        case .pickerBody: return "Your screen is remembered. Disconnecting hides bardesk; reconnecting keeps it hidden until you choose Show."
         case .pickerMain: return "Main"
         case .pickerRecommended: return "Recommended · strip"
         case .pickerPoints: return "%d × %d pt"
@@ -620,6 +624,9 @@ struct L10nTable: Equatable {
         case .keepOnTop: return "Keep on top (cover the menu bar and other apps)"
         case .launchAtLogin: return "Launch at login"
         case .launchAtLoginHint: return "Install to /Applications to enable launch at login"
+        case .launchAtLoginApprovalRequired: return "Allow bardesk in System Settings → General → Login Items."
+        case .launchAtLoginOpenSettings: return "Open Login Items"
+        case .launchAtLoginFailed: return "Could not change launch at login. Move bardesk to Applications and check Login Items in System Settings."
         case .refreshInterval: return "Refresh interval"
         case .secondsFormat: return "%d s"
         case .networkTile: return "Network tile"

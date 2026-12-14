@@ -10,7 +10,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusMenu: NSMenu?
     private var statusMenuIsTracking = false
     private var debugStatusMenuCaptureCount = 0
-    private let binder = DisplayBinder()
+    /// 只在隔离的原生回归中替换清单，不更改系统的实际显示器配置。
+    private var debugScreensOverride: [NSScreen]?
+    private lazy var binder = DisplayBinder(screenProvider: { [weak self] in self?.debugScreensOverride ?? NSScreen.screens })
+    private var debugScreenProbeResults: [[String: Any]] = []
+    private var debugLoginInitial: Bool?
     private let metrics = MetricsService()
     private let network = NetworkStatusService()
     private let settings = AppSettings.shared
@@ -19,7 +23,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let editing = WindowEditingController()
     private var window: DashboardWindow!
     private var picker: ScreenPickerCoordinator?
-    private var hadTarget = false
     private var prefsWindow: NSWindow?
     private let prefsState = PrefsState()
     private var updateWindow: NSWindow?
@@ -30,7 +33,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 菜单栏当前是否已显示更新提示，避免下载进度回调反复重建菜单
     private var menubarShowsUpdate = false
     private var cancellables: Set<AnyCancellable> = []
-    private var visible = true
+    private var presentation = DashboardPresentationState()
+    private var visible: Bool {
+        get { presentation.isVisible }
+        set { presentation.setVisible(newValue) }
+    }
     /// 最近一次应用到窗口的画布；未变化时不重复 setFrame，避免无关改动引起重绘
     private var appliedCanvas: (displayID: CGDirectDisplayID, screenFrame: NSRect, canvas: CanvasConfig)?
 
@@ -85,14 +92,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         picker = ScreenPickerCoordinator(table: l10n) { [weak self] screen in
             guard let self else { return }
-            self.binder.bind(to: screen)
-            self.visible = true
+            guard let available = self.binder.screens.first(where: { $0.displayID == screen.displayID }) else { return }
+            self.presentation.userSelectedTarget()
+            self.binder.bind(to: available)
             self.applyWindowGeometry()
             self.window.show()
             self.rebuildMenu()
         }
 
         scheduleDebugCapturesIfRequested()
+        scheduleScreenLifecycleProbeIfRequested()
 
         // 未选屏前不显示贴屏窗口
         window.hide()
@@ -100,7 +109,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 若先订阅后绑定，首个空值会延后投递，此时已被标记为「有过目标屏」，会被误判成目标屏丢失而闪出选屏面板。
         if let wanted = overrides.screen, let screen = Self.resolveScreen(wanted, in: binder.screens) {
             // 调试运行：直接绑定指定屏，不弹选屏面板，也不写入用户的绑定
-            hadTarget = true
             binder.bind(to: screen, persist: false)
             observe()
             if ProcessInfo.processInfo.environment["BARDESK_UNLOCKED"] == "1" {
@@ -112,9 +120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Log.warn("BARDESK_SCREEN=\(wanted) matches no screen; falling back to the saved binding")
             }
             let bound = binder.bindInitial()
-            hadTarget = bound
             observe()
-            if !bound {
+            if !bound && !binder.hasRememberedSelection {
                 showPicker()
             }
         }
@@ -277,6 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: ""
         )
         toggle.target = self
+        toggle.isEnabled = binder.target != nil
         menu.addItem(toggle)
 
         if HotkeyService.shared.registrationFailed {
@@ -366,6 +374,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let screensItem = NSMenuItem(title: t.t(.menuScreens), action: nil, keyEquivalent: "")
         let screensMenu = NSMenu()
+        let reselect = NSMenuItem(title: t.t(.menuReselectScreen), action: #selector(showPickerAction), keyEquivalent: "")
+        reselect.target = self
+        screensMenu.addItem(reselect)
+        if !binder.screens.isEmpty { screensMenu.addItem(.separator()) }
         for screen in binder.screens {
             let item = NSMenuItem(
                 title: "\(screen.displayName(t)) · \(Int(screen.frame.width))×\(Int(screen.frame.height))",
@@ -380,14 +392,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         screensItem.submenu = screensMenu
         menu.addItem(screensItem)
 
-        let reselect = NSMenuItem(title: t.t(.menuReselectScreen), action: #selector(showPickerAction), keyEquivalent: "")
-        reselect.target = self
-        menu.addItem(reselect)
-
         let pin = NSMenuItem(title: t.t(.menuKeepOnTop), action: #selector(togglePinned), keyEquivalent: "")
         pin.target = self
         pin.state = isPinned ? .on : .off
         menu.addItem(pin)
+
+        let login = NSMenuItem(title: t.t(.launchAtLogin), action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        login.target = self
+        login.state = settings.launchAtLoginNeedsApproval ? .mixed : (settings.launchAtLogin ? .on : .off)
+        menu.addItem(login)
 
         if binder.target != nil {
             let unlocked = binder.unlockedDisplayID != nil
@@ -599,8 +612,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] screen in
                 guard let self else { return }
+                guard self.presentation.acceptTargetChange(screen?.displayID, current: self.binder.target?.displayID) else {
+                    Log.info("ignored obsolete target notification")
+                    return
+                }
                 if let screen {
-                    self.hadTarget = true
                     let profile = self.profiles.profile(for: screen.displayID)
                     Log.info("display \(screen.displayID) profile: skin=\(profile.skin.rawValue) background=\(profile.background) motion=\(profile.backgroundMotion.rawValue) layout=\(profile.layout.rawValue) scale=\(profile.scale) canvas=\(profile.canvas.mode.rawValue) widgets=\(profile.enabledWidgets.count)")
                     self.binder.unlockedDisplayID = nil
@@ -615,17 +631,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.window.hide()
                     MotionEnvironment.shared.setWindowVisible(false)
                     Log.warn("window hidden (no target)")
-                    if self.hadTarget {
-                        Log.warn("showing screen picker")
-                        self.showPicker()
-                    }
                 }
                 self.rebuildMenu()
                 self.syncCarousel()
             }
             .store(in: &cancellables)
 
+        // 屏幕清单由 MainActor 发布：在目标解析前立即隐藏，避免窗口被系统搬到其他屏幕。
         binder.$screens
+            .sink { [weak self] screens in
+                guard let self else { return }
+                if let target = self.binder.target, !screens.contains(where: { $0.displayID == target.displayID }) {
+                    self.presentation.targetChanged(available: false)
+                    self.window.hide()
+                    MotionEnvironment.shared.setWindowVisible(false)
+                    Log.info("dashboard hidden immediately: selected display unavailable")
+                }
+                self.picker?.refresh(screens: screens, recommended: self.binder.autoCandidate(in: screens))
+                // @Published 在 willSet 通知：菜单延后一轮读取新清单，隐藏动作仍同步完成。
+                DispatchQueue.main.async { [weak self] in self?.rebuildMenu() }
+            }
+            .store(in: &cancellables)
+
+        settings.$launchAtLogin
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.rebuildMenu() }
+            .store(in: &cancellables)
+        settings.$launchAtLoginNeedsApproval
+            .dropFirst()
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.rebuildMenu() }
             .store(in: &cancellables)
@@ -1068,9 +1102,113 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// 原生窗口回归：仅注入当前进程的屏幕清单，禁止改动真实登录项和用户设置域。
+    private func scheduleScreenLifecycleProbeIfRequested() {
+        let env = ProcessInfo.processInfo.environment
+        if let path = env["BARDESK_MISSING_SCREEN_PROBE_DIR"],
+           let suite = env["BARDESK_DEFAULTS_SUITE"], !suite.isEmpty {
+            let directory = URL(fileURLWithPath: path)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                self?.recordScreenProbe("startup-missing", directory: directory, target: nil, visible: false, pickerVisible: false)
+            }
+        }
+        guard let path = env["BARDESK_SCREEN_LIFECYCLE_PROBE_DIR"] else { return }
+        guard let suite = env["BARDESK_DEFAULTS_SUITE"], !suite.isEmpty else {
+            Log.error("screen lifecycle probe requires an isolated defaults suite")
+            return
+        }
+        let directory = URL(fileURLWithPath: path)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, let screen = self.binder.target else { return }
+            self.debugLoginInitial = self.settings.launchAtLogin
+            self.presentation.userSelectedTarget()
+            self.binder.bind(to: screen)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                self?.recordScreenProbe("selected", directory: directory, target: screen.displayID, visible: true, pickerVisible: false)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.showPicker() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.3) { [weak self] in
+                guard let self else { return }
+                self.recordScreenProbe("picker", directory: directory, target: screen.displayID, visible: true, pickerVisible: true)
+                if let panel = self.picker?.presentedWindow { Self.capture(window: panel, to: directory.appendingPathComponent("picker.png").path) }
+                let primaryTop = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
+                let area = CGRect(x: screen.frame.minX, y: primaryTop - screen.frame.maxY,
+                                  width: screen.frame.width, height: screen.frame.height)
+                if let image = bd_create_screen_image(area)?.takeRetainedValue() {
+                    Self.writePNG(image, to: directory.appendingPathComponent("picker-on-dashboard.png").path, label: "picker screen")
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self else { return }
+                self.picker?.hide()
+                self.debugScreensOverride = []
+                self.binder.rebind()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                    self?.recordScreenProbe("disconnected", directory: directory, target: nil, visible: false, pickerVisible: false)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                guard let self else { return }
+                self.debugScreensOverride = NSScreen.screens
+                self.binder.rebind()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                    self?.recordScreenProbe("reconnected", directory: directory, target: screen.displayID, visible: false, pickerVisible: false)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                self?.toggleVisible()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                    guard let self else { return }
+                    self.recordScreenProbe("manual-show", directory: directory, target: screen.displayID, visible: true, pickerVisible: false)
+                    self.settings.refreshLaunchAtLogin()
+                    let passed = self.debugScreenProbeResults.count == 5
+                        && self.debugScreenProbeResults.allSatisfy { $0["passed"] as? Bool == true }
+                        && self.debugLoginInitial == self.settings.launchAtLogin
+                    let report: [String: Any] = ["passed": passed, "source": "native windows with injected inventory; no physical display reconfiguration",
+                                                  "loginStateUnchanged": self.debugLoginInitial == self.settings.launchAtLogin,
+                                                  "states": self.debugScreenProbeResults]
+                    if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
+                        try? data.write(to: directory.appendingPathComponent("verification.json"), options: .atomic)
+                    }
+                    Log.info("screen lifecycle native probe finished passed=\(passed)")
+                }
+            }
+        }
+    }
+
+    private func recordScreenProbe(_ stage: String, directory: URL, target: CGDirectDisplayID?, visible: Bool, pickerVisible: Bool) {
+        let panel = picker?.presentedWindow
+        let actualPickerVisible = panel?.isVisible == true
+        let above = !actualPickerVisible || (panel!.level.rawValue > window.level.rawValue)
+        let rootReselectAbsent = statusMenu?.items.contains { $0.title == l10n.t(.menuReselectScreen) } == false
+        let submenu = statusMenu?.items.first(where: { $0.title == l10n.t(.menuScreens) })?.submenu
+        let topReselect = submenu?.items.first?.title == l10n.t(.menuReselectScreen)
+        let separated = binder.screens.isEmpty || (submenu?.items.dropFirst().first?.isSeparatorItem == true)
+        let record: [String: Any] = ["stage": stage, "target": binder.target.map { Int($0.displayID) } as Any? ?? NSNull(),
+                                     "savedTarget": DisplayProfileStore.shared.boundDisplayID.map { Int($0) } as Any? ?? NSNull(),
+                                     "dashboardVisible": window.isVisible, "visibleIntent": presentation.isVisible,
+                                     "pickerVisible": actualPickerVisible, "pickerAboveDashboard": above,
+                                     "screensMenu": submenu?.items.map { $0.isSeparatorItem ? "---" : $0.title } ?? [],
+                                     "passed": binder.target?.displayID == target && window.isVisible == visible
+                                         && actualPickerVisible == pickerVisible && above && rootReselectAbsent && topReselect && separated]
+        debugScreenProbeResults.append(record)
+        if let data = try? JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: directory.appendingPathComponent(stage + ".json"), options: .atomic)
+        }
+    }
+
     // MARK: - 动作
 
     @objc private func toggleVisible() {
+        guard binder.target != nil else {
+            presentation.targetChanged(available: false)
+            window.hide()
+            MotionEnvironment.shared.setWindowVisible(false)
+            rebuildMenu()
+            return
+        }
         visible.toggle()
         if visible {
             window.show()
@@ -1087,9 +1225,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.pinned.toggle()
     }
 
+    @objc private func toggleLaunchAtLogin() {
+        settings.setLaunchAtLogin(!settings.launchAtLogin)
+        rebuildMenu()
+        if settings.launchAtLoginMessage != nil { showPreferences(initialTab: .general) }
+    }
+
     @objc private func switchScreen(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? CGDirectDisplayID,
               let screen = binder.screens.first(where: { $0.displayID == id }) else { return }
+        presentation.userSelectedTarget()
+        picker?.hide()
         binder.bind(to: screen)
     }
 
@@ -1167,7 +1313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showPicker() {
         Log.info("screen picker shown")
-        picker?.show(screens: binder.screens, recommended: binder.autoCandidate())
+        picker?.show(screens: binder.screens, recommended: binder.autoCandidate(), coveredDisplayID: visible ? binder.target?.displayID : nil)
     }
 
     @objc func openPreferences() {
@@ -1199,6 +1345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             prefsWindow = window
         }
         prefsWindow?.title = l10n.t(.prefsWindowTitle)
+        prefsWindow?.level = ScreenPickerCoordinator.presentationLevel
         NSApp.activate(ignoringOtherApps: true)
         prefsWindow?.makeKeyAndOrderFront(nil)
     }

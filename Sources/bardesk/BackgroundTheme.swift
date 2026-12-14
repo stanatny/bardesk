@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import ServiceManagement
 
 /// 主题的动效配色（sRGB 分量 0...1）：主光带、反向副光带与右侧呼吸星云，取各主题底图的主色
 struct MotionPalette: Equatable {
@@ -106,6 +105,8 @@ final class AppSettings: ObservableObject {
 
     private let defaults = BardeskDefaults.standard
     private var localeCancellable: AnyCancellable?
+    private var activationCancellable: AnyCancellable?
+    private let loginItems = LoginItemController(service: SystemLoginItemService())
 
     @Published var pinned: Bool {
         didSet {
@@ -158,8 +159,9 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    @Published var launchAtLogin: Bool
-    @Published var launchAtLoginMessage: String?
+    @Published private(set) var launchAtLogin: Bool
+    @Published private(set) var launchAtLoginNeedsApproval: Bool
+    @Published private(set) var launchAtLoginMessage: String? = nil
 
     private init() {
         if defaults.object(forKey: "app.pinned") != nil {
@@ -178,7 +180,9 @@ final class AppSettings: ObservableObject {
         } else {
             autoCheckUpdates = true
         }
-        launchAtLogin = (SMAppService.mainApp.status == .enabled)
+        // 新安装没有注册项时为关闭；只读取系统保存的显式选择，不自动注册。
+        launchAtLogin = loginItems.isRequested
+        launchAtLoginNeedsApproval = loginItems.requiresApproval
 
         // 调试截图可用 BARDESK_LANG=en 临时切换界面语言，且不写入用户设置
         let envLanguage = ProcessInfo.processInfo.environment["BARDESK_LANG"].flatMap(AppLanguage.init(rawValue:))
@@ -193,31 +197,53 @@ final class AppSettings: ObservableObject {
                 guard let self, self.language == .system else { return }
                 self.applyLanguage()
             }
+        // 用户可在系统设置中批准或关闭登录项；恢复焦点时只读回真实状态。
+        activationCancellable = NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshLaunchAtLogin() }
     }
 
     private func applyLanguage() {
         let resolved = language.resolve()
         resolvedLanguage = resolved
         L10nTable.current = L10nTable(lang: resolved)
+        updateLoginItemPresentation()
         Log.info("language -> \(language.rawValue) resolved=\(resolved == .zhHans ? "zh-Hans" : "en")")
     }
 
     /// 切换开机启动（使用 macOS 13+ SMAppService）
     func setLaunchAtLogin(_ enabled: Bool) {
-        launchAtLoginMessage = nil
-        do {
-            if enabled {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
-            launchAtLogin = (SMAppService.mainApp.status == .enabled)
-            Log.info("launchAtLogin updated enabled=\(launchAtLogin) status=\(SMAppService.mainApp.status.rawValue)")
-        } catch {
-            launchAtLogin = (SMAppService.mainApp.status == .enabled)
-            launchAtLoginMessage = L10nTable.current.t(.launchAtLoginHint)
-            Log.warn("launchAtLogin update failed: \(error.localizedDescription)")
+        loginItems.setEnabled(enabled)
+        updateLoginItemPresentation()
+        if loginItems.updateFailed {
+            Log.warn("launchAtLogin update failed: \(loginItems.lastErrorDescription ?? "system status did not change")")
+        } else {
+            Log.info("launchAtLogin updated requested=\(launchAtLogin) approvalRequired=\(launchAtLoginNeedsApproval)")
         }
+    }
+
+    func refreshLaunchAtLogin() {
+        loginItems.refresh()
+        updateLoginItemPresentation()
+    }
+
+    func openLoginItemSettings() { loginItems.openSettings() }
+
+    private func updateLoginItemPresentation() {
+        // 只发布变化，菜单在读取状态时刷新不会引起重复刷新循环。
+        if launchAtLogin != loginItems.isRequested { launchAtLogin = loginItems.isRequested }
+        if launchAtLoginNeedsApproval != loginItems.requiresApproval {
+            launchAtLoginNeedsApproval = loginItems.requiresApproval
+        }
+        let message: String?
+        if loginItems.requiresApproval {
+            message = L10nTable.current.t(.launchAtLoginApprovalRequired)
+        } else if loginItems.updateFailed {
+            message = L10nTable.current.t(.launchAtLoginFailed)
+        } else {
+            message = nil
+        }
+        if launchAtLoginMessage != message { launchAtLoginMessage = message }
     }
 }
 

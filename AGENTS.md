@@ -64,7 +64,7 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 - 运行日志用 `Log.info/warn/error` 写入 `~/Library/Logs/bardesk/bardesk.log`（英文，结构化：事件 + 屏幕列表 + 原因）。关键事件必记：启动、绑定/重绑、窗口显示/隐藏及原因、热键、选屏、采样失败。
 - 排查显示问题先用日志，再用 `BARDESK_SELF_CAPTURE=/path.png <app二进制>` 自截窗口拿真实像素。
-- 屏幕列表可能瞬时不完整：判定"屏幕被移除"必须经过 1.5 秒宽限；同一块屏不得重复贴附 / 置顶（会造成闪烁）。
+- D-059 起目标屏从清单消失即隐藏仪表盘，不再等待旧的 1.5 秒宽限，也不自动弹出选屏器。保留所选屏幕的稳定 UUID；没有 UUID 的旧档仅按精确 ID 匹配，不按同名同尺寸猜测。重连只恢复选中状态，须用户手动 Show 才显示；用户期间改选新屏则保留新选择。同一块屏不得重复贴附 / 置顶（会造成闪烁）。
 - 启动顺序是「先确定目标屏，再订阅 `binder.$target`」。反过来会让订阅时的首个空值被延后投递，此时已被标记为「有过目标屏」，会误判成目标屏丢失而闪出选屏面板。
 
 ## 背景引擎与静默更新（v0.2.0）
@@ -89,6 +89,7 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 ## 打包与发版
 
+- D-059（单硕 2026-12-14，`om_x100b7ec2fe47cca0b37f3944fc00b18`）授权从 main `4213487` 新建 `feat/screen-controls-alpha`，合并 Screens / Reselect 入口、调整断屏与重连行为、提高选屏面板层级，并提供默认关闭的开机启动入口。完成后直接提交、推送并发布 `v0.2.2-alpha.1` Pre-release，无需另一次截图确认，不合并 main；正式 Latest 保持 v0.2.1。登录项只在用户动作时注册或注销，等待系统批准时保留请求状态并提供系统设置入口。原生注入清单回归不代替实体多屏拔插验收。
 - D-058（单硕 2026-12-11，`om_x100b7e8d47a71cacb4f432d9fb583c5`）已授权将通过 Alpha.4 验收的代码合入 `main` 并发布新正式版 `v0.2.1`。此前 Alpha 阶段不合并 `main` 的限制仅作为历史阶段规则保留；现有 `v0.2.0` 与 Alpha tag、资产不得覆盖。正式候选先标 Pre-release、非 Latest，公开实包回收与启动通过后再推广，并核对旧正式版和 Alpha.4 的真实升级。
 - 规则唯一事实源是 `docs/RELEASING.md`：版本号从 git tag 读取；`make-app.sh` 缺 AppIcon.icns 必须失败；zip 用 `ditto`；签名固定 ad-hoc；DMG 布局在 `packaging/dmg/`，不依赖 Finder 自动化。
 - CI 固定用 `macos-latest` + `astral-sh/setup-uv` + `uvx --from dmgbuild`；不要改回 `macos-14` 或 `pip3 install`。

@@ -70,6 +70,17 @@ The settings window has three tabs: **Widget Layout**, **Background & Screen**, 
 
 ![Wallpaper gallery with separate dynamic and still choices](docs/assets/readme/wallpaper-gallery.png)
 
+## Alpha preview: screen controls
+
+The `v0.2.2-alpha.1` development preview updates screen controls while stable v0.2.1 remains available above.
+
+- **Screens → Reselect Screen…** is the first item, separated from the display list.
+- Disconnecting the selected display hides the dashboard without opening the picker. Its selection is remembered until you choose another display. Reconnecting it leaves the dashboard hidden; show it manually with the menu or shortcut.
+- The screen picker stays above the dashboard so it remains reachable.
+- **Launch at login** is available in the main menu and **General**. It starts off when the system login item is disabled and respects an existing system setting. Enable it explicitly if you want bardesk to start when you sign in.
+
+This Alpha is published from the development branch and does not change the stable release. Follow its [release record](docs/发布记录-v0.2.2-alpha.1.md) for verification status.
+
 ## Install
 
 Download the stable build above. Open the DMG and drag `bardesk.app` into **Applications**; the ZIP contains the same app. Open the installed copy from Applications. Quit an existing copy before replacing it manually.
