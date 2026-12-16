@@ -4,7 +4,7 @@
 
 An always-on-top system dashboard for your Mac. Put it on an ultra-wide strip monitor or a regular display, choose a skin and wallpaper, and show or hide it with one shortcut.
 
-**Stable v0.2.2** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.2/bardesk-0.2.2-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.2/bardesk-0.2.2-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.2)
+**Stable v0.2.3** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.3/bardesk-0.2.3-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.3/bardesk-0.2.3-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.3)
 
 Requires an **Apple Silicon Mac with macOS 14 or later**. Developed by **Stan Shan**.
 
@@ -74,7 +74,9 @@ Click the menu-bar icon to open these controls.
 ### Displays and startup
 
 - **Screens → Reselect Screen…** is the first item, separated from the display list.
-- Disconnecting the selected display hides the dashboard without opening the picker. Its selection is remembered until you choose another display. Reconnecting it leaves the dashboard hidden. Show it manually with the menu or shortcut.
+- Disconnecting the selected display hides the dashboard. Reconnecting it leaves the dashboard hidden until you choose **Show bardesk** or press the default shortcut `⌥ Esc`.
+- Show restores the last display and its settings. If that display is still disconnected, the dashboard moves to the primary display and remembers it. Reconnecting the old display later leaves the dashboard in place.
+- Each display saves one current layout. If the primary display has no settings when you switch to it this way, it gets a copy of the previous display’s settings. You can edit each display independently. Choosing a preset replaces the current layout on that display.
 - The screen picker stays above the dashboard so it remains reachable.
 - **Launch at login** is available in the main menu and **General**. It starts off when the system login item is disabled and respects an existing system setting. Enable it explicitly if you want bardesk to start when you sign in.
 
@@ -96,7 +98,7 @@ This allows this downloaded app to run. Apple describes the [Open Anyway procedu
 
 ## Update from inside bardesk
 
-You can upgrade from stable v0.2.1 or any v0.2.2 Alpha directly to v0.2.2. After switching from Alpha to stable, future checks only offer stable releases.
+Use **Check for update** in v0.2.2 or its Alpha builds to install v0.2.3. After switching from Alpha to stable, future checks only offer stable releases.
 
 1. Click the menu-bar icon and choose **Check for update**.
 2. The window shows checking, up to date, an error, or a newer version with its release notes.
@@ -109,7 +111,7 @@ On v0.2.0, check the result in General and use the update entry in the menu. For
 To verify the DMG, download its matching checksum from [Releases](https://github.com/stanatny/bardesk/releases). Run this in the folder containing both files.
 
 ```sh
-shasum -a 256 -c bardesk-0.2.2-macOS-arm64.dmg.sha256
+shasum -a 256 -c bardesk-0.2.3-macOS-arm64.dmg.sha256
 ```
 
 ## Build from source
@@ -134,8 +136,8 @@ Extended 10-minute performance and sleep testing, plus M4 Max battery and sensor
 
 ## Documentation
 
-- [v0.2.2 release verification](docs/发布记录-v0.2.2.md) (Chinese)
-- [v0.2.2 release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.2)
+- [v0.2.3 release verification](docs/发布记录-v0.2.3.md) (Chinese)
+- [v0.2.3 release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.3)
 - [Requirements and interaction](docs/需求与交互设计.md) (Chinese)
 - [Visual design](docs/视觉设计方案-v2.md) (Chinese)
 - [Technical research](docs/技术调研底稿.md) (Chinese)

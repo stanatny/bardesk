@@ -4,7 +4,7 @@
 
 Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以使用常规显示器；自由选择皮肤与壁纸，用一个快捷键显示或隐藏。
 
-**正式版 v0.2.2** · [下载 DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.2/bardesk-0.2.2-macOS-arm64.dmg) · [下载 ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.2/bardesk-0.2.2-macOS-arm64.zip) · [发布说明](https://github.com/stanatny/bardesk/releases/tag/v0.2.2)
+**正式版 v0.2.3** · [下载 DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.3/bardesk-0.2.3-macOS-arm64.dmg) · [下载 ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.3/bardesk-0.2.3-macOS-arm64.zip) · [发布说明](https://github.com/stanatny/bardesk/releases/tag/v0.2.3)
 
 支持 **Apple Silicon Mac，macOS 14 及以上**。个人开发者：**Stan Shan**。
 
@@ -74,7 +74,9 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 ### 屏幕和启动
 
 - **屏幕 → 重新选屏…** 放在最上方，用分隔线与显示器列表区分。
-- 所选屏幕断开后隐藏仪表盘，不自动弹出选屏器。改选其他屏幕前记住原选择。原屏幕重连后仍保持隐藏，通过菜单或快捷键手动显示。
+- 拔掉所选屏幕后，仪表盘隐藏，不弹选屏器。插回后仍保持隐藏，点「显示 bardesk」或按默认快捷键 `⌥ Esc` 才回到原屏，恢复该屏的设置。
+- 原屏还没接回时主动显示，浮屏会改用并记住主屏。之后再接回原屏，仪表盘仍留在主屏。
+- 每块屏幕自动保存一份当前布局。回退到主屏时，优先沿用主屏的设置。主屏还没有配置时，先从原屏复制一份，两块屏之后各自保存。选择预设会覆盖当前屏幕的布局。
 - 选屏器位于仪表盘上方，避免被遮挡而无法操作。
 - 主菜单与 **通用** 页均提供 **开机启动**。系统登录项未启用时默认关闭，已有系统选择会保留。需要时由用户主动开启，在登录时启动 bardesk。
 
@@ -94,7 +96,7 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 ## 在应用内更新
 
-从 v0.2.1 正式版或 v0.2.2 Alpha 升级到 v0.2.2 正式版，可以直接在应用内完成。Alpha 升级后只接收正式版。
+v0.2.2 正式版和 v0.2.2 Alpha 均可通过「检查更新」直接升到 v0.2.3。Alpha 转为正式版后只接收正式版。
 
 1. 点击菜单栏图标，选择 **检查更新**（英文 **Check for update**）。
 2. 窗口会显示检查中、已是最新、错误原因，或可更新版本及发布说明。
@@ -107,7 +109,7 @@ v0.2.0 的检查结果显示在「通用」，发现更新后从菜单继续安�
 从 [Releases](https://github.com/stanatny/bardesk/releases) 下载 DMG 和同名校验文件，将两者放在同一文件夹，进入该目录运行以下命令。
 
 ```sh
-shasum -a 256 -c bardesk-0.2.2-macOS-arm64.dmg.sha256
+shasum -a 256 -c bardesk-0.2.3-macOS-arm64.dmg.sha256
 ```
 
 ## 从源码构建
@@ -132,8 +134,8 @@ cd bardesk
 
 ## 文档
 
-- [v0.2.2 发布验证](docs/发布记录-v0.2.2.md)
-- [v0.2.2 发布说明](https://github.com/stanatny/bardesk/releases/tag/v0.2.2)
+- [v0.2.3 发布验证](docs/发布记录-v0.2.3.md)
+- [v0.2.3 发布说明](https://github.com/stanatny/bardesk/releases/tag/v0.2.3)
 - [需求与交互设计](docs/需求与交互设计.md)
 - [视觉设计方案](docs/视觉设计方案-v2.md)
 - [技术调研底稿](docs/技术调研底稿.md)
