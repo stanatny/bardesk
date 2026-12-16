@@ -107,7 +107,7 @@ enum L10nKey: String, CaseIterable {
     case updateChannelAlpha, updateChannelStable, updateChannelUnknown, updateInstallPrompt, updateInstallStablePrompt, updateNotesEmpty
     case updateFailAccessDenied, updateFailRateLimited, updateFailRateLimitedRetry
     case updateFailChecksum, updateFailArchive, updateFailBundle, updateFailVersion, updateFailSignature, updateFailNoAsset, updateFailNetwork, updateFailGeneric
-    case targetScreen, layoutPresets, gridColumns, gridRows, autoValue, widgetWidth, widthOneCell, widthTwoCells
+    case targetScreen, screenUnavailable, layoutPresets, gridColumns, gridRows, autoValue, widgetWidth, widthOneCell, widthTwoCells
     case widgetOrderHint, batteryAutoHidden, showBatteryAnyway, resetScreen
     case canvasSize, canvasFullScreen, canvasCustom, canvasWidth, canvasHeight, canvasAnchor, canvasOffsetX, canvasOffsetY, canvasCornerRadius
     case unlockWindow, lockWindow, unlockHint, pxUnit
@@ -310,6 +310,7 @@ struct L10nTable: Equatable {
         case .tabCanvas: return "背景与屏幕"
         case .tabGeneral: return "通用"
         case .targetScreen: return "目标屏幕"
+        case .screenUnavailable: return "目标屏幕未连接"
         case .layoutPresets: return "布局预设"
         case .gridColumns: return "网格列数"
         case .gridRows: return "网格行数"
@@ -673,6 +674,7 @@ struct L10nTable: Equatable {
         case .tabCanvas: return "Background & Screen"
         case .tabGeneral: return "General"
         case .targetScreen: return "Target screen"
+        case .screenUnavailable: return "Target screen unavailable"
         case .layoutPresets: return "Layout presets"
         case .gridColumns: return "Columns"
         case .gridRows: return "Rows"

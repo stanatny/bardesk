@@ -432,8 +432,55 @@ final class DisplayProfileStore {
         boundUUID != nil || boundDisplayID != nil || (boundName != nil && boundSize != nil)
     }
 
+    /// 同时出现过相同 UUID 的设备，后续即使只剩一台也要核对编号，不能把另一台当成原屏。
+    func resolveSelection(in available: [DisplaySelectionIdentity]) -> DisplaySelectionIdentity? {
+        var seen = Set<String>()
+        for uuid in available.compactMap(\.uuid) {
+            guard !seen.insert(uuid).inserted else { continue }
+            let flag = "display.sharedUUID.\(uuid)"
+            guard !defaults.bool(forKey: flag) else { continue }
+            defaults.set(true, forKey: flag)
+            // 冲突可能在用户切走后才出现。只给最后明确使用过的编号保留原 UUID 档。
+            let lastID = defaults.object(forKey: "display.lastID.\(uuid)") as? NSNumber
+            let id = boundUUID == uuid ? boundDisplayID : lastID?.uint32Value
+            if let key = profileKey(for: .init(displayID: id, uuid: uuid)),
+               let data = defaults.data(forKey: "display.profile.\(uuid)") {
+                defaults.set(data, forKey: key)
+            }
+        }
+        let previous = boundIdentity
+        if let uuid = previous.uuid, defaults.bool(forKey: "display.sharedUUID.\(uuid)") {
+            return available.first { $0 == previous }
+        }
+        return previous.resolve(in: available)
+    }
+
+    /// 屏幕编号可被系统回收。已绑定的屏优先读 UUID 档，旧版数字档仅在归属一致时迁入。
+    private func profileKey(for identity: DisplaySelectionIdentity) -> String? {
+        guard let id = identity.displayID, id != 0 else { return nil }
+        guard let uuid = identity.uuid else { return "display.\(id)" }
+        let key = "display.profile.\(uuid)"
+        return defaults.bool(forKey: "display.sharedUUID.\(uuid)") ? "\(key).\(id)" : key
+    }
+
+    private func migrateLegacyProfile(for identity: DisplaySelectionIdentity) {
+        guard let id = identity.displayID, let uuid = identity.uuid,
+              let key = profileKey(for: identity), defaults.data(forKey: key) == nil,
+              let legacy = defaults.data(forKey: "display.\(id)"),
+              defaults.string(forKey: "display.owner.\(id)") == nil else { return }
+        // 记录旧档归属，防止另一块屏拿到同一个编号后误用。保留旧数据以便回退版本。
+        defaults.set(legacy, forKey: key)
+        defaults.set(uuid, forKey: "display.owner.\(id)")
+    }
+
+    private func profileKey(for id: CGDirectDisplayID) -> String? {
+        let uuid = id == boundDisplayID ? boundUUID : defaults.string(forKey: "display.owner.\(id)")
+        return profileKey(for: DisplaySelectionIdentity(displayID: id, uuid: uuid))
+    }
+
     func profile(for id: CGDirectDisplayID) -> DisplayProfile {
-        guard let data = defaults.data(forKey: "display.\(id)"),
+        guard let key = profileKey(for: id),
+              let data = defaults.data(forKey: key),
               let profile = try? JSONDecoder().decode(DisplayProfile.self, from: data) else {
             return DisplayProfile()
         }
@@ -441,9 +488,8 @@ final class DisplayProfileStore {
     }
 
     func save(_ profile: DisplayProfile, for id: CGDirectDisplayID) {
-        if let data = try? JSONEncoder().encode(profile) {
-            defaults.set(data, forKey: "display.\(id)")
-        }
+        guard let key = profileKey(for: id), let data = try? JSONEncoder().encode(profile) else { return }
+        defaults.set(data, forKey: key)
     }
 
     // 目标屏绑定：新记录使用硬件 UUID；旧记录只在数字 ID 仍匹配时升级，名称和尺寸仅保留为描述。
@@ -476,33 +522,40 @@ final class DisplayProfileStore {
         set { defaults.set(newValue.map { "\(Int($0.width))x\(Int($0.height))" }, forKey: "display.boundSize") }
     }
 
-    func remember(_ screen: NSScreen) {
-        boundDisplayID = screen.displayID
-        boundUUID = screen.displayUUID
+    func remember(_ screen: NSScreen, inheritIfNew: Bool = false) {
+        remember(screen.selectionIdentity, inheritIfNew: inheritIfNew)
         boundName = screen.localizedName
         boundSize = screen.frame.size
     }
 
+    /// 切换前先为旧绑定认领旧版配置，即使该屏已离线。只有主动回退到从未配置的主屏才复制一份。
+    func remember(_ identity: DisplaySelectionIdentity, inheritIfNew: Bool = false) {
+        guard let key = profileKey(for: identity) else { return }
+        let previous = boundIdentity
+        migrateLegacyProfile(for: previous)
+        if let uuid = previous.uuid, let id = previous.displayID, uuid != identity.uuid,
+           !defaults.bool(forKey: "display.sharedUUID.\(uuid)") {
+            defaults.set(NSNumber(value: id), forKey: "display.lastID.\(uuid)")
+        }
+        migrateLegacyProfile(for: identity)
+        if inheritIfNew, defaults.data(forKey: key) == nil,
+           let previousKey = profileKey(for: previous), let data = defaults.data(forKey: previousKey) {
+            defaults.set(data, forKey: key)
+        }
+        if let id = identity.displayID, let uuid = identity.uuid,
+           defaults.data(forKey: "display.\(id)") == nil {
+            // 保留离线屏的索引，已有旧版数字档的归属只在实际迁移时记录。
+            defaults.set(uuid, forKey: "display.owner.\(id)")
+        }
+        boundDisplayID = identity.displayID
+        boundUUID = identity.uuid
+    }
+
     /// 只解析可确认的原屏，不用名称、尺寸把另一块同型号屏当作已记住的屏。
     func resolveBound(in screens: [NSScreen]) -> NSScreen? {
-        guard let match = boundIdentity.resolve(in: screens.map(\.selectionIdentity)),
-              let screen = screens.first(where: { $0.displayID == match.displayID }) else { return nil }
-        resolvedIdentity(match)
-        return screen
+        guard let match = resolveSelection(in: screens.map(\.selectionIdentity)) else { return nil }
+        return screens.first { $0.displayID == match.displayID }
     }
-
-    /// UUID 确认是同一块屏时，迁移数字 ID；新 ID 已有适配档时不覆盖它，原档始终保留。
-    func resolvedIdentity(_ identity: DisplaySelectionIdentity) {
-        guard let newID = identity.displayID, newID != boundDisplayID,
-              let uuid = boundUUID, identity.uuid == uuid else { return }
-        if let oldID = boundDisplayID,
-           defaults.data(forKey: "display.\(newID)") == nil,
-           let profile = defaults.data(forKey: "display.\(oldID)") {
-            defaults.set(profile, forKey: "display.\(newID)")
-        }
-        boundDisplayID = newID
-    }
-
 }
 
 extension NSScreen {
@@ -535,6 +588,14 @@ final class DisplayBinder: ObservableObject {
 
     var hasRememberedSelection: Bool { store.hasRememberedSelection }
 
+    /// 系统可能把同一数字编号分配给另一台设备。窗口隐藏不能等到异步的目标变化通知。
+    func currentTargetIsPresent(in list: [NSScreen]) -> Bool {
+        guard let id = target?.displayID else { return false }
+        let expected = transientSelection ?? store.boundIdentity
+        guard let screen = list.first(where: { $0.displayID == id }) else { return false }
+        return expected.uuid == nil || screen.displayUUID == expected.uuid
+    }
+
     private var lastTargetFrame: NSRect?
     private var lastTargetScale: CGFloat?
     private var cancellables: Set<AnyCancellable> = []
@@ -563,10 +624,8 @@ final class DisplayBinder: ObservableObject {
         screens = screenProvider()
         Log.info("bindInitial screens=\(describe(screens)) boundID=\(String(describing: store.boundDisplayID))")
         if let screen = store.resolveBound(in: screens) {
-            target = screen
-            lastTargetFrame = screen.frame
-            lastTargetScale = screen.backingScaleFactor
             store.remember(screen)   // 旧档按精确 ID 找到后补齐 UUID 身份
+            setTarget(screen)
             Log.info("bound to \(name(screen))")
             return true
         }
@@ -578,16 +637,37 @@ final class DisplayBinder: ObservableObject {
 
     /// persist=false 用于调试运行：只绑定本次进程，不改动用户记住的目标屏
     func bind(to screen: NSScreen, persist: Bool = true) {
-        target = screen
-        lastTargetFrame = screen.frame
-        lastTargetScale = screen.backingScaleFactor
         if persist {
             transientSelection = nil
             store.remember(screen)
         } else {
             transientSelection = screen.selectionIdentity
         }
+        setTarget(screen)
         Log.info("user selected \(name(screen))\(persist ? "" : " (not persisted)")")
+    }
+
+    private func setTarget(_ screen: NSScreen) {
+        lastTargetFrame = screen.frame
+        lastTargetScale = screen.backingScaleFactor
+        target = screen
+    }
+
+    /// 仅菜单、快捷键等主动显示入口可改用主屏。系统通知仍只负责恢复原选择。
+    var canShow: Bool {
+        target != nil || (transientSelection == nil && hasRememberedSelection && !screens.isEmpty)
+    }
+
+    func prepareForShow() -> Bool {
+        // 刚插回时，屏幕通知可能还在排队。先读取最新清单，再决定是否需要回退。
+        rebind()
+        if target != nil { return true }
+        // NSScreen.screens 首项是菜单栏主屏，NSScreen.main 则跟随当前键盘焦点。
+        guard transientSelection == nil, hasRememberedSelection, let primary = screens.first else { return false }
+        store.remember(primary, inheritIfNew: true)
+        setTarget(primary)
+        Log.info("manual show -> remembered primary display \(name(primary))")
+        return true
     }
 
     /// 自动候选：宽高比 ≥ 2.2 或高度 < 600 的屏（长条屏）
@@ -617,12 +697,9 @@ final class DisplayBinder: ObservableObject {
             let frameChanged = lastTargetFrame != screen.frame || lastTargetScale != screen.backingScaleFactor
             if idChanged || frameChanged {
                 let wasMissing = target == nil
-                target = screen
-                lastTargetFrame = screen.frame
-                lastTargetScale = screen.backingScaleFactor
                 if transientSelection == nil { store.remember(screen) }
+                setTarget(screen)
                 Log.info("rebind -> \(name(screen))\(wasMissing ? " (recovered, visibility unchanged)" : (frameChanged ? " (frame-changed)" : ""))")
-                NotificationCenter.default.post(name: .bardeskDisplayReattached, object: screen)
             } else if listChanged {
                 Log.info("screen list changed, bound display unchanged: \(name(screen))")
             }
@@ -641,11 +718,6 @@ final class DisplayBinder: ObservableObject {
 
     private func name(_ s: NSScreen) -> String { "\(s.localizedName)#\(s.displayID) \(Int(s.frame.width))x\(Int(s.frame.height))" }
     private func describe(_ list: [NSScreen]) -> String { list.map(name).joined(separator: " | ") }
-}
-
-extension Notification.Name {
-    /// 目标屏重新解析成功（或分辨率/排列发生变化），上层重新贴附；是否显示继续由用户的可见状态决定。
-    static let bardeskDisplayReattached = Notification.Name("bardesk.displayReattached")
 }
 
 extension NSScreen {

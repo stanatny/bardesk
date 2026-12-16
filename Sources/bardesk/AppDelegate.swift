@@ -236,11 +236,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let directory = ProcessInfo.processInfo.environment["BARDESK_STATUS_MENU_CAPTURE_DIR"] {
             debugStatusMenuCaptureCount += 1
             let path = URL(fileURLWithPath: directory).appendingPathComponent("status-menu-\(debugStatusMenuCaptureCount).png").path
+            let capture: @MainActor @Sendable () -> Void = {
+                self.captureStatusMenuAlignment(buttonFrame: frame, to: path)
+                menu.cancelTracking()
+            }
             let timer = Timer(timeInterval: 0.8, repeats: false) { _ in
-                MainActor.assumeIsolated {
-                    self.captureStatusMenuAlignment(buttonFrame: frame, to: path)
-                    menu.cancelTracking()
-                }
+                MainActor.assumeIsolated { capture() }
             }
             RunLoop.main.add(timer, forMode: .common)
         }
@@ -284,7 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: ""
         )
         toggle.target = self
-        toggle.isEnabled = binder.target != nil
+        toggle.isEnabled = binder.canShow
         menu.addItem(toggle)
 
         if HotkeyService.shared.registrationFailed {
@@ -604,6 +605,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func observe() {
+        // 在首条异步通知到达前就记录缺屏，避免启动时快速重连被误当成已显示。
+        presentation.targetChanged(available: binder.target != nil)
         binder.$target
             .receive(on: RunLoop.main)
             .sink { [weak self] screen in
@@ -616,9 +619,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let profile = self.profiles.profile(for: screen.displayID)
                     Log.info("display \(screen.displayID) profile: skin=\(profile.skin.rawValue) background=\(profile.background) motion=\(profile.backgroundMotion.rawValue) layout=\(profile.layout.rawValue) scale=\(profile.scale) canvas=\(profile.canvas.mode.rawValue) widgets=\(profile.enabledWidgets.count)")
                     self.binder.unlockedDisplayID = nil
-                    self.appliedCanvas = nil
                     self.applyWindowGeometry()
-                    if self.visible {
+                    if self.visible && !self.window.isVisible {
                         self.window.show()
                         Log.info("window shown on \(screen.localizedName)")
                     }
@@ -628,6 +630,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     MotionEnvironment.shared.setWindowVisible(false)
                     Log.warn("window hidden (no target)")
                 }
+                self.updateRequiredMetrics()
                 self.rebuildMenu()
                 self.syncCarousel()
             }
@@ -637,8 +640,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         binder.$screens
             .sink { [weak self] screens in
                 guard let self else { return }
-                if let target = self.binder.target, !screens.contains(where: { $0.displayID == target.displayID }) {
+                if self.binder.target != nil, !self.binder.currentTargetIsPresent(in: screens) {
                     self.presentation.targetChanged(available: false)
+                    self.appliedCanvas = nil
                     self.window.hide()
                     MotionEnvironment.shared.setWindowVisible(false)
                     Log.info("dashboard hidden immediately: selected display unavailable")
@@ -732,21 +736,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.updateRequiredMetrics()
             }
             .store(in: &cancellables)
-
-        // 目标屏分辨率/旋转/排列变化：重新贴附并锁定新 frame（解锁态保留用户拖出的位置）
-        NotificationCenter.default.publisher(for: .bardeskDisplayReattached)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                guard let self, let screen = self.binder.target else { return }
-                self.appliedCanvas = nil
-                self.applyWindowGeometry()
-                if self.visible, self.binder.unlockedDisplayID == nil {
-                    self.window.show()
-                }
-                self.rebuildMenu()
-                Log.info("reattached on \(screen.localizedName) frame=\(Int(screen.frame.width))x\(Int(screen.frame.height))")
-            }
-            .store(in: &cancellables)
     }
 
     // MARK: - 窗口几何与数据源
@@ -796,7 +785,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if binder.unlockedDisplayID == screen.displayID { return }
         guard let profile = activeProfile() else { return }
         if let applied = appliedCanvas, applied.displayID == screen.displayID,
-           applied.screenFrame == screen.frame, applied.canvas == profile.canvas {
+           applied.screenFrame == screen.frame, applied.canvas == profile.canvas, window.isLocked,
+           window.frame == DashboardWindow.resolveFrame(for: screen, canvas: profile.canvas) {
             return
         }
         window.attach(to: screen, canvas: profile.canvas)
@@ -1103,7 +1093,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let directory = URL(fileURLWithPath: path)
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                self?.recordScreenProbe("startup-missing", directory: directory, target: nil, visible: false, pickerVisible: false)
+                guard let self else { return }
+                self.recordScreenProbe("startup-missing", directory: directory, target: nil, visible: false, pickerVisible: false)
+                if env["BARDESK_PROBE_MANUAL_SHOW"] == "1", let primary = NSScreen.screens.first,
+                   let menu = self.statusMenu, let index = menu.items.firstIndex(where: { $0.action == #selector(AppDelegate.toggleVisible) }) {
+                    menu.performActionForItem(at: index)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                        self?.recordScreenProbe("fallback-show", directory: directory, target: primary.displayID,
+                                                 visible: true, pickerVisible: false)
+                    }
+                }
             }
         }
         guard let path = env["BARDESK_SCREEN_LIFECYCLE_PROBE_DIR"] else { return }
@@ -1129,7 +1128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let primaryTop = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
                 let area = CGRect(x: screen.frame.minX, y: primaryTop - screen.frame.maxY,
                                   width: screen.frame.width, height: screen.frame.height)
-                if let image = bd_create_screen_image(area)?.takeRetainedValue() {
+                if env["BARDESK_PROBE_SKIP_SCREEN_CAPTURE"] != "1", let image = bd_create_screen_image(area)?.takeRetainedValue() {
                     Self.writePNG(image, to: directory.appendingPathComponent("picker-on-dashboard.png").path, label: "picker screen")
                 }
             }
@@ -1179,7 +1178,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let submenu = statusMenu?.items.first(where: { $0.title == l10n.t(.menuScreens) })?.submenu
         let topReselect = submenu?.items.first?.title == l10n.t(.menuReselectScreen)
         let separated = binder.screens.isEmpty || (submenu?.items.dropFirst().first?.isSeparatorItem == true)
-        let record: [String: Any] = ["stage": stage, "target": binder.target.map { Int($0.displayID) } as Any? ?? NSNull(),
+        let showEnabled = statusMenu?.items.first(where: { $0.action == #selector(AppDelegate.toggleVisible) })?.isEnabled == true
+        let frameMatches = binder.target.map { screen in
+            window.frame == DashboardWindow.resolveFrame(for: screen, canvas: activeProfile()?.canvas ?? CanvasConfig())
+        } ?? false
+        let record: [String: Any] = ["showEnabled": showEnabled, "frameMatches": frameMatches,
+                                     "customLayout": activeProfile()?.customLayout == true,
+                                     "stage": stage, "target": binder.target.map { Int($0.displayID) } as Any? ?? NSNull(),
                                      "savedTarget": DisplayProfileStore.shared.boundDisplayID.map { Int($0) } as Any? ?? NSNull(),
                                      "dashboardVisible": window.isVisible, "visibleIntent": presentation.isVisible,
                                      "pickerVisible": actualPickerVisible, "pickerAboveDashboard": above,
@@ -1195,23 +1200,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - 动作
 
     @objc private func toggleVisible() {
-        guard binder.target != nil else {
+        if visible && binder.target != nil {
+            visible = false
+            window.hide()
+        } else if binder.prepareForShow() {
+            // 绑定通知会延后一轮送达。先同步可见状态和画布，避免窗口在旧位置闪现。
+            presentation.userSelectedTarget()
+            picker?.hide()
+            appliedCanvas = nil
+            applyWindowGeometry()
+            window.show()
+        } else {
             presentation.targetChanged(available: false)
             window.hide()
-            MotionEnvironment.shared.setWindowVisible(false)
-            rebuildMenu()
-            return
+            if !binder.hasRememberedSelection { showPicker() }
         }
-        visible.toggle()
-        if visible {
-            window.show()
-            MotionEnvironment.shared.setWindowVisible(binder.target != nil)
-        } else {
-            window.hide()
-            MotionEnvironment.shared.setWindowVisible(false)
-        }
-        Log.info("toggle visible=\(visible)")
+        MotionEnvironment.shared.setWindowVisible(visible)
+        Log.info("toggle visible=\(visible) display=\(binder.target?.displayID.description ?? "none")")
         rebuildMenu()
+    }
+
+    /// 常驻进程被用户从访达再次打开时也视作主动显示，已显示时不反向隐藏。
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !visible { toggleVisible() }
+        return false
     }
 
     @objc private func togglePinned() {

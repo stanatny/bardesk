@@ -96,14 +96,20 @@ struct PreferencesView: View {
             WidgetsTab(binder: binder, state: state, hasBattery: binder.hasBattery)
                 .tabItem { Label(table.t(.tabWidgets), systemImage: "square.grid.3x3.square") }
                 .tag(PrefsState.Tab.widgets)
-            CanvasBackgroundTab(
-                binder: binder,
-                active: state.tab == .canvas,
-                onUnlock: onUnlock,
-                onLock: { editing.onLock?() }
-            )
-                .tabItem { Label(table.t(.tabCanvas), systemImage: "rectangle.inset.filled") }
-                .tag(PrefsState.Tab.canvas)
+            Group {
+                if binder.target == nil {
+                    ContentUnavailableView(table.t(.screenUnavailable), systemImage: "display")
+                } else {
+                    CanvasBackgroundTab(
+                        binder: binder,
+                        active: state.tab == .canvas,
+                        onUnlock: onUnlock,
+                        onLock: { editing.onLock?() }
+                    )
+                }
+            }
+            .tabItem { Label(table.t(.tabCanvas), systemImage: "rectangle.inset.filled") }
+            .tag(PrefsState.Tab.canvas)
         }
         .environment(\.l10n, table)
         .frame(minWidth: 640, idealWidth: 720, minHeight: 640, idealHeight: 860)
@@ -128,11 +134,6 @@ private struct WidgetsTab: View {
     private var effective: [WidgetID] { profile.effectiveWidgets(layout: layout, hasBattery: hasBattery) }
 
     var body: some View {
-        let enabledOrder = profile.orderedWidgets(layout: layout)
-        let ordered = profile.editableWidgets(layout: layout)
-        let grid = GridLayoutEngine.resolve(widgets: effective, layout: layout, columns: profile.gridColumns,
-                                            rows: profile.gridRows, spans: profile.widgetSpans,
-                                            canvas: binder.target.map { profile.canvasSize(of: $0) } ?? CGSize(width: 1920, height: 480))
         Form {
             Section(l10n.t(.targetScreen)) {
                 Picker(l10n.t(.targetScreen), selection: Binding(
@@ -143,6 +144,9 @@ private struct WidgetsTab: View {
                         }
                     }
                 )) {
+                    if binder.target == nil {
+                        Text(l10n.t(.screenUnavailable)).tag(CGDirectDisplayID(0))
+                    }
                     ForEach(binder.screens, id: \.displayID) { screen in
                         Text("\(screen.displayName(l10n))  ·  \(Int(screen.frame.width))×\(Int(screen.frame.height))").tag(screen.displayID)
                     }
@@ -150,6 +154,18 @@ private struct WidgetsTab: View {
                 .labelsHidden()
             }
 
+            if binder.target != nil { widgetControls }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var widgetControls: some View {
+        let enabledOrder = profile.orderedWidgets(layout: layout)
+        let ordered = profile.editableWidgets(layout: layout)
+        let grid = GridLayoutEngine.resolve(widgets: effective, layout: layout, columns: profile.gridColumns,
+                                            rows: profile.gridRows, spans: profile.widgetSpans,
+                                            canvas: binder.target.map { profile.canvasSize(of: $0) } ?? CGSize(width: 1920, height: 480))
+        return Group {
             Section {
                 presetChips
                 Text(l10n.t(.customLayoutHint))
@@ -257,7 +273,6 @@ private struct WidgetsTab: View {
                 }
             }
         }
-        .formStyle(.grouped)
     }
 
     private var presetChips: some View {

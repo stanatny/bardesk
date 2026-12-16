@@ -106,6 +106,191 @@ struct DisplayBindingLifecycleTests {
         #expect(store.boundIdentity == original)
     }
 
+    @Test("数字 ID 往返并重启后恢复同一块屏最后修改的整套自定义设置")
+    func latestCustomProfileSurvivesIDRoundTrip() throws {
+        let (suite, defaults, store) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.boundDisplayID = 10
+        store.boundUUID = "A"
+        store.save(DisplayProfile(), for: 10)
+        store.remember(.init(displayID: 20, uuid: "A"))
+        var updated = DisplayProfile()
+        updated.useCustomLayout(layout: .regular)
+        updated.enabledWidgets = [.gpu, .clock, .battery]
+        updated.forcedWidgets = [.battery]
+        updated.widgetOrder = [.gpu, .network, .clock, .battery]
+        updated.widgetSpans = [.gpu: 2]
+        updated.gridColumns = 3
+        updated.gridRows = 2
+        updated.scale = 1.25
+        updated.skin = .matrix
+        updated.wallpaperKind = .still
+        updated.background = "jade-mist"
+        updated.canvas.mode = .custom
+        updated.canvas.anchor = .bottomLeft
+        updated.canvas.width = 721
+        updated.canvas.offsetY = -15
+        store.save(updated, for: 20)
+
+        let reopened = DisplayProfileStore(defaults: defaults)
+        reopened.remember(.init(displayID: 10, uuid: "A"))
+        #expect(reopened.profile(for: 10) == updated)
+        updated.enabledWidgets = []
+        reopened.save(updated, for: 10)
+        reopened.remember(.init(displayID: 20, uuid: "A"))
+        #expect(reopened.profile(for: 20).orderedWidgets(layout: .compact).isEmpty)
+    }
+
+    @Test("断屏时不把用户的编辑写到不存在的零号屏幕")
+    func noPhantomDisplayProfile() throws {
+        let (suite, defaults, store) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.save(DisplayProfile(), for: 0)
+        #expect(defaults.data(forKey: "display.0") == nil)
+    }
+
+    @Test("拔屏后不改选，按下显示时即使重连通知尚未到达也恢复原屏")
+    func showReadsLiveInventoryBeforeFallingBack() throws {
+        let screen = try #require(NSScreen.screens.first)
+        let (suite, defaults, store) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var screens = [screen]
+        let binder = DisplayBinder(store: store, screenProvider: { screens }, observeSystemChanges: false)
+        binder.bind(to: screen)
+        var profile = DisplayProfile()
+        profile.useCustomLayout(layout: .compact)
+        profile.enabledWidgets = [.gpu, .memory]
+        store.save(profile, for: screen.displayID)
+        screens = []
+        binder.rebind()
+        #expect(!binder.canShow)
+        #expect(!binder.prepareForShow())
+        #expect(store.boundIdentity == screen.selectionIdentity)
+        screens = [screen]
+        #expect(binder.prepareForShow())
+        #expect(binder.target?.displayID == screen.displayID)
+        #expect(store.profile(for: screen.displayID) == profile)
+    }
+
+    @Test("原屏缺席时只有主动显示才改记主屏，主屏已有配置优先，否则独立继承旧配置", arguments: [false, true])
+    func onlyExplicitShowAdoptsPrimary(existingPrimary: Bool) throws {
+        let primary = try #require(NSScreen.screens.first)
+        let (suite, defaults, store) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let old = DisplaySelectionIdentity(displayID: primary.displayID &+ 1000, uuid: "missing")
+        var external = DisplayProfile()
+        external.useCustomLayout(layout: .regular)
+        external.enabledWidgets = [.cpu, .clock]
+        external.skin = .matrix
+        var local = DisplayProfile()
+        local.scale = 1.5
+        if existingPrimary { store.save(local, for: primary.displayID) }
+        store.save(external, for: try #require(old.displayID))
+        store.boundDisplayID = old.displayID
+        store.boundUUID = old.uuid
+        let binder = DisplayBinder(store: store, screenProvider: { [primary] }, observeSystemChanges: false)
+        #expect(!binder.bindInitial())
+        binder.rebind()
+        #expect(binder.canShow && binder.target == nil)
+        #expect(store.boundIdentity == old)
+        #expect(binder.prepareForShow())
+        #expect(binder.target?.displayID == primary.displayID)
+        #expect(store.boundIdentity == primary.selectionIdentity)
+        #expect(store.profile(for: primary.displayID) == (existingPrimary ? local : external))
+        store.save(DisplayProfile(), for: primary.displayID)
+        let reopened = DisplayProfileStore(defaults: defaults)
+        #expect(reopened.boundIdentity.resolve(in: [old, primary.selectionIdentity]) == primary.selectionIdentity)
+        reopened.remember(.init(displayID: 88, uuid: old.uuid))
+        #expect(reopened.profile(for: 88) == external)
+    }
+
+    @Test("首次使用、无屏幕与临时调试绑定不自动写主屏")
+    func firstRunAndTransientNeverFallBack() throws {
+        let primary = try #require(NSScreen.screens.first)
+        let (suite, defaults, store) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var screens = [primary]
+        let binder = DisplayBinder(store: store, screenProvider: { screens }, observeSystemChanges: false)
+        #expect(!binder.prepareForShow())
+        #expect(!binder.hasRememberedSelection)
+        let saved = DisplaySelectionIdentity(displayID: 101, uuid: "missing")
+        store.remember(saved)
+        binder.bind(to: primary, persist: false)
+        screens = []
+        #expect(!binder.prepareForShow())
+        screens = [primary]
+        #expect(binder.prepareForShow())
+        #expect(store.boundIdentity == saved)
+    }
+
+    @Test("复用数字编号的另一块屏有独立偏好，切回原屏仍恢复原来的配置")
+    func reusedDisplayIDDoesNotLeakPreferences() throws {
+        let (suite, defaults, store) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var first = DisplayProfile()
+        first.skin = .matrix
+        store.save(first, for: 10)
+        store.boundDisplayID = 10
+        store.boundUUID = "A"
+        store.remember(.init(displayID: 10, uuid: "B"))
+        #expect(store.profile(for: 10) == DisplayProfile())
+        var second = DisplayProfile()
+        second.scale = 1.25
+        store.save(second, for: 10)
+        store.remember(.init(displayID: 20, uuid: "A"))
+        #expect(store.profile(for: 20) == first)
+        store.remember(.init(displayID: 11, uuid: "B"))
+        #expect(store.profile(for: 11) == second)
+    }
+
+    @Test("两台同 UUID 的显示器分别保存设置，拔掉其中一台不能改选另一台")
+    func duplicateUUIDRequiresKnownIDAndSeparateProfiles() throws {
+        let (suite, defaults, store) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let a = DisplaySelectionIdentity(displayID: 10, uuid: "same")
+        let b = DisplaySelectionIdentity(displayID: 20, uuid: "same")
+        var custom = DisplayProfile()
+        custom.useCustomLayout(layout: .compact)
+        store.remember(a)
+        store.save(custom, for: 10)
+        #expect(store.resolveSelection(in: [b, a]) == a)
+        #expect(store.profile(for: 10) == custom)
+        #expect(store.resolveSelection(in: [b]) == nil)
+        store.remember(b)
+        #expect(store.profile(for: 20) == DisplayProfile())
+        var other = DisplayProfile()
+        other.scale = 0.75
+        store.save(other, for: 20)
+        let reopened = DisplayProfileStore(defaults: defaults)
+        #expect(reopened.resolveSelection(in: [a]) == nil)
+        #expect(reopened.profile(for: 20) == other)
+        #expect(reopened.profile(for: 10) == custom)
+        reopened.remember(a)
+        #expect(reopened.profile(for: 10) == custom)
+    }
+
+    @Test("切换至主屏之后才发现副屏 UUID 冲突，原副屏的自定义档也要保留")
+    func inactiveDisplayKeepsProfileWhenDuplicateAppears() throws {
+        let (suite, defaults, store) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let original = DisplaySelectionIdentity(displayID: 10, uuid: "shared")
+        let other = DisplaySelectionIdentity(displayID: 20, uuid: "shared")
+        let primary = DisplaySelectionIdentity(displayID: 30, uuid: "primary")
+        var custom = DisplayProfile()
+        custom.useCustomLayout(layout: .compact)
+        custom.gridColumns = 6
+        store.remember(original)
+        store.save(custom, for: 10)
+        store.remember(primary)
+
+        let reopened = DisplayProfileStore(defaults: defaults)
+        #expect(reopened.resolveSelection(in: [primary, other, original]) == primary)
+        reopened.remember(other)
+        #expect(reopened.profile(for: 20) == DisplayProfile())
+        reopened.remember(original)
+        #expect(reopened.profile(for: 10) == custom)
+    }
+
     @Test("绑定没有变化时不重复发布 target；缺席和恢复各发布一次")
     func unchangedRebindDoesNotPublishTargetAgain() throws {
         let screen = try #require(NSScreen.screens.first)
@@ -154,8 +339,8 @@ struct DisplaySelectionIdentityTests {
         #expect(uuid.resolve(in: [.init(displayID: 10, uuid: "physical-B")]) == nil)
     }
 
-    @Test("同 UUID 的新数字 ID 只在目标无档时复制，保留原档且不覆盖已有目标档")
-    func profileCopyIsLimitedToConfirmedIdentityAndEmptyDestination() throws {
+    @Test("同 UUID 的最新设置优先，保留不同编号的旧版数字档")
+    func migrateBoundLegacyProfileWithoutOverwritingNumericArchives() throws {
         let suite = "bardesk.tests.identity-copy.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -166,7 +351,7 @@ struct DisplaySelectionIdentityTests {
         store.save(original, for: 10)
         store.boundDisplayID = 10
         store.boundUUID = "physical-A"
-        store.resolvedIdentity(.init(displayID: 20, uuid: "physical-A"))
+        store.remember(.init(displayID: 20, uuid: "physical-A"))
         #expect(store.boundDisplayID == 20)
         #expect(store.profile(for: 10) == original)
         #expect(store.profile(for: 20) == original)
@@ -174,12 +359,16 @@ struct DisplaySelectionIdentityTests {
         var existing = DisplayProfile()
         existing.scale = 0.75
         store.save(existing, for: 30)
-        store.resolvedIdentity(.init(displayID: 30, uuid: "physical-A"))
+        store.remember(.init(displayID: 30, uuid: "physical-A"))
         #expect(store.boundDisplayID == 30)
-        #expect(store.profile(for: 30) == existing)
-        #expect(store.profile(for: 20) == original)
-        store.resolvedIdentity(.init(displayID: 40, uuid: "physical-B"))
+        #expect(store.profile(for: 30) == original)
+        let archive = try #require(defaults.data(forKey: "display.30"))
+        #expect(try JSONDecoder().decode(DisplayProfile.self, from: archive) == existing)
+        #expect(store.boundIdentity.resolve(in: [.init(displayID: 40, uuid: "physical-B")]) == nil)
         #expect(store.boundDisplayID == 30)
         #expect(defaults.data(forKey: "display.40") == nil)
+        // 新编号下未被采用的旧档仍可由原用户明确选回的另一块屏迁入。
+        store.remember(.init(displayID: 30, uuid: "physical-B"))
+        #expect(store.profile(for: 30) == existing)
     }
 }

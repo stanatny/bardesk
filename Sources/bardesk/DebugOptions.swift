@@ -61,6 +61,7 @@ enum BardeskDefaults {
 /// | `BARDESK_FRAME_CAPTURE_DIR=/dir`（`BARDESK_FRAME_CAPTURE_COUNT=33`、`BARDESK_FRAME_CAPTURE_FPS=4`） | 从启动 1 秒后开始按指定帧率自截真实窗口，用于核对背景确实在动 |
 /// | `BARDESK_MOTION_DIAGNOSTICS=1` | 每秒记录 Metal 绘制次数、场景时钟和窗口可见性，不自动截图 |
 /// | `BARDESK_MISSING_SCREEN_PROBE_DIR=/dir` | 隔离设置下记录已记住但未连接屏幕的启动状态 |
+/// | `BARDESK_PROBE_MANUAL_SHOW=1` | 仅配合缺屏启动探针，执行显示菜单并核对回退主屏及自定义画布 |
 /// | `BARDESK_SCREEN_LIFECYCLE_PROBE_DIR=/dir` | 隔离设置下模拟清单拔插并核对真实窗口、选屏层级和菜单；不改系统显示器与登录项 |
 /// | `BARDESK_ABOUT_CAPTURE=/path.png` | 打开 About 窗口并自截版本信息 |
 /// | `BARDESK_STATUS_MENU_CAPTURE_DIR=/dir` | 每次实际点击图标后自截图标与菜单，并自动收起菜单 |
