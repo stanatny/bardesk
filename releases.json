@@ -1,29 +1,29 @@
 [
   {
-    "tag_name": "v0.2.2",
+    "tag_name": "v0.2.3",
     "draft": false,
     "prerelease": false,
-    "body": "What's new in bardesk 0.2.2\n\n- Preview 20 still wallpapers and 10 animated scenes in Settings → Background & Screen before applying them.\n- Search both galleries and edit rotation lists across pages.\n- Use Settings (⌘,) for General, Widget Layout and Background & Screen. Launch at login is optional.\n- Reconnect a screen without covering it automatically. Find Reselect Screen under Screens.\n- See the last 30 seconds of system power and a centered battery status icon.\n\nChoose Download and Install to update. Alpha users will switch to stable releases.\n\nFor a new install, drag bardesk.app from the DMG to Applications. Requires Apple Silicon and macOS 14 or later. The app is ad-hoc signed and not notarized. If blocked, verify your download before using System Settings → Privacy & Security → Open Anyway.\n",
+    "body": "What's new in bardesk 0.2.3\n\n- Unplugging the selected display hides the dashboard. Reconnecting it keeps the dashboard hidden until you choose Show or press ⌥ Esc.\n- Show returns to the last display with its own widgets, canvas, skin and wallpaper, even when macOS changes its display number.\n- If that display is still offline, Show switches to the primary display and remembers it. The primary display keeps its own settings or starts with a copy of the previous layout if it has none.\n\nChoose Download and Install to update. Alpha users switch to stable releases.\n\nFor a new install, drag bardesk.app from the DMG to Applications. Requires Apple Silicon and macOS 14 or later. The app is ad-hoc signed and not notarized. If blocked, verify the download before choosing System Settings → Privacy & Security → Open Anyway.\n",
     "assets": [
       {
-        "name": "bardesk-0.2.2-macOS-arm64.dmg",
-        "size": 27974144,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2/bardesk-0.2.2-macOS-arm64.dmg"
+        "name": "bardesk-0.2.3-macOS-arm64.dmg",
+        "size": 27984896,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.3/bardesk-0.2.3-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.2-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.3-macOS-arm64.dmg.sha256",
         "size": 96,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2/bardesk-0.2.2-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.3/bardesk-0.2.3-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.2-macOS-arm64.zip",
-        "size": 26284767,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2/bardesk-0.2.2-macOS-arm64.zip"
+        "name": "bardesk-0.2.3-macOS-arm64.zip",
+        "size": 26295271,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.3/bardesk-0.2.3-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.2-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.3-macOS-arm64.zip.sha256",
         "size": 96,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.2/bardesk-0.2.2-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.3/bardesk-0.2.3-macOS-arm64.zip.sha256"
       }
     ]
   },
