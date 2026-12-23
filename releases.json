@@ -28,30 +28,30 @@
     ]
   },
   {
-    "tag_name": "v0.2.4-alpha.2",
+    "tag_name": "v0.2.4-alpha.3",
     "draft": false,
     "prerelease": true,
-    "body": "Connect your AI accounts in Settings → Widget Layout → AI Quotas.\n\nChoose Direct and test each source. Codex, Kimi Code and Antigravity use your official CLI sign-in. GLM, DeepSeek, OpenRouter and Hugging Face use a key or token saved in Keychain after verification.\n\nExisting connections stay unchanged. You can keep the local helper or offline snapshots. If you already have Alpha.2, no reinstall is needed.\n\nRequires Apple Silicon and macOS 14 or later. This Alpha is ad-hoc signed and not notarized.\n",
+    "body": "AI Quotas now opens the sign-in or API key form for each service directly.\n\nBardesk finds more Codex CLI installations, including Node version managers. If your CLI is missing, use Locate to select its executable or folder, then test the connection.\n\nExisting direct connections stay active. Other sources keep their order and display preferences. Reconnect them in Settings → Widget Layout → AI Quotas before they can refresh.\n\nRequires Apple Silicon and macOS 14 or later. This Alpha is ad-hoc signed and not notarized.\n",
     "assets": [
       {
-        "name": "bardesk-0.2.4-alpha.2-macOS-arm64.dmg",
-        "size": 28414976,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.2/bardesk-0.2.4-alpha.2-macOS-arm64.dmg"
+        "name": "bardesk-0.2.4-alpha.3-macOS-arm64.dmg",
+        "size": 28505600,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.3/bardesk-0.2.4-alpha.3-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.4-alpha.2-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.4-alpha.3-macOS-arm64.dmg.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.2/bardesk-0.2.4-alpha.2-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.3/bardesk-0.2.4-alpha.3-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.4-alpha.2-macOS-arm64.zip",
-        "size": 26753748,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.2/bardesk-0.2.4-alpha.2-macOS-arm64.zip"
+        "name": "bardesk-0.2.4-alpha.3-macOS-arm64.zip",
+        "size": 26812166,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.3/bardesk-0.2.4-alpha.3-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.4-alpha.2-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.4-alpha.3-macOS-arm64.zip.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.2/bardesk-0.2.4-alpha.2-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.3/bardesk-0.2.4-alpha.3-macOS-arm64.zip.sha256"
       }
     ]
   }
