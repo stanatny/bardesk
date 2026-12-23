@@ -1,6 +1,8 @@
 import SwiftUI
 
 extension Notification.Name {
+    static let quotaRefreshRequested = Notification.Name("bardesk.quota.refresh")
+    static let quotaTurnPage = Notification.Name("bardesk.quota.page")
     static let quotaCredentialChanged = Notification.Name("bardesk.quota.credentialChanged")
 }
 
@@ -80,8 +82,7 @@ final class QuotaStore: ObservableObject {
         var active: Bool
     }
 
-    typealias Reader = @Sendable ([QuotaSource], Bool) throws -> [QuotaSource: QuotaReading]
-    private let reader: Reader?
+    private let reader: QuotaRouter.Read?
     private let canRead: @MainActor () -> Bool
     private var request: Request?
     private var ticker: Timer?
@@ -96,7 +97,7 @@ final class QuotaStore: ObservableObject {
     @Published private var now = Date()
 
     init(canRead: @escaping @MainActor () -> Bool = { true },
-         reader: Reader? = nil) {
+         reader: QuotaRouter.Read? = nil) {
         self.canRead = canRead
         self.reader = reader
     }
@@ -117,7 +118,7 @@ final class QuotaStore: ObservableObject {
         let prefs = input.context.preferences
         let previous = old?.context.preferences
         if input.context.display != old?.context.display || prefs.sources != previous?.sources
-            || prefs.useLocalHelper != previous?.useLocalHelper || prefs.connections != previous?.connections {
+            || prefs.connections != previous?.connections {
             generation = UUID()
             loading = false
             readings.removeAll()
@@ -183,12 +184,15 @@ final class QuotaStore: ObservableObject {
     }
 
     func credentialChanged(_ source: QuotaSource) {
-        guard let prefs = request?.context.preferences, prefs.sources.contains(source),
-              prefs.access(source) == .direct else { return }
+        guard let prefs = request?.context.preferences else { return }
+        let affected = prefs.sources.filter { $0.provider == source.provider && prefs.access($0) == .direct }
+        guard !affected.isEmpty else { return }
         generation = UUID()
         loading = false
-        readings[source] = nil
-        failures[source] = nil
+        for item in affected {
+            readings[item] = nil
+            failures[item] = nil
+        }
         nextRefresh = .distantPast
         now = Date()
         refresh()
@@ -207,9 +211,7 @@ final class QuotaStore: ObservableObject {
         let reader = reader
         Task { [weak self] in
             let batch = await Task.detached(priority: .utility) {
-                await QuotaRouter.fetch(prefs, read: reader.map { local -> QuotaRouter.Read in
-                    { mode, sources in try local(sources, mode == .helper) }
-                })
+                await QuotaRouter.fetch(prefs, read: reader)
             }.value
             guard let self, id == self.generation else { return }
             self.loading = false

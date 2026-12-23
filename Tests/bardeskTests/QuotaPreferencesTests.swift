@@ -15,7 +15,7 @@ struct QuotaPreferencesTests {
         let profile = try JSONDecoder().decode(DisplayProfile.self, from: Data(json.utf8))
         #expect(profile.quota == QuotaPreferences())
         #expect(profile.quota.sources.isEmpty)
-        #expect(!profile.quota.useLocalHelper)
+        #expect(profile.quota.connections.isEmpty)
         #expect(!profile.quota.stackedPeriods)
         #expect(profile.scale == 1.25)
         #expect(profile.orderedWidgets(layout: .compact) == [.cpu])
@@ -53,7 +53,7 @@ struct QuotaPreferencesTests {
         draft.preferences.refreshMinutes = 60
         draft.preferences.countdown = true
         draft.preferences.hideMoney = true
-        draft.preferences.useLocalHelper = true
+        for source in draft.preferences.sources { draft.connected(source, via: .direct) }
         profile.scale = 1.25
         draft.apply(to: &profile, layout: .compact)
 
@@ -71,10 +71,10 @@ struct QuotaPreferencesTests {
             #expect(profile.scale == 1.25)
         }
 
-        draft.preferences.sources = []
+        for source in draft.preferences.sources { draft.select(source, enabled: false) }
         draft.apply(to: &profile, layout: .compact)
         #expect(profile.quota.sources.isEmpty)
-        #expect(!profile.quota.useLocalHelper)
+        #expect(profile.quota.connections.isEmpty)
         #expect(!profile.orderedWidgets(layout: .compact).contains(.aiQuota))
         #expect(profile.orderedWidgets(layout: .compact) == DisplayProfile.defaultWidgets(for: .compact))
     }
@@ -92,7 +92,7 @@ struct QuotaPreferencesTests {
         profile.widgetSpans[.aiQuota] = 2
         profile.quota.sources = [.kimi, .deepseek]
         profile.quota.periods = [.kimi: .session]
-        profile.quota.useLocalHelper = true
+        profile.quota.connections = [.kimi: .direct, .deepseek: .direct]
         store.save(profile, for: 10)
 
         let primary = DisplaySelectionIdentity(displayID: 10, uuid: "primary")
@@ -122,7 +122,7 @@ struct QuotaPreferencesTests {
         var profile = DisplayProfile()
         profile.enableWidget(.aiQuota, layout: .compact)
         profile.quota.sources = [.codex]
-        profile.quota.useLocalHelper = true
+        profile.quota.connections = [.codex: .direct]
         store.save(profile, for: 10)
         store.remember(external)
         let migrated = store.profile(for: 10)

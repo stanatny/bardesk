@@ -3,40 +3,16 @@ import Foundation
 enum QuotaCLI {
     typealias Object = [String: Any]
 
-    // Finder 启动的应用没有 shell 配置。只查找约定的安装目录，不运行 shell 或工作区脚本。
-    static let searchPaths: [String] = {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin",
-                home + "/.npm-global/bin", home + "/.bun/bin"]
-    }()
-
     static func executable(for source: QuotaSource) -> URL? {
-        let name: String
-        var paths = searchPaths
+        let locator = QuotaCLILocator()
+        return locator.locate(source, custom: locator.saved(source))
+    }
+
+    static func runtimePath(_ executable: URL) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        switch source {
-        case .codex:
-            name = "codex"
-            paths += [home + "/.codex/packages/standalone/current/bin", "/Applications/Codex.app/Contents/Resources"]
-        case .kimi:
-            name = "kimi"
-            paths.append(home + "/.kimi-code/bin")
-        case .antigravity, .antigravityClaude:
-            name = "agy"
-            paths.append(home + "/.antigravity/bin")
-        default: return nil
-        }
-        for path in paths {
-            let url = URL(fileURLWithPath: path).appendingPathComponent(name)
-            let target = url.resolvingSymlinksInPath()
-            guard FileManager.default.isExecutableFile(atPath: target.path),
-                  let attrs = try? FileManager.default.attributesOfItem(atPath: target.path),
-                  attrs[.type] as? FileAttributeType == .typeRegular,
-                  let uid = (attrs[.ownerAccountID] as? NSNumber)?.uint32Value, uid == getuid() || uid == 0,
-                  let mode = attrs[.posixPermissions] as? Int, mode & 0o002 == 0 else { continue }
-            return url
-        }
-        return nil
+        return [executable.deletingLastPathComponent().path, home + "/.local/bin",
+                "/opt/homebrew/bin", "/usr/local/bin", home + "/.npm-global/bin", home + "/.bun/bin",
+                "/usr/bin", "/bin", "/usr/sbin", "/sbin"].joined(separator: ":")
     }
 
     static func loginArguments(for source: QuotaSource) -> [String] {
@@ -46,9 +22,10 @@ enum QuotaCLI {
         }
     }
 
-    static func read(_ source: QuotaSource) throws -> [QuotaSource: QuotaReading] {
+    static func read(_ source: QuotaSource, using selected: URL? = nil) throws -> [QuotaSource: QuotaReading] {
         guard !source.needsKey else { throw QuotaIssue.unsupported }
-        guard let executable = executable(for: source) else { throw QuotaIssue.missingCLI }
+        guard let url = selected ?? executable(for: source),
+              let executable = QuotaCLILocator.validated(url, for: source) else { throw QuotaIssue.missingCLI }
         switch source {
         case .codex: return [.codex: try codex(executable)]
         case .kimi: return [.kimi: try kimi(executable)]

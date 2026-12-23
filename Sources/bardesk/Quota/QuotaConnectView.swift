@@ -9,7 +9,7 @@ struct QuotaConnectView: View {
     init(source: QuotaSource, draft: QuotaDraft) {
         self.source = source
         self.draft = draft
-        _setup = StateObject(wrappedValue: QuotaSetup(source: source, mode: draft.preferences.access(source)))
+        _setup = StateObject(wrappedValue: QuotaSetup(source: source))
     }
 
     private var zh: Bool { l10n.lang == .zhHans }
@@ -26,41 +26,7 @@ struct QuotaConnectView: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section {
-                    Picker(zh ? "连接方式" : "Connect with", selection: $setup.mode) {
-                        Text(source.needsKey ? (zh ? "直连 · 密钥" : "Direct · key") : (zh ? "直连 · 账号" : "Direct · account"))
-                            .tag(QuotaAccess.direct)
-                        Text(zh ? "辅助工具" : "Local helper").tag(QuotaAccess.helper)
-                        Text(zh ? "本地快照" : "Snapshot").tag(QuotaAccess.snapshot)
-                    }
-                    .pickerStyle(.segmented)
-                } header: {
-                    Text(name).font(.title2.bold())
-                } footer: {
-                    if setup.mode != .direct {
-                        Text(source.needsKey ? (zh ? "要在浮屏里填写密钥，请选「直连 · 密钥」。" : "Choose Direct to enter your key here.")
-                             : (zh ? "要使用官方账号登录，请选「直连 · 账号」。" : "Choose Direct to sign in with your account."))
-                    }
-                }
-                switch setup.mode {
-                case .direct:
-                    if source.needsKey { keySection } else { accountSection }
-                case .helper:
-                    Section(zh ? "高级 · 本机辅助工具" : "Advanced · local helper") {
-                        Text(zh ? "仅适用于已安装并配置 ai-account-usage 的用户。测试时会运行此工具联网查询该来源。"
-                                : "Requires a configured ai-account-usage installation. Testing runs the helper to query this service.")
-                        if !QuotaConnection.helperInstalled {
-                            Label(QuotaIssue.helperMissing.message(zh), systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                        }
-                    }
-                case .snapshot:
-                    Section(zh ? "高级 · 离线读取" : "Advanced · offline") {
-                        Text(zh ? "仅从以下文件读取该来源的额度。文件由你自己的工具更新，浮屏不会联网查询该来源。"
-                                : "Reads this source from a file maintained by your own tool. No online queries for this source.")
-                        Text("~/Library/Application Support/bardesk/usage.json").font(.callout.monospaced()).textSelection(.enabled)
-                    }
-                case .unconfigured: EmptyView()
-                }
+                if source.needsKey { keySection } else { accountSection }
                 Section {
                     HStack {
                         if setup.busy {
@@ -75,16 +41,18 @@ struct QuotaConnectView: View {
                             Text(zh ? "已从本机钥匙串中移除" : "Removed from Keychain")
                         } else if setup.launched {
                             Text(zh ? "完成登录后，点击测试连接" : "Test the connection once signed in")
+                        } else if !source.needsKey && setup.executable == nil {
+                            Text(zh ? "先选择 \(tool) 的位置" : "Locate \(tool) first").foregroundStyle(.secondary)
                         } else {
                             Text(zh ? "测试时只查询当前来源" : "Test only this source").foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button(setup.needsKey && (setup.hasInput || !setup.saved) ? (zh ? "验证并保存密钥" : "Verify and save key")
+                        Button(source.needsKey && (setup.hasInput || !setup.saved) ? (zh ? "验证并保存密钥" : "Verify and save key")
                                : (zh ? "测试连接" : "Test connection")) {
                             Task { await setup.verify(draft) }
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(setup.needsKey && !setup.hasInput && !setup.saved)
+                        .disabled(!setup.canTest)
                     }
                 }
             }
@@ -120,27 +88,74 @@ struct QuotaConnectView: View {
         }
     }
 
+    private func connectionHeader(_ method: String, icon: String) -> some View {
+        HStack {
+            Text(name).font(.title2.bold())
+            Spacer()
+            Label(method, systemImage: icon).foregroundStyle(.secondary)
+        }
+    }
+
     private var accountSection: some View {
-        Section {
+        let found = setup.executable != nil
+        let command = source.command ?? ""
+        return Section {
             HStack {
-                Label(setup.installed ? (zh ? "已检测到 \(tool)" : "\(tool) found") : (zh ? "未检测到 \(tool)" : "\(tool) not found"),
+                Label(found ? (zh ? "已找到 \(tool)" : "\(tool) found") : (zh ? "未找到 \(tool)" : "\(tool) not found"),
                       systemImage: "terminal")
                 Spacer()
-                Link(zh ? "官方安装说明 ↗" : "Install guide ↗", destination: source.setupURL)
+                if setup.custom != nil {
+                    Button(zh ? "恢复自动查找" : "Use automatic") { setup.choose(nil) }
+                }
                 Button(zh ? "重新检测" : "Check again") { Task { await setup.inspect() } }
+                Button(zh ? "选择位置…" : "Locate…") { pickCLI(command) }
             }
-            HStack {
-                Text(zh ? "已登录可直接测试。首次使用请先在终端完成官方登录。" : "Already signed in? Test below. Otherwise sign in via Terminal.")
+            if let location = setup.executable ?? setup.custom {
+                Text((location.path as NSString).abbreviatingWithTildeInPath)
+                    .font(.callout.monospaced()).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button(zh ? "打开终端登录" : "Sign in via Terminal") { Task { await setup.login() } }
-                    .disabled(!setup.installed)
+            }
+            if found {
+                HStack {
+                    Text(zh ? "已登录可直接测试。首次使用请先在终端登录。" : "Already signed in? Test below. Otherwise sign in via Terminal.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button(zh ? "打开终端登录" : "Sign in via Terminal") { Task { await setup.login() } }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(zh ? "已安装？在终端运行下面的命令，复制返回的路径。" : "Already installed? Run this in Terminal and copy the path.")
+                    Text("command -v \(command)").font(.body.monospaced()).textSelection(.enabled)
+                    Text(zh ? "点「选择位置」，按 ⇧⌘G 粘贴路径，选择文件或所在文件夹。" : "Click Locate, press ⇧⌘G and paste the path. Select the file or its folder.")
+                }
+                Link(zh ? "还没安装？查看官方安装说明 ↗" : "Not installed? See the official guide ↗", destination: source.setupURL)
             }
         } header: {
-            Text(zh ? "连接订阅账号" : "Subscription account")
+            connectionHeader(zh ? "账号直连" : "Direct account", icon: "person.crop.circle")
         } footer: {
-            Text(zh ? "浮屏通过官方命令行工具查询订阅额度，无需填写 API Key。\(source == .codex ? "请使用 ChatGPT 账号登录。" : "")"
-                    : "Checks your subscription using the official CLI. No API key required. \(source == .codex ? "Use ChatGPT sign-in." : "")")
+            Text(zh ? "\(source == .codex ? "请用 ChatGPT 账号登录，无需 API Key。" : "直连使用官方命令行工具，无需 API Key。")测试成功后，本机所有屏幕共用该工具位置。"
+                    : "\(source == .codex ? "Use ChatGPT sign-in. " : "")No API key required. After a successful test, all displays on this Mac use this CLI location.")
+        }
+    }
+
+    private func pickCLI(_ command: String) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = false
+        panel.showsHiddenFiles = true
+        panel.resolvesAliases = false
+        panel.directoryURL = setup.executable?.deletingLastPathComponent() ?? FileManager.default.homeDirectoryForCurrentUser
+        panel.prompt = zh ? "选择" : "Select"
+        panel.message = zh ? "只选择可信的 \(command) 文件或所在文件夹。登录或测试时会运行该程序。"
+                           : "Select a trusted \(command) executable or its folder. Signing in or testing runs this program."
+        // 设置页可能在置顶的浮屏上，跟随当前配置窗口展示，避免系统面板被挡住。
+        if let window = NSApp.keyWindow {
+            panel.beginSheetModal(for: window) { result in
+                if result == .OK, let url = panel.url { setup.choose(url) }
+            }
+        } else if panel.runModal() == .OK, let url = panel.url {
+            setup.choose(url)
         }
     }
 
@@ -172,7 +187,7 @@ struct QuotaConnectView: View {
                 }
             }
         } header: {
-            Text(zh ? "连接服务" : "Service credentials")
+            connectionHeader(keyName, icon: "key")
         } footer: {
             Text(zh ? "密钥仅发送给 \(source.title)。验证成功后立即存入本机钥匙串，供各屏幕共用。取消布局修改或移除来源会保留密钥。"
                     : "Only \(source.title) receives the key. Verification saves it immediately in Keychain for all displays. Cancelling layout changes or removing a source keeps the key.")

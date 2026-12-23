@@ -11,7 +11,7 @@ struct QuotaPageTests {
         #expect(QuotaPreferences().rotationSeconds == 15)
         #expect(restored.rotationSeconds == 15)
         #expect(restored.sources == [.kimi, .codex])
-        #expect(!restored.useLocalHelper)
+        #expect(restored.sources.allSatisfy { restored.access($0) == .unconfigured })
     }
 
     @Test("重启后保留用户选择的关闭或具体翻页间隔", arguments: [0, 15, 30, 60])
@@ -69,36 +69,14 @@ struct QuotaPageTests {
         #expect(page(2).failed)
     }
 
-    @Test("未知来源、重复条目或异常时长不会使旧档失效，同服务只查一次")
+    @Test("未知来源、重复条目或异常时长不会使旧档失效")
     func sourceNames() throws {
         let json = #"{"sources":["kimi","future","kimi","antigravity","antigravityClaude"],"periods":{"kimi":"week","future":"future"},"refreshMinutes":-2,"rotationSeconds":1}"#
         let prefs = try JSONDecoder().decode(QuotaPreferences.self, from: Data(json.utf8))
         #expect(prefs.sources == [.kimi, .antigravity, .antigravityClaude])
         #expect(prefs.periods == [.kimi: .week])
         #expect(prefs.refreshMinutes == 15 && prefs.rotationSeconds == 0)
-        #expect(!prefs.useLocalHelper)
-        #expect(QuotaConnection.providers(prefs.sources) == ["kimi", "antigravity"])
-        #expect(try QuotaConnection.read(sources: [], useLocalHelper: true).isEmpty)
-    }
-
-    @Test("拒绝符号链接、可被其他人写入和超大文件")
-    func files() throws {
-        let manager = FileManager.default
-        let dir = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try manager.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        defer { try? manager.removeItem(at: dir) }
-        let file = dir.appendingPathComponent("sample.json")
-        let link = dir.appendingPathComponent("link.json")
-        try Data("{}".utf8).write(to: file)
-        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        #expect(try QuotaConnection.readFile(file) == Data("{}".utf8))
-        try manager.createSymbolicLink(at: link, withDestinationURL: file)
-        #expect(throws: (any Error).self) { try QuotaConnection.readFile(link) }
-        try manager.setAttributes([.posixPermissions: 0o620], ofItemAtPath: file.path)
-        #expect(throws: (any Error).self) { try QuotaConnection.readFile(file) }
-        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        try Data(count: 1_048_577).write(to: file)
-        #expect(throws: (any Error).self) { try QuotaConnection.readFile(file) }
+        #expect(prefs.sources.allSatisfy { prefs.access($0) == .unconfigured })
     }
 }
 
@@ -140,7 +118,7 @@ struct QuotaStoreTests {
 
     @Test("只在同一显示器的相同偏好内过渡，跨屏、隐藏金额或撤回授权立即丢弃旧页")
     func transitionIsolation() throws {
-        let prefs = QuotaPreferences(sources: [.deepseek, .kimi], useLocalHelper: true)
+        let prefs = QuotaPreferences(sources: [.deepseek, .kimi], connections: [.deepseek: .direct, .kimi: .direct])
         func scope(_ preferences: QuotaPreferences, display: UInt32 = 1) -> QuotaTransitionScope? {
             let input = QuotaStore.Request(context: .init(display: display, preferences: preferences), active: true)
             return QuotaTransitionScope(input, reduceMotion: false, lowPower: false)
@@ -151,7 +129,7 @@ struct QuotaStoreTests {
         hidden.hideMoney = true
         #expect(scope(hidden) != original)
         var revoked = prefs
-        revoked.useLocalHelper = false
+        revoked.connections[.deepseek] = .unconfigured
         #expect(scope(revoked) != original)
     }
 
@@ -222,8 +200,8 @@ struct QuotaStoreTests {
 
     @Test("首次查询尚未完成时，即使过了一个轮播周期也保留首页")
     func pendingFirstRead() {
-        let store = QuotaStore(reader: { _, _ in [:] })
-        let prefs = QuotaPreferences(sources: [.codex, .kimi])
+        let store = QuotaStore(reader: { _ in [:] })
+        let prefs = QuotaPreferences(sources: [.codex, .kimi], connections: [.codex: .direct, .kimi: .direct])
         let input = QuotaStore.Request(context: .init(display: 1, preferences: prefs), active: true)
         store.configure(input)
         // 同步推进时间，先不让主线程接收异步查询结果。
@@ -271,15 +249,22 @@ struct QuotaStoreTests {
             var calls: Int { lock.withLock { count } }
             func fetch() -> [QuotaSource: QuotaReading] {
                 lock.withLock { count += 1 }
-                var result: [QuotaSource: QuotaReading] = [.kimi: .init(source: .kimi, fetchedAt: Date(),
-                                                                          week: .init(percent: Double(calls)))]
-                if calls == 1 { result[.codex] = .init(source: .codex, fetchedAt: Date(), week: .init(percent: 15)) }
+                var result: [QuotaSource: QuotaReading] = [
+                    .antigravityClaude: .init(source: .antigravityClaude, fetchedAt: Date(), week: .init(percent: Double(calls)))
+                ]
+                if calls == 1 {
+                    result[.antigravity] = .init(source: .antigravity, fetchedAt: Date(), week: .init(percent: 15))
+                }
                 return result
             }
         }
         let probe = Probe()
-        let store = QuotaStore(reader: { _, _ in probe.fetch() })
-        let prefs = QuotaPreferences(sources: [.codex, .kimi], rotationSeconds: 15)
+        let store = QuotaStore(reader: { sources in
+            #expect(sources == [.antigravity, .antigravityClaude])
+            return probe.fetch()
+        })
+        let prefs = QuotaPreferences(sources: [.antigravity, .antigravityClaude], rotationSeconds: 15,
+                                     connections: [.antigravity: .direct, .antigravityClaude: .direct])
         var request = QuotaStore.Request(context: .init(display: 1, preferences: prefs), active: false)
         func wait() async throws {
             for _ in 0..<200 where store.page(for: request).loading {
@@ -296,9 +281,9 @@ struct QuotaStoreTests {
         try await wait()
         #expect(probe.calls == 1)
         store.tick(at: Date().addingTimeInterval(16))
-        #expect(store.page(for: request).source == .kimi)
+        #expect(store.page(for: request).source == .antigravityClaude)
         store.turn(-1)
-        #expect(store.page(for: request).source == .codex)
+        #expect(store.page(for: request).source == .antigravity)
         #expect(probe.calls == 1)
         store.refresh()
         try await wait()

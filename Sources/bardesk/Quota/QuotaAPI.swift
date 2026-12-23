@@ -109,7 +109,7 @@ enum QuotaAPI {
             guard value.session != nil || value.week != nil else { throw QuotaIssue.unavailable }
         case .deepseek:
             let wallet = try parse(Wallet.self)
-            // 与本地快照一致，只显示首种支持的币种，不跨币种求和。
+            // 只显示首种支持的币种，不跨币种求和。
             guard let row = wallet.balanceInfos.first(where: { ["USD", "CNY"].contains($0.currency) }) else {
                 throw QuotaIssue.invalidResponse
             }

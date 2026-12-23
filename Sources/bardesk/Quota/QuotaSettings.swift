@@ -47,7 +47,6 @@ final class QuotaDraft: ObservableObject {
     func apply(to profile: inout DisplayProfile, layout: LayoutMode) {
         profile.quota = preferences
         guard !preferences.sources.isEmpty else {
-            profile.quota.useLocalHelper = false
             profile.disableWidget(.aiQuota, layout: layout)
             return
         }
@@ -208,16 +207,17 @@ struct QuotaSettings: View {
                 }
                 Spacer()
                 if !draft.pending.isEmpty {
-                    Text(zh ? "请逐一连接新来源" : "Connect each new source").foregroundStyle(.secondary)
+                    Text(zh ? "还有 \(draft.pending.count) 个来源待连接" : "Pending connections: \(draft.pending.count)")
+                        .foregroundStyle(.secondary)
                 }
             }
             .popover(isPresented: $draft.choosingSources) {
                 VStack(alignment: .leading, spacing: 9) {
-                    Text(zh ? "订阅额度" : "Subscriptions").font(.headline)
+                    Text(zh ? "账号直连" : "Direct account").font(.headline)
                     ForEach(QuotaSource.allCases) { source in
-                        if source == .deepseek {
+                        if source == .zhipu {
                             Divider()
-                            Text(zh ? "余额与日用量" : "Balance and daily usage").font(.headline)
+                            Text(zh ? "API Key 或访问令牌" : "API key or access token").font(.headline)
                         }
                         Toggle(sourceName(source), isOn: Binding(
                             get: { sources.contains(source) },
@@ -341,10 +341,8 @@ struct QuotaSettings: View {
                 Text(source.needsKey ? (zh ? "待填写密钥" : "Key required") : (zh ? "待连接账号" : "Connect account"))
                     .foregroundStyle(.orange)
             case .direct:
-                Text(source.needsKey ? (zh ? "钥匙串" : "Keychain") : (zh ? "本机账号" : "Local account"))
+                Text(source.needsKey ? (source == .huggingface ? "Access Token" : "API Key") : (zh ? "账号直连" : "Direct account"))
                     .foregroundStyle(.secondary)
-            case .helper: Text(zh ? "辅助工具" : "Local helper").foregroundStyle(.secondary)
-            case .snapshot: Text(zh ? "本地快照" : "Snapshot").foregroundStyle(.secondary)
             }
         }
     }

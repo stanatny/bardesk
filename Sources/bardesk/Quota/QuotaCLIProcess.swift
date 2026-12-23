@@ -19,7 +19,7 @@ final class QuotaCLIProcess {
         child.currentDirectoryURL = home
         child.environment = [
             "HOME": home.path, "USER": NSUserName(), "LANG": "en_US.UTF-8",
-            "PATH": (QuotaCLI.searchPaths + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]).joined(separator: ":"),
+            "PATH": QuotaCLI.runtimePath(executable),
             "NO_COLOR": "1"
         ]
         child.standardInput = input ?? (FileHandle.nullDevice as Any)

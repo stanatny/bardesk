@@ -64,12 +64,11 @@ struct QuotaPreferences: Hashable, Codable {
     var refreshMinutes = 15
     var countdown = false
     var hideMoney = false
-    var useLocalHelper = false
     var connections: [QuotaSource: QuotaAccess] = [:]
 
-    // Alpha 1 的显式授权保持原样，新增来源由草稿明确标成待连接。
+    // 只有明确启用直连的来源可查询。其他旧配置保留显示偏好，等待用户连接。
     func access(_ source: QuotaSource) -> QuotaAccess {
-        connections[source] ?? (useLocalHelper ? .helper : .snapshot)
+        connections[source] ?? .unconfigured
     }
 }
 
@@ -91,19 +90,17 @@ extension QuotaPreferences {
         refreshMinutes = [5, 15, 30, 60].contains(refresh) ? refresh : 15
         countdown = try values.decodeIfPresent(Bool.self, forKey: .countdown) ?? false
         hideMoney = try values.decodeIfPresent(Bool.self, forKey: .hideMoney) ?? false
-        useLocalHelper = try values.decodeIfPresent(Bool.self, forKey: .useLocalHelper) ?? false
-        if values.contains(.connections) {
-            let modes = try values.decode([String: String].self, forKey: .connections)
+        if let modes = try? values.decode([String: QuotaAccess].self, forKey: .connections) {
             for (name, mode) in modes {
                 if let source = QuotaSource(rawValue: name) {
-                    connections[source] = QuotaAccess(rawValue: mode) ?? .unconfigured
+                    connections[source] = mode
                 }
             }
         }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case sources, periods, stackedPeriods, rotationSeconds, refreshMinutes, countdown, hideMoney, useLocalHelper, connections
+        case sources, periods, stackedPeriods, rotationSeconds, refreshMinutes, countdown, hideMoney, connections
     }
 
     func encode(to encoder: Encoder) throws {
@@ -115,7 +112,6 @@ extension QuotaPreferences {
         try values.encode(refreshMinutes, forKey: .refreshMinutes)
         try values.encode(countdown, forKey: .countdown)
         try values.encode(hideMoney, forKey: .hideMoney)
-        try values.encode(useLocalHelper, forKey: .useLocalHelper)
         try values.encode(Dictionary(uniqueKeysWithValues: connections.map { ($0.key.rawValue, $0.value.rawValue) }),
                           forKey: .connections)
     }

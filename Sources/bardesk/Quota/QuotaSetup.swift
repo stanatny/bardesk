@@ -6,19 +6,20 @@ enum QuotaLogin {
         let arguments = QuotaCLI.loginArguments(for: source)
         guard arguments == ["login"] else { throw QuotaIssue.unsupported }
         let binary = executable.path.replacingOccurrences(of: "'", with: "'\\''")
+        let path = QuotaCLI.runtimePath(executable).replacingOccurrences(of: "'", with: "'\\''")
         return """
         #!/bin/sh
         /bin/rm -f "$0"
         /bin/rmdir "$(/usr/bin/dirname "$0")" 2>/dev/null
         cd "$HOME" || exit 1
-        export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+        export PATH='\(path)'
         exec '\(binary)' login
 
         """
     }
 
-    @MainActor static func open(_ source: QuotaSource) async throws {
-        guard let executable = QuotaCLI.executable(for: source) else { throw QuotaIssue.missingCLI }
+    @MainActor static func open(_ source: QuotaSource, using url: URL) async throws {
+        guard let executable = QuotaCLILocator.validated(url, for: source) else { throw QuotaIssue.missingCLI }
         let fileManager = FileManager.default
         let folder = fileManager.temporaryDirectory.appendingPathComponent("bardesk-" + UUID().uuidString)
         let file = folder.appendingPathComponent("Sign-in.command")
@@ -40,21 +41,23 @@ enum QuotaLogin {
 @MainActor
 final class QuotaSetup: ObservableObject {
     let source: QuotaSource
-    @Published var mode: QuotaAccess { didSet { clearResult(); key = "" } }
     @Published var key = "" { didSet { clearResult() } }
     @Published var busy = false
     @Published var saved = false
-    @Published var installed = false
+    private let locator: QuotaCLILocator
+    @Published private(set) var executable: URL?
+    @Published private(set) var custom: URL?
     @Published var confirmRemoval = false
     @Published var issue: QuotaIssue?
     @Published var verified = false
     @Published var removed = false
     @Published var launched = false
 
-    init(source: QuotaSource, mode: QuotaAccess) {
+    init(source: QuotaSource, locator: QuotaCLILocator = .init()) {
         self.source = source
-        self.mode = mode == .unconfigured ? .direct : mode
-        installed = !source.needsKey && QuotaCLI.executable(for: source) != nil
+        self.locator = locator
+        custom = locator.saved(source)
+        executable = locator.locate(source, custom: custom)
     }
 
     private func clearResult() {
@@ -64,57 +67,77 @@ final class QuotaSetup: ObservableObject {
         launched = false
     }
 
-    var needsKey: Bool { source.needsKey && mode == .direct }
     var hasInput: Bool { !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var canTest: Bool { source.needsKey ? hasInput || saved : executable != nil }
+
+    func choose(_ location: URL?) {
+        guard !busy, !source.needsKey else { return }
+        clearResult()
+        if let location {
+            guard let valid = locator.selection(location, for: source) else {
+                issue = .invalidCLI
+                return
+            }
+            custom = valid
+        } else {
+            custom = nil
+        }
+        executable = locator.locate(source, custom: custom)
+    }
 
     func inspect() async {
+        guard !busy else { return }
         let source = source
         if source.needsKey {
             let exists = await Task.detached { QuotaKeychain.contains(source) }.value
             if !busy && !verified && !removed { saved = exists }
         } else {
-            installed = QuotaCLI.executable(for: source) != nil
+            let found = locator.locate(source, custom: custom)
+            if found != executable || (found != nil && issue == .missingCLI) { clearResult() }
+            executable = found
         }
     }
 
     func login() async {
-        guard !busy else { return }
+        guard !busy, let executable else { return }
         clearResult()
         busy = true
         defer { busy = false }
         do {
-            try await QuotaLogin.open(source)
+            try await QuotaLogin.open(source, using: executable)
             launched = true
         } catch { issue = error as? QuotaIssue ?? .loginFailed }
     }
 
     /// 只有用户明确点击验证且所选服务返回有效读数后，才写入用户输入的新密钥。
     func verify(_ draft: QuotaDraft,
-                query: @escaping @Sendable (QuotaAccess, [QuotaSource], String?, Bool) async throws
-                    -> [QuotaSource: QuotaReading] = { try await QuotaRouter.query($0, $1, candidate: $2, verifying: $3) },
+                query: @escaping @Sendable (QuotaSource, String?, URL?) async throws
+                    -> [QuotaSource: QuotaReading] = { try await QuotaRouter.query($0, candidate: $1, verifying: true, cli: $2) },
                 save: @escaping @Sendable (String, QuotaSource) throws -> Void = { try QuotaKeychain.save($0, for: $1) }) async {
         guard !busy else { return }
         clearResult()
-        let source = source, mode = mode
-        let candidate = needsKey && hasInput ? key.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        let source = source
+        let candidate = source.needsKey && hasInput ? key.trimmingCharacters(in: .whitespacesAndNewlines) : nil
         busy = true
         defer { busy = false }
         do {
-            let result = try await query(mode, [source], candidate, true)
-            guard let reading = result[source], reading.source == source else {
-                throw mode == .snapshot ? QuotaIssue.snapshotMissing : QuotaIssue.unavailable
-            }
+            let cli = source.needsKey ? nil : executable
+            if !source.needsKey && cli == nil { throw QuotaIssue.missingCLI }
+            let result = try await query(source, candidate, cli)
+            guard result[source]?.source == source else { throw QuotaIssue.unavailable }
             try Task.checkCancellation()
+            if let cli {
+                guard QuotaCLILocator.validated(cli, for: source) != nil else { throw QuotaIssue.missingCLI }
+                locator.save(custom, for: source)
+            }
             if let candidate {
                 try await Task.detached { try save(candidate, source) }.value
                 key = ""
                 saved = true
             }
-            draft.connected(source, via: mode)
+            draft.connected(source, via: .direct)
             verified = true
-            if mode == .direct {
-                NotificationCenter.default.post(name: .quotaCredentialChanged, object: source)
-            }
+            NotificationCenter.default.post(name: .quotaCredentialChanged, object: source)
         } catch {
             issue = error as? QuotaIssue ?? .unavailable
         }
@@ -122,7 +145,7 @@ final class QuotaSetup: ObservableObject {
 
     func remove(_ draft: QuotaDraft,
                 erase: @escaping @Sendable (QuotaSource) throws -> Void = { try QuotaKeychain.remove($0) }) async {
-        guard !busy, needsKey else { return }
+        guard !busy, source.needsKey else { return }
         busy = true
         defer { busy = false }
         let source = source
