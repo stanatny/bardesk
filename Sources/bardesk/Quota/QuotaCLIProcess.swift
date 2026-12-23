@@ -1,0 +1,99 @@
+import Darwin
+import Foundation
+
+/// 只在后台队列使用。总时限同时覆盖启动消息、通知与应答，避免异常 CLI 阻塞下一次刷新。
+final class QuotaCLIProcess {
+    private let child = Process()
+    private let output = Pipe()
+    private let input: Pipe?
+    private var buffer = Data()
+    private var remainingBytes = 1_048_576
+    private let deadline: TimeInterval
+
+    init(_ executable: URL, arguments: [String], interactive: Bool = false, timeout: TimeInterval = 22) throws {
+        deadline = ProcessInfo.processInfo.systemUptime + timeout
+        input = interactive ? Pipe() : nil
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        child.executableURL = executable
+        child.arguments = arguments
+        child.currentDirectoryURL = home
+        child.environment = [
+            "HOME": home.path, "USER": NSUserName(), "LANG": "en_US.UTF-8",
+            "PATH": (QuotaCLI.searchPaths + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]).joined(separator: ":"),
+            "NO_COLOR": "1"
+        ]
+        child.standardInput = input ?? (FileHandle.nullDevice as Any)
+        child.standardOutput = output
+        child.standardError = FileHandle.nullDevice
+        if let fd = input?.fileHandleForWriting.fileDescriptor {
+            // 命令意外退出后，向已关闭的管道写入只能让本次查询失败。
+            guard fcntl(fd, F_SETNOSIGPIPE, 1) != -1, fcntl(fd, F_SETFL, O_NONBLOCK) != -1 else {
+                throw QuotaIssue.unavailable
+            }
+        }
+        do { try child.run() } catch { throw QuotaIssue.unavailable }
+    }
+
+    var running: Bool { child.isRunning }
+
+    func stop() {
+        try? input?.fileHandleForWriting.close()
+        try? output.fileHandleForReading.close()
+        guard child.isRunning else { return }
+        child.terminate()
+        let limit = ProcessInfo.processInfo.systemUptime + 0.6
+        while child.isRunning && ProcessInfo.processInfo.systemUptime < limit {
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        if child.isRunning { kill(child.processIdentifier, SIGKILL) }
+    }
+
+    func write(_ message: [String: Any]) throws {
+        guard let handle = input?.fileHandleForWriting,
+              var data = try? JSONSerialization.data(withJSONObject: message) else { throw QuotaIssue.invalidResponse }
+        data.append(10)
+        do { try handle.write(contentsOf: data) } catch { throw QuotaIssue.unavailable }
+    }
+
+    func line() throws -> [String: Any] {
+        while true {
+            if let newline = buffer.firstIndex(of: 10) {
+                let slice = buffer[..<newline]
+                buffer.removeSubrange(...newline)
+                return try QuotaCLI.json(slice)
+            }
+            guard try receive() else { throw QuotaIssue.unavailable }
+        }
+    }
+
+    func finish() throws -> (status: Int32, data: Data) {
+        while try receive() {}
+        while child.isRunning {
+            guard ProcessInfo.processInfo.systemUptime < deadline else { throw QuotaIssue.timeout }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        guard child.terminationReason == .exit else { throw QuotaIssue.unavailable }
+        return (child.terminationStatus, buffer)
+    }
+
+    private func receive() throws -> Bool {
+        let fd = output.fileHandleForReading.fileDescriptor
+        var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        while true {
+            let left = deadline - ProcessInfo.processInfo.systemUptime
+            guard left > 0 else { throw QuotaIssue.timeout }
+            let result = poll(&descriptor, 1, Int32(ceil(left * 1000)))
+            if result == 0 { throw QuotaIssue.timeout }
+            if result < 0 && errno == EINTR { continue }
+            guard result > 0 else { throw QuotaIssue.unavailable }
+            var bytes = [UInt8](repeating: 0, count: 16_384)
+            let count = Darwin.read(fd, &bytes, bytes.count)
+            if count < 0 && errno == EINTR { continue }
+            guard count >= 0 else { throw QuotaIssue.unavailable }
+            guard count <= remainingBytes else { throw QuotaIssue.invalidResponse }
+            remainingBytes -= count
+            buffer.append(contentsOf: bytes.prefix(count))
+            return count > 0
+        }
+    }
+}

@@ -211,6 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openStatusMenu(_ button: NSStatusBarButton) {
+        rebuildMenu()
         guard let menu = statusMenu else { return }
         let click: NSPoint?
         switch NSApp.currentEvent?.type {
@@ -356,6 +357,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         layoutItem.submenu = layoutMenu
         layoutItem.isEnabled = binder.target != nil
         menu.addItem(layoutItem)
+
+        if visible, let screen = binder.target, !currentProfile.quota.sources.isEmpty {
+            let size = window?.frame.size ?? currentProfile.canvasSize(of: screen)
+            let mode = currentProfile.resolveLayout(for: size)
+            let grid = GridLayoutEngine.resolve(
+                widgets: currentProfile.effectiveWidgets(layout: mode, hasBattery: binder.hasBattery), layout: mode,
+                columns: currentProfile.gridColumns, rows: currentProfile.gridRows, spans: currentProfile.widgetSpans,
+                canvas: size)
+            if grid.placements.contains(where: { $0.widget == .aiQuota }) {
+                let root = NSMenuItem(title: t.t(.quotaTitle), action: nil, keyEquivalent: "")
+                let submenu = NSMenu()
+                if currentProfile.quota.sources.count > 1 {
+                    for (label, step) in [(L10nKey.quotaPrevious, -1), (.quotaNext, 1)] {
+                        let item = submenu.addItem(withTitle: t.t(label), action: #selector(pageQuota(_:)), keyEquivalent: "")
+                        item.target = self
+                        item.tag = step
+                    }
+                    submenu.addItem(.separator())
+                }
+                submenu.addItem(withTitle: t.t(.quotaRefresh), action: #selector(refreshQuota), keyEquivalent: "").target = self
+                root.submenu = submenu
+                menu.addItem(root)
+            }
+        }
 
         let languageItem = NSMenuItem(title: t.t(.languageLabel), action: nil, keyEquivalent: "")
         let languageMenu = NSMenu()
@@ -1199,6 +1224,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - 动作
 
+    @objc private func pageQuota(_ sender: NSMenuItem) {
+        NotificationCenter.default.post(name: .quotaTurnPage, object: sender.tag)
+    }
+
+    @objc private func refreshQuota() {
+        NotificationCenter.default.post(name: .quotaRefreshRequested, object: nil)
+    }
+
     @objc private func toggleVisible() {
         if visible && binder.target != nil {
             visible = false
@@ -1423,6 +1456,7 @@ struct DashboardRoot: View {
                 customImage: profile.customImage,
                 presetTitle: profile.preset?.title(table)
             )
+            .environment(\.quotaContext, QuotaContext(display: id, preferences: profile.quota))
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {
                 if radius > 0 {

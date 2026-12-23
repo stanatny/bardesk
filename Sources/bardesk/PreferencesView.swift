@@ -14,6 +14,8 @@ final class PrefsState: ObservableObject {
 
     @Published var tab: Tab
     @Published var hotkeyError: String?
+    @Published var showQuotaSettings = false
+    var proposedQuotaSpan: Int?
 
     init(initialTab: Tab = .general) {
         tab = initialTab
@@ -157,6 +159,19 @@ private struct WidgetsTab: View {
             if binder.target != nil { widgetControls }
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $state.showQuotaSettings, onDismiss: { state.proposedQuotaSpan = nil }) {
+            if let screen = binder.target {
+                QuotaSettings(binder: binder, screen: screen, profile: profile, proposedSpan: state.proposedQuotaSpan)
+            }
+        }
+        .onChange(of: binder.target?.selectionIdentity) { _, _ in
+            state.showQuotaSettings = false
+        }
+    }
+
+    private func configureQuota(span: Int? = nil) {
+        state.proposedQuotaSpan = span
+        state.showQuotaSettings = true
     }
 
     private var widgetControls: some View {
@@ -206,8 +221,16 @@ private struct WidgetsTab: View {
                             spanAvailable: grid.columns > 1,
                             canMoveUp: index.map { $0 > 0 } ?? false,
                             canMoveDown: index.map { $0 < enabledOrder.count - 1 } ?? false,
-                            onToggle: { setEnabled(id, $0) },
+                            onConfigure: id == .aiQuota ? { configureQuota() } : nil,
+                            onToggle: { enabled in
+                                if id == .aiQuota && enabled { configureQuota() }
+                                else { setEnabled(id, enabled) }
+                            },
                             onSpan: { span in
+                                if id == .aiQuota {
+                                    configureQuota(span: span)
+                                    return
+                                }
                                 profiles.update(for: targetID) {
                                     $0.useCustomLayout(layout: layout)
                                     $0.widgetSpans[id] = span == 2 ? 2 : 1
@@ -371,6 +394,7 @@ private struct WidgetRow: View {
     let spanAvailable: Bool
     let canMoveUp: Bool
     let canMoveDown: Bool
+    let onConfigure: (() -> Void)?
     let onToggle: (Bool) -> Void
     let onSpan: (Int) -> Void
     let onMoveUp: () -> Void
@@ -388,6 +412,7 @@ private struct WidgetRow: View {
         .disk: Color(red: 1.000, green: 0.831, blue: 0.612),
         .battery: Color(red: 0.737, green: 0.957, blue: 0.522),
         .power: Color(red: 1.000, green: 0.831, blue: 0.471),
+        .aiQuota: Color(red: 0.525, green: 0.788, blue: 1.000),
     ]
 
     var body: some View {
@@ -405,6 +430,11 @@ private struct WidgetRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
+            if let onConfigure {
+                Button(l10n.lang == .zhHans ? "配置…" : "Configure…", action: onConfigure)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
             VStack(spacing: 0) {
                 Button { onMoveUp() } label: { Image(systemName: "chevron.up").font(.system(size: 10, weight: .bold)) }
                     .buttonStyle(.borderless)

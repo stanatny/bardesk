@@ -936,7 +936,7 @@ struct MatrixSkinPage: View {
     }
 
     /// 单元格：顶部语义色条标题 / 舞台 / 左对齐大数字 / 注解
-    private func matrixCell(_ placement: WidgetPlacement) -> some View {
+    private func matrixCellMetrics(_ placement: WidgetPlacement) -> some View {
         let descriptor = WidgetRegistry.descriptor(placement.widget)
         let u = unit
         let showCaption = grid.density != .minimal
@@ -973,6 +973,20 @@ struct MatrixSkinPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .padding(.horizontal, isRegular ? u * 1.05 : u * 1.1)
         .padding(.vertical, isRegular ? u * 0.65 : 0)
+    }
+
+    @ViewBuilder
+    private func matrixCell(_ placement: WidgetPlacement) -> some View {
+        Group {
+            if placement.widget == .aiQuota {
+                // 与相邻组件共用标题线和读数基线，双表仍由一个来源标题统领。
+                QuotaHost(span: placement.span, unit: unit, regular: isRegular, matrix: true)
+                    .frame(maxHeight: stageHeight + readoutHeight + axisSize * 1.2 + unit * (isRegular ? 5 : 3.7))
+                    .frame(maxHeight: .infinity)
+            } else {
+                matrixCellMetrics(placement)
+            }
+        }
         .overlay(alignment: .leading) {
             if placement.column > 0 {
                 if isRegular {
@@ -994,6 +1008,7 @@ struct MatrixSkinPage: View {
     private func matrixStage(_ id: WidgetID, avail: CGSize) -> some View {
         let s = metrics.snapshot
         switch id.canonical {
+        case .aiQuota: EmptyView()
         case .clock:
             let e = entry()
             MatrixClock(hour: e.hour, minute: e.minute, color: MatrixPalette.clockWhite)
@@ -1098,6 +1113,7 @@ struct MatrixSkinPage: View {
         let s = metrics.snapshot
         let num = numSize
         switch id.canonical {
+        case .aiQuota: EmptyView()
         case .clock:
             let e = entry()
             // 长条屏：舞台里已经是点阵时钟，读数区放 24 小时标尺（v0.1.2 的排法），不再把时间写第二遍
@@ -1206,6 +1222,7 @@ struct MatrixSkinPage: View {
     private func ruleColor(_ id: WidgetID) -> Color {
         let s = metrics.snapshot
         switch id.canonical {
+        case .aiQuota: return MatrixPalette.cyan
         case .clock:
             return MatrixPalette.clockWhite
         case .cpu:
@@ -1268,6 +1285,7 @@ struct MatrixSkinPage: View {
     private func matrixCaption(_ id: WidgetID) -> String {
         let s = metrics.snapshot
         switch id.canonical {
+        case .aiQuota: return ""
         case .clock:
             let e = entry()
             return "\(e.monthDay) · \(e.weekday)"

@@ -120,8 +120,8 @@ struct DisplayProfileDecodingTests {
         #expect(disabled.orderedWidgets(layout: .compact).isEmpty)
         #expect(disabled.editableWidgets(layout: .compact).first == .thermalPower)
         #expect(disabled.widgetSpans[.thermalPower] == 2)
-        #expect(disabled.editableWidgets(layout: .compact).count == 8)
-        #expect(WidgetRegistry.all.count == 8)
+        #expect(disabled.editableWidgets(layout: .compact).count == 9)
+        #expect(WidgetRegistry.all.count == 9)
         #expect(WidgetRegistry.descriptor(.thermal).id == .thermalPower)
         #expect(WidgetRegistry.descriptor(.power).id == .thermalPower)
     }

@@ -60,6 +60,7 @@ enum L10nKey: String, CaseIterable {
     case presetLite4, presetClassic5, presetDev6, presetWide4x2, presetCustom, customLayoutHint
     case densityFull, densityCompact, densityMinimal, gridChipFormat, layoutColumnsFormat, statusChipFormat
     // 组件标题与说明
+    case quotaTitle, quotaSummary, quotaPrevious, quotaNext, quotaRefresh
     case clockTitle, cpuTitle, memoryTitle, networkTitle, diskTitle, gpuTitle, batteryTitle, thermalPowerTitle, powerTitle, thermalTitle
     case gpuShortTitle, thermalPowerShortTitle
     case clockSummary, cpuSummary, memorySummary, networkSummary, diskSummary, gpuSummary, batterySummary, thermalPowerSummary, powerSummary, thermalSummary
@@ -242,6 +243,11 @@ struct L10nTable: Equatable {
         case .gpuTitle: return "图形处理器"
         case .batteryTitle: return "电池"
         case .thermalPowerTitle: return "温控与功耗"
+        case .quotaTitle: return "AI 额度"
+        case .quotaSummary: return "周期剩余、重置时间和 API 余额"
+        case .quotaPrevious: return "上一页"
+        case .quotaNext: return "下一页"
+        case .quotaRefresh: return "立即刷新"
         case .powerTitle: return "功耗走势"
         case .thermalTitle: return "温度与风扇"
         case .gpuShortTitle: return "图形"
@@ -606,6 +612,11 @@ struct L10nTable: Equatable {
         case .gpuTitle: return "GPU"
         case .batteryTitle: return "Battery"
         case .thermalPowerTitle: return "Thermals & Power"
+        case .quotaTitle: return "AI Quotas"
+        case .quotaSummary: return "Remaining limits, resets and API balance"
+        case .quotaPrevious: return "Previous Page"
+        case .quotaNext: return "Next Page"
+        case .quotaRefresh: return "Refresh Now"
         case .powerTitle: return "Power History"
         case .thermalTitle: return "Temp & Fan"
         case .gpuShortTitle: return "GPU"
