@@ -144,7 +144,7 @@ Extended 10-minute performance and sleep testing, plus M4 Max battery and sensor
 
 ## Documentation
 
-- [v0.2.4 release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.4)
+- [v0.2.4 release verification and checksums](docs/发布记录-v0.2.4.md) (Chinese)
 - [Requirements and interaction](docs/需求与交互设计.md) (Chinese)
 - [Visual design](docs/视觉设计方案-v2.md) (Chinese)
 - [Technical research](docs/技术调研底稿.md) (Chinese)

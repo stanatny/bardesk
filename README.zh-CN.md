@@ -142,7 +142,7 @@ cd bardesk
 
 ## 文档
 
-- [v0.2.4 发布说明](https://github.com/stanatny/bardesk/releases/tag/v0.2.4)
+- [v0.2.4 发布记录与校验值](docs/发布记录-v0.2.4.md)
 - [需求与交互设计](docs/需求与交互设计.md)
 - [视觉设计方案](docs/视觉设计方案-v2.md)
 - [技术调研底稿](docs/技术调研底稿.md)
