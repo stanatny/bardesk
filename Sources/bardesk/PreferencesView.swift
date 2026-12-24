@@ -10,8 +10,18 @@ final class PrefsState: ObservableObject {
         case widgets
         case canvas
         var id: String { rawValue }
+
+        var titleKey: L10nKey {
+            switch self {
+            case .general: .tabGeneral
+            case .widgets: .tabWidgets
+            case .canvas: .tabCanvas
+            }
+        }
     }
 
+    // 仅挂载当前页，图库草稿和筛选条件随设置窗口保留。
+    let canvas = CanvasTabState()
     @Published var tab: Tab
     @Published var hotkeyError: String?
     @Published var showQuotaSettings = false
@@ -91,27 +101,37 @@ struct PreferencesView: View {
 
     var body: some View {
         let table = L10nTable(lang: settings.resolvedLanguage)
-        TabView(selection: $state.tab) {
-            GeneralTab(binder: binder, settings: settings, state: state, onShowUpdate: onShowUpdate)
-                .tabItem { Label(table.t(.tabGeneral), systemImage: "gearshape") }
-                .tag(PrefsState.Tab.general)
-            WidgetsTab(binder: binder, state: state, hasBattery: binder.hasBattery)
-                .tabItem { Label(table.t(.tabWidgets), systemImage: "square.grid.3x3.square") }
-                .tag(PrefsState.Tab.widgets)
-            Group {
+        VStack(spacing: 0) {
+            Picker(table.t(.prefsWindowTitle), selection: $state.tab) {
+                ForEach(PrefsState.Tab.allCases) { tab in
+                    Text(table.t(tab.titleKey)).tag(tab)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            .frame(maxWidth: table.lang == .en ? 480 : 360)
+            .padding(.vertical, 14)
+
+            Divider()
+
+            switch state.tab {
+            case .general:
+                GeneralTab(binder: binder, settings: settings, state: state, onShowUpdate: onShowUpdate)
+            case .widgets:
+                WidgetsTab(binder: binder, state: state, hasBattery: binder.hasBattery)
+            case .canvas:
                 if binder.target == nil {
                     ContentUnavailableView(table.t(.screenUnavailable), systemImage: "display")
                 } else {
                     CanvasBackgroundTab(
                         binder: binder,
-                        active: state.tab == .canvas,
+                        ui: state.canvas,
                         onUnlock: onUnlock,
                         onLock: { editing.onLock?() }
                     )
                 }
             }
-            .tabItem { Label(table.t(.tabCanvas), systemImage: "rectangle.inset.filled") }
-            .tag(PrefsState.Tab.canvas)
         }
         .environment(\.l10n, table)
         .frame(minWidth: 640, idealWidth: 720, minHeight: 640, idealHeight: 860)
@@ -595,6 +615,9 @@ private struct GeneralTab: View {
 /// 「背景与屏幕」页的纯界面状态
 @MainActor
 final class CanvasTabState: ObservableObject {
+    // 返回同一屏幕时保留浏览位置，切屏或外部切换壁纸类型时才重新同步。
+    var displayID: CGDirectDisplayID?
+    var appliedKind: WallpaperKind?
     /// 是否正在选择自定义背景文件（图片或视频由所选文件的类型决定）
     @Published var pickingCustomMedia = false
     @Published var gallery = WallpaperGallery(kind: .still, current: "")
@@ -608,13 +631,12 @@ final class CanvasTabState: ObservableObject {
 /// 目标屏与适配档按显示器独立记忆；解锁拖动期间画布数值以窗口实际位置为准，重新锁定后才可编辑。
 private struct CanvasBackgroundTab: View {
     @ObservedObject var binder: DisplayBinder
-    let active: Bool
+    @ObservedObject var ui: CanvasTabState
     let onUnlock: () -> Void
     let onLock: () -> Void
     @ObservedObject private var profiles = ProfileStoreModel.shared
     @ObservedObject private var environment = MotionEnvironment.shared
     @ObservedObject private var engineStatus = BackgroundEngineStatus.shared
-    @StateObject private var ui = CanvasTabState()
 
     @Environment(\.l10n) private var l10n
 
@@ -668,7 +690,7 @@ private struct CanvasBackgroundTab: View {
             .disabled(ui.gallery.draft != nil)
 
             WallpaperGalleryView(
-                gallery: $ui.gallery, profile: profile, regular: regularCanvas, active: active,
+                gallery: $ui.gallery, profile: profile, regular: regularCanvas,
                 showCurrent: { browse(profile.wallpaperKind) },
                 startRotation: {
                     profiles.update(for: targetID) { $0.toggleAutoSwitch(ui.gallery.kind) }
@@ -692,8 +714,14 @@ private struct CanvasBackgroundTab: View {
                     }
                 }
             )
-            .onChange(of: targetID, initial: true) { _, _ in browse(profile.wallpaperKind) }
-            .onChange(of: profile.wallpaperKind) { _, kind in
+            .onChange(of: targetID, initial: true) { _, id in
+                guard ui.displayID != id else { return }
+                ui.displayID = id
+                browse(profile.wallpaperKind)
+            }
+            .onChange(of: profile.wallpaperKind, initial: true) { _, kind in
+                guard ui.appliedKind != kind else { return }
+                ui.appliedKind = kind
                 if ui.gallery.kind != kind { browse(kind) }
             }
             if ui.gallery.kind == .dynamic && profile.wallpaperKind == .dynamic { motionControls }
