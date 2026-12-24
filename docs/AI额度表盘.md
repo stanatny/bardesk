@@ -8,7 +8,7 @@
 
 从 Alpha.4 起，Kimi Code 默认选择「全部额度」。也可以单看「5 小时」或选择「月度总额和代码」。浮屏只显示账号实际返回的窗口。旧配置若选了「周额度」，在账号未提供周额度时自动显示全部可用读数，保留原偏好。
 
-## 新增来源（开发版，尚未发布）
+## Alpha.5 新增来源
 
 ![六个额度页示例。第一行是火山方舟、Copilot 和小米 MiMo，第二行是 Moonshot、Z.ai 和腾讯云，均为模拟数据](assets/ai-usage/quota-providers.png)
 
@@ -59,7 +59,7 @@ Codex、Kimi Code 和 Antigravity 使用账号直连。浮屏会显示找到的�
 
 测试连接成功后，浮屏会记住手选位置，供这台 Mac 上使用该工具直连的屏幕共用。登录和查询都会运行选中的程序。原文件移走后，浮屏会等你重新选择。点「恢复自动查找」再测试成功，就能清除手选位置。
 
-**Claude Code 和 MiniMax（开发版）**
+**Claude Code 和 MiniMax（Alpha.5）**
 
 ![同一套表盘分别展示 Claude Code 双格、MiniMax 中国站单格和国际站单周窗口，使用模拟数据](assets/ai-usage/claude-minimax.png)
 
