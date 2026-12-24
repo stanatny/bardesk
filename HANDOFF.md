@@ -1,12 +1,15 @@
 # HANDOFF.md — 当前交接快照
 
-更新于 2026-12-24。正式 Latest 为 v0.2.3。最近公开的 Alpha 为 v0.2.4-alpha.3。
+更新于 2026-12-24。正式 Latest 为 v0.2.3。最近公开的 Alpha 为 v0.2.4-alpha.4。
 
 ## 当前阶段
 
-- **Codex 检测与密钥粘贴，开发版未发布**　已补查用户主目录下的 `local/node/bin`，用 npm 相对软链接和同目录 Node 验证启动，保留原查找顺序。四个密钥输入框已用隔离剪贴板和模拟密钥验证 ⌘V、⌘A 和替换。250 项测试与 Release 构建通过，记录在 `.local/cli-local-node/` 和 `.local/quota-input/`。反馈设备实测仍待确认，见 Q63。
+- **Alpha.4 已发布**　按 D-082 从 feat/ai-quota-dials 的 `f13617f4` 发布 [v0.2.4-alpha.4](https://github.com/stanatny/bardesk/releases/tag/v0.2.4-alpha.4)。[GitHub Actions](https://github.com/stanatny/bardesk/actions/runs/51503006231) 通过。已回收公开四文件，核对 SHA-256、签名、版本、修订、图标、两包内容与原生启动。本地与 CI 的 Swift 资源包目录层级不同，核对后 55 个资源的内容和权限一致。正式 Latest v0.2.3 与 main 保持不变。
+- **升级验收**　Alpha.3 隔离副本从公开目录发现 Alpha.4，下载、安装、重启后复查已最新。来源顺序、双格、Codex 和 Kimi 周偏好、30 秒翻页和隐私选项保留，未新增直连授权。备用目录 `3022f0e3` 经 Atom 和固定提交核对，受控 403 下仍找到 Alpha.4。正式 0.2.3 实包显示已是最新。记录在 `.local/channel-024-4/`。
 
-- **Kimi 三项额度，开发版未发布**　按 D-081 调整[额度表盘](docs/AI额度表盘.md)，保留单来源一页及旧周偏好。248 项测试和 Release 构建通过。本机直连已核对三项读数、两套皮肤、一格合并、上下排列和双格布局，另验证窄屏和重置时间不同的情况。真实预览仅保留在忽略目录 `.local/kimi-audit/`，文档示例用合成数据。
+- **Alpha.4 Codex 检测与密钥粘贴**　已补查用户主目录下的 `local/node/bin`，用 npm 相对软链接和同目录 Node 验证启动，保留原查找顺序。四个密钥输入框已用隔离剪贴板和模拟密钥验证 ⌘V、⌘A 和替换。250 项测试与 Release 构建通过，记录在 `.local/cli-local-node/` 和 `.local/quota-input/`。反馈设备实测仍待确认，见 Q63。
+
+- **Alpha.4 Kimi 三项额度**　按 D-081 调整[额度表盘](docs/AI额度表盘.md)，保留单来源一页及旧周偏好。248 项测试和 Release 构建通过。本机直连已核对三项读数、两套皮肤、一格合并、上下排列和双格布局，另验证窄屏和重置时间不同的情况。真实预览仅保留在忽略目录 `.local/kimi-audit/`，文档示例用合成数据。
 
 - **Alpha.3 已发布**　按 D-080 从 feat/ai-quota-dials 的 `fcaf18d0` 发布 [v0.2.4-alpha.3](https://github.com/stanatny/bardesk/releases/tag/v0.2.4-alpha.3)。[GitHub Actions](https://github.com/stanatny/bardesk/actions/runs/51339630553) 构建和上传成功。242 项测试、公开四文件回收、签名、资源与原生启动通过。公开包未发现旧查询工具或调用路径。main 和正式 Latest v0.2.3 未变。
 - **升级验收**　备用目录提交 `e7c4473c`。本机匿名 API 返回 403，Alpha.2 隔离副本通过真实备用目录下载、安装及重启到 Alpha.3，复查已是最新。保留来源顺序、双格、周期及隐私设置，未新增直连授权。Alpha.2 手动检查另用公开列表回放，受控 403 另测备用目录。正式版 0.2.3 实包检查为已最新。记录在 `.local/channel-024-3/`。
