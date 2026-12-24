@@ -28,30 +28,30 @@
     ]
   },
   {
-    "tag_name": "v0.2.4-alpha.6",
+    "tag_name": "v0.2.4-alpha.7",
     "draft": false,
     "prerelease": true,
-    "body": "AI Quotas now shows the source name inside the dial. The Matrix skin has a dedicated quota grid. Each period turns yellow at 40% remaining and red at 20%. Above 40% it stays green.\n\nAdd TraeX · Agent Plan to see your employee plan and add-on balance separately. You can hide both amounts in Settings.\n\nConnected sources load automatically at startup. After a network failure, bardesk retries after 15 seconds and keeps the last reading visible when available.\n\nRequires Apple Silicon and macOS 14 or later. This Alpha is ad-hoc signed and has not been notarized by Apple.\n",
+    "body": "AI Quotas now pairs sources in the order you choose. Seven sources fit on four pages. Click anywhere in the two-cell widget to turn the page.\n\nA source on its own can show two periods side by side. For a single period with a known reset time, the second cell shows a countdown. Both Dial and Matrix support the new layout.\n\nRequires Apple Silicon and macOS 14 or later. This Alpha is ad-hoc signed and has not been notarized by Apple.\n",
     "assets": [
       {
-        "name": "bardesk-0.2.4-alpha.6-macOS-arm64.dmg",
-        "size": 28765184,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.6/bardesk-0.2.4-alpha.6-macOS-arm64.dmg"
+        "name": "bardesk-0.2.4-alpha.7-macOS-arm64.dmg",
+        "size": 28946432,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.7/bardesk-0.2.4-alpha.7-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.4-alpha.6-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.4-alpha.7-macOS-arm64.dmg.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.6/bardesk-0.2.4-alpha.6-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.7/bardesk-0.2.4-alpha.7-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.4-alpha.6-macOS-arm64.zip",
-        "size": 27099377,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.6/bardesk-0.2.4-alpha.6-macOS-arm64.zip"
+        "name": "bardesk-0.2.4-alpha.7-macOS-arm64.zip",
+        "size": 27277306,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.7/bardesk-0.2.4-alpha.7-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.4-alpha.6-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.4-alpha.7-macOS-arm64.zip.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.6/bardesk-0.2.4-alpha.6-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.4-alpha.7/bardesk-0.2.4-alpha.7-macOS-arm64.zip.sha256"
       }
     ]
   }
