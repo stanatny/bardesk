@@ -39,12 +39,14 @@ extension EnvironmentValues {
 struct QuotaTransitionScope: Hashable {
     let identity: DisplaySelectionIdentity
     let preferences: QuotaPreferences
+    let span: Int
 
     init?(_ request: QuotaStore.Request, reduceMotion: Bool, lowPower: Bool) {
         let context = request.context
         guard request.canAdvance, !reduceMotion, !lowPower else { return nil }
         identity = context.identity
         preferences = context.preferences
+        span = QuotaSpread.sourcesPerPage(span: request.span)
     }
 }
 
@@ -62,19 +64,21 @@ struct QuotaHost: View {
 
     var body: some View {
         let request = QuotaStore.Request(context: context,
-                                         active: !staticRender && motion.renderingAllowed && context.display != 0 && context.preview == nil)
-        let page = context.preview ?? store.page(for: request)
-        let tile = { (value: QuotaPage) in
-            QuotaTile(page: value, span: span, unit: unit, regular: regular, matrix: matrix)
+                                         active: !staticRender && motion.renderingAllowed && context.display != 0 && context.preview == nil,
+                                         span: span)
+        let spread = QuotaPreview.spread(context: context, span: span) ?? store.spread(for: request)
+        let tile = { (value: QuotaSpread) in
+            QuotaTile(page: value.first, span: span, unit: unit, regular: regular, matrix: matrix,
+                      companion: value.second)
         }
         // 生命周期和通知订阅放在过渡之外，旧页移除时不能暂停新页的计时器。
         ZStack {
             if !staticRender, let scope = QuotaTransitionScope(request, reduceMotion: motion.reduceMotion,
                                                               lowPower: motion.lowPower) {
-                QuotaPrism(page: page, direction: store.direction, tile: tile)
+                QuotaPrism(spread: spread, direction: store.direction, tile: tile)
                     .id(scope)
             } else {
-                tile(page)
+                tile(spread)
             }
         }
         .frame(maxHeight: contentMaxHeight)
@@ -121,7 +125,7 @@ private struct QuotaNextButton: NSViewRepresentable {
 
     func updateNSView(_ button: Button, context: Context) {
         button.advance = advance
-        let label = l10n.lang == .zhHans ? "查看下一个 AI 额度来源" : "Show next AI quota source"
+        let label = l10n.lang == .zhHans ? "查看下一页 AI 额度" : "Show next AI quota page"
         button.setAccessibilityLabel(label)
         button.toolTip = label
     }
@@ -137,8 +141,10 @@ final class QuotaStore: ObservableObject {
     struct Request: Equatable {
         let context: QuotaContext
         var active: Bool
+        var span: Int = 1
 
-        var canAdvance: Bool { active && context.preferences.sources.count > 1 }
+        var pageCount: Int { QuotaSpread.pageCount(sourceCount: context.preferences.sources.count, span: span) }
+        var canAdvance: Bool { active && pageCount > 1 }
     }
 
     private let cache: QuotaRefreshCache
@@ -167,22 +173,31 @@ final class QuotaStore: ObservableObject {
     deinit { ticker?.invalidate() }
 
     func page(for input: Request) -> QuotaPage {
+        spread(for: input).first
+    }
+
+    func spread(for input: Request) -> QuotaSpread {
         // 切屏时，SwiftUI 的首帧可能先于 onChange。新屏不得闪现旧屏读数。
         let same = request?.context == input.context
-        let sources = input.context.preferences.sources
-        let source = sources.isEmpty ? nil : sources[(same ? index : 0) % sources.count]
-        let sourceLoading = source.map {
-            input.active && input.context.preferences.access($0) == .direct
-                && (same ? loadingSources.contains($0) : canRead())
-        } ?? false
-        return .make(preferences: input.context.preferences,
-                     index: same ? index : 0, readings: same ? readings : [:],
-                     issues: same ? failures : [:], loading: sourceLoading,
-                     retryAt: same ? source.flatMap { cache.retryAt($0, in: input.context) } : nil, now: now)
+        let prefs = input.context.preferences
+        let oldSize = QuotaSpread.sourcesPerPage(span: request?.span ?? input.span)
+        let size = QuotaSpread.sourcesPerPage(span: input.span)
+        let projectedIndex = same ? index * oldSize / size : 0
+        let connected = Set(prefs.sources.filter { prefs.access($0) == .direct })
+        let fetching = input.active && canRead() ? (same ? loadingSources.intersection(connected) : connected) : []
+        let retryDates = same ? Dictionary(uniqueKeysWithValues: prefs.sources.compactMap { source in
+            cache.retryAt(source, in: input.context).map { (source, $0) }
+        }) : [:]
+        let issues = same ? failures : Dictionary(uniqueKeysWithValues:
+            prefs.sources.filter { prefs.access($0) == .unconfigured }.map { ($0, QuotaIssue.unconfigured) })
+        return .make(preferences: prefs, index: projectedIndex, span: input.span,
+                     readings: same ? readings : [:], issues: issues, loadingSources: fetching,
+                     retryDates: retryDates, now: now)
     }
 
     func configure(_ input: Request) {
         guard input != request else { return }
+        let previous = request
         let old = request?.context
         let prefs = input.context.preferences
         if input.context.identity != old?.identity || prefs.sources != old?.preferences.sources
@@ -191,6 +206,10 @@ final class QuotaStore: ObservableObject {
             loading = false
             loadingSources = []
             index = 0
+        } else if let previous, previous.span != input.span {
+            // 宽度变化仍包含原先查看的来源，不作废缓存或重复发起正在进行的查询。
+            let anchor = index * QuotaSpread.sourcesPerPage(span: previous.span)
+            index = min(input.pageCount - 1, anchor / QuotaSpread.sourcesPerPage(span: input.span))
         }
         request = input
         ticker?.invalidate()
@@ -238,7 +257,7 @@ final class QuotaStore: ObservableObject {
 
     func turn(_ delta: Int, at date: Date = Date()) {
         guard let request, request.canAdvance else { return }
-        let count = request.context.preferences.sources.count
+        let count = request.pageCount
         let step = delta % count
         if step != 0 { direction = step > 0 ? .forward : .backward }
         index = (index + step + count) % count

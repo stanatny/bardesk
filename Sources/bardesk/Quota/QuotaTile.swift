@@ -7,10 +7,28 @@ struct QuotaTile: View {
     let unit: CGFloat
     let regular: Bool
     let matrix: Bool
+    var companion: QuotaPage? = nil
 
     @Environment(\.l10n) private var l10n
+
+    var body: some View {
+        if matrix {
+            QuotaMatrix(page: page, span: span, unit: unit, regular: regular, companion: companion)
+        } else {
+            QuotaDial(page: page, span: span, unit: unit, regular: regular, companion: companion, zh: l10n.lang == .zhHans)
+        }
+    }
+}
+
+/// 界面语言显式传给左右两侧，避免未挂载的子视图读到默认语言。
+private struct QuotaDial: View {
+    let page: QuotaPage
+    let span: Int
+    let unit: CGFloat
+    let regular: Bool
+    var companion: QuotaPage? = nil
     private typealias Ink = DialV2Palette
-    private var zh: Bool { l10n.lang == .zhHans }
+    let zh: Bool
     private var p: QuotaPresentation { .init(page: page, zh: zh) }
     private var label: Color { Ink.label }
     private var pad: CGFloat { unit * (regular ? 1 : 0.85) }
@@ -18,57 +36,110 @@ struct QuotaTile: View {
     private var spacing: CGFloat { unit * (regular ? 0.32 : 0.35) }
 
     var body: some View {
-        if matrix {
-            QuotaMatrix(page: page, span: span, unit: unit, regular: regular)
-        } else {
-            GeometryReader { geo in
-                let compact = geo.size.height < digits * 1.12 + 184 || geo.size.width < 136
-                VStack(spacing: compact ? 2 : spacing) {
-                    header(compact: compact)
-                    if let reading = page.reading, reading.money != nil || reading.primaryWindow != nil {
-                        if compact {
-                            shortRows(reading)
-                        } else if let pair = reading.separatePeriods, span == 2 && geo.size.width >= 286 {
-                            HStack(spacing: 0) {
-                                column(pair.session)
-                                column(pair.longTerm, calendar: true)
-                            }
-                        } else if let pair = reading.separatePeriods, page.preferences.stackedPeriods,
-                                  span == 1 && geo.size.width >= 176 {
-                            VStack(spacing: 0) {
-                                mini(pair.session, calendar: false)
-                                Rectangle().fill(label.opacity(0.22)).frame(height: 1)
-                                mini(pair.longTerm, calendar: true)
-                            }
-                        } else if let money = reading.money, !page.preferences.hideMoney, span == 2,
-                                  let paid = money.paid, let granted = money.granted, geo.size.width >= 324 {
-                            HStack(spacing: 0) {
-                                column(reading)
-                                let vouchers = reading.source == .moonshot || reading.source == .moonshotGlobal
-                                VStack(alignment: .leading, spacing: 28) {
-                                    portion(vouchers ? (zh ? "现金余额" : "Cash") : (zh ? "充值余额" : "Paid"),
-                                            paid, money.currency, Theme.text, "creditcard")
-                                    portion(vouchers ? (zh ? "代金券" : "Vouchers") : (zh ? "赠送余额" : "Granted"),
-                                            granted, money.currency, Theme.text, "gift")
-                                }
-                                .frame(maxWidth: .infinity)
-                            }
-                        } else {
-                            column(reading)
-                        }
-                    } else {
-                        placeholder(compact: compact)
+        GeometryReader { geo in
+            let compact = isCompact(geo.size)
+            VStack(spacing: compact ? 2 : spacing) {
+                header(compact: compact)
+                if let companion {
+                    // 两侧各持有自己的语义与隐私设置，不能把右侧读数塞入左页的绘制上下文。
+                    HStack(alignment: .top, spacing: spacing) {
+                        QuotaDial(page: page, span: 1, unit: unit, regular: regular, zh: zh).pairedPanel()
+                        QuotaDial(page: companion, span: 1, unit: unit, regular: regular, zh: zh).pairedPanel()
                     }
+                } else {
+                    sourceContent(compact: compact, width: geo.size.width)
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
             }
-            .padding(.horizontal, pad)
-            .padding(.vertical, regular ? unit * 0.75 : 0)
-            .padding(.top, regular ? 0 : unit * 0.45)
-            .foregroundStyle(Theme.text)
-            .lineLimit(1)
-            .minimumScaleFactor(0.65)
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .padding(.horizontal, pad)
+        .padding(.vertical, regular ? unit * 0.75 : 0)
+        .padding(.top, regular ? 0 : unit * 0.45)
+        .foregroundStyle(Theme.text)
+        .lineLimit(1)
+        .minimumScaleFactor(0.65)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func isCompact(_ size: CGSize) -> Bool {
+        size.height < digits * 1.12 + 184 || size.width < 136
+    }
+
+    /// 双来源共享组件标题，各自的分组、加载与旧数据状态在本列展示。
+    private func pairedPanel() -> some View {
+        GeometryReader { geo in
+            let compact = isCompact(geo.size)
+            VStack(spacing: compact ? 2 : spacing) {
+                HStack(spacing: 4) {
+                    if !p.subtitle.isEmpty, compact || page.reading?.separatePeriods != nil {
+                        Text(p.subtitle).minimumScaleFactor(0.55)
+                    }
+                    Spacer(minLength: 0)
+                    refreshState
+                }
+                .font(SkinText.zh(12, .medium))
+                .foregroundStyle(label)
+                .frame(height: 16)
+                sourceContent(compact: compact, width: geo.size.width)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
             .accessibilityElement(children: .combine)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private func sourceContent(compact: Bool, width: CGFloat) -> some View {
+        if let reading = page.reading, reading.money != nil || reading.primaryWindow != nil {
+            if span == 2, let countdown = p.resetCountdown {
+                HStack(spacing: 0) {
+                    if compact { shortRows(reading, updatedFooter: true) }
+                    else { column(reading, updatedFooter: true) }
+                    QuotaResetDial(countdown: countdown, digits: digits, spacing: spacing)
+                }
+            } else if compact {
+                shortRows(reading)
+            } else if let pair = reading.separatePeriods, span == 2 && width >= 286 {
+                HStack(spacing: 0) {
+                    column(pair.session)
+                    column(pair.longTerm, calendar: true)
+                }
+            } else if let pair = reading.separatePeriods, page.preferences.stackedPeriods,
+                      span == 1 && width >= 176 {
+                VStack(spacing: 0) {
+                    mini(pair.session, calendar: false)
+                    Rectangle().fill(label.opacity(0.22)).frame(height: 1)
+                    mini(pair.longTerm, calendar: true)
+                }
+            } else if let money = reading.money, !page.preferences.hideMoney, span == 2,
+                      let paid = money.paid, let granted = money.granted, width >= 324 {
+                HStack(spacing: 0) {
+                    column(reading)
+                    let vouchers = reading.source == .moonshot || reading.source == .moonshotGlobal
+                    VStack(alignment: .leading, spacing: 28) {
+                        portion(vouchers ? (zh ? "现金余额" : "Cash") : (zh ? "充值余额" : "Paid"),
+                                paid, money.currency, Theme.text, "creditcard")
+                        portion(vouchers ? (zh ? "代金券" : "Vouchers") : (zh ? "赠送余额" : "Granted"),
+                                granted, money.currency, Theme.text, "gift")
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            } else {
+                column(reading)
+            }
+        } else {
+            placeholder(compact: compact)
+        }
+    }
+
+    @ViewBuilder private var refreshState: some View {
+        if let reading = page.reading {
+            if page.loading {
+                Text(zh ? "刷新中" : "Refreshing").font(SkinText.zh(13))
+            } else if page.failed {
+                Text(page.retryAt == nil ? (zh ? "旧数据" : "Stale") : (zh ? "旧数据 · 自动重试" : "Stale · auto retry"))
+                    .font(SkinText.zh(12)).foregroundStyle(Theme.text)
+                    .help((zh ? "上次更新于 " : "Last updated at ") + p.time(reading.fetchedAt))
+            }
         }
     }
 
@@ -76,20 +147,12 @@ struct QuotaTile: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(zh ? "AI 额度" : "AI QUOTA").font(SkinText.zh(compact ? 13 : 17, .semibold))
                 .foregroundStyle(Theme.text)
-            if !p.subtitle.isEmpty, compact || (span == 1 && page.reading?.separatePeriods != nil),
+            if companion == nil, !p.subtitle.isEmpty, compact || (span == 1 && page.reading?.separatePeriods != nil),
                page.reading == nil || (!page.failed && !page.loading) {
                 Text(p.subtitle).font(SkinText.zh(compact ? 12 : 14, .medium)).minimumScaleFactor(0.55)
             }
             Spacer(minLength: 0)
-            if let reading = page.reading {
-                if page.loading {
-                    Text(zh ? "刷新中" : "Refreshing").font(SkinText.zh(13))
-                } else if page.failed {
-                    Text(page.retryAt == nil ? (zh ? "旧数据" : "Stale") : (zh ? "旧数据 · 自动重试" : "Stale · auto retry"))
-                        .font(SkinText.zh(12)).foregroundStyle(Theme.text)
-                        .help((zh ? "上次更新于 " : "Last updated at ") + p.time(reading.fetchedAt))
-                }
-            }
+            if companion == nil { refreshState }
             if page.count > 1 {
                 Text("\(page.index + 1)/\(page.count)").font(SkinText.caption(compact ? 12 : 14)).layoutPriority(1)
             }
@@ -141,7 +204,7 @@ struct QuotaTile: View {
 
     private func tone(_ window: QuotaWindow?) -> Color { QuotaPresentation.color(window, matrix: false) }
 
-    private func column(_ reading: QuotaReading, calendar: Bool = false) -> some View {
+    private func column(_ reading: QuotaReading, calendar: Bool = false, updatedFooter: Bool = false) -> some View {
         let extras = reading.hasMonthly && (reading.week != nil || (reading.monthTotal != nil && reading.monthCode != nil))
         return VStack(spacing: spacing) {
             GeometryReader { geo in
@@ -162,7 +225,7 @@ struct QuotaTile: View {
                     .frame(width: geo.size.width, height: geo.size.height)
             }
             .frame(height: digits * 1.12)
-            Text(reading.planAmounts.map(p.plan) ?? p.footer(reading))
+            Text(reading.planAmounts.map(p.plan) ?? (updatedFooter ? updated(reading.fetchedAt) : p.footer(reading)))
                 .font(SkinText.zh(14, .medium)).monospacedDigit().foregroundStyle(label)
                 .frame(maxWidth: .infinity)
         }
@@ -232,8 +295,12 @@ struct QuotaTile: View {
         return remaining.formatted() + (reading.limit.map { " / " + $0.formatted() } ?? "") + " " + reading.source.countUnit(zh)
     }
 
+    private func updated(_ date: Date) -> String {
+        zh ? "\(p.time(date)) 更新" : "Updated \(p.time(date))"
+    }
+
     /// 矮格优先保留名称、各周期剩余量及重置时间。
-    private func shortRows(_ reading: QuotaReading) -> some View {
+    private func shortRows(_ reading: QuotaReading, updatedFooter: Bool = false) -> some View {
         VStack(spacing: 2) {
             Text(reading.source.title).font(SkinText.zh(18, .bold)).foregroundStyle(Theme.text)
                 .frame(maxWidth: .infinity).minimumScaleFactor(0.6)
@@ -251,7 +318,7 @@ struct QuotaTile: View {
             if reading.remaining != nil { Text(counts(reading)) }
             details(reading, brief: true)
             if let plan = reading.planAmounts { Text(p.plan(plan)) }
-            Text(p.footer(reading))
+            Text(updatedFooter ? updated(reading.fetchedAt) : p.footer(reading))
         }.font(SkinText.zh(13, .medium)).foregroundStyle(label).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -299,7 +366,8 @@ struct QuotaTile: View {
                         Text(counts(reading)).font(SkinText.zh(15 * k)).monospacedDigit().foregroundStyle(color)
                             .frame(width: d * 0.66)
                     } else if reading.planAmounts != nil {
-                        Text(p.footer(reading)).font(SkinText.zh(15 * k, .medium)).frame(width: d * 0.65)
+                        Text(span == 2 && p.resetCountdown != nil ? updated(reading.fetchedAt) : p.footer(reading))
+                            .font(SkinText.zh(15 * k, .medium)).frame(width: d * 0.65)
                     }
                 }.foregroundStyle(label)
             }

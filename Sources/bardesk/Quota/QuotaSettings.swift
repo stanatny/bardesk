@@ -104,7 +104,7 @@ struct QuotaSettings: View {
                 QuotaConnectView(source: source, draft: draft).id(source)
             } else {
                 Form {
-                    sourceSection
+                    sourceSection(preview)
                     layoutSection(preview)
                     displaySection
                 }
@@ -134,8 +134,14 @@ struct QuotaSettings: View {
         )
     }
 
+    private func effectiveSpan(_ grid: GridLayout) -> Int {
+        grid.placements.first { $0.widget == .aiQuota }?.span ?? min(draft.span, grid.columns)
+    }
+
     private func layoutSection(_ grid: GridLayout) -> some View {
-        Section {
+        let span = effectiveSpan(grid)
+        let pages = QuotaSpread.pageCount(sourceCount: sources.count, span: span)
+        return Section {
             HStack {
                 Text(l10n.t(.widgetWidth))
                 Picker(l10n.t(.widgetWidth), selection: $draft.span) {
@@ -146,7 +152,7 @@ struct QuotaSettings: View {
                 .pickerStyle(.segmented)
                 .frame(width: 126)
                 Spacer()
-                if draft.span == 1 {
+                if span == 1 {
                     Text(zh ? "多周期" : "Periods")
                     Picker(zh ? "多周期" : "Periods", selection: $draft.preferences.stackedPeriods) {
                         Text(zh ? "合并" : "Combined").tag(false)
@@ -155,8 +161,8 @@ struct QuotaSettings: View {
                     .labelsHidden()
                     .pickerStyle(.segmented)
                     .frame(width: 170)
-                } else if grid.columns > 1 {
-                    Text(zh ? "左侧 5 小时，右侧月度或周额度" : "5h on the left, monthly or weekly on the right")
+                } else {
+                    Text(zh ? "按来源顺序，两两并排" : "Pair sources in list order")
                         .foregroundStyle(.secondary)
                         .font(.callout)
                 }
@@ -168,8 +174,7 @@ struct QuotaSettings: View {
                 Text(zh ? "\(grid.columns) 列 × \(grid.rows) 行" : "\(grid.columns) × \(grid.rows)")
                 if !sources.isEmpty {
                     Text("·")
-                    Text(zh ? "每页一个来源，共 \(sources.count) 页"
-                            : "One source per page · \(sources.count) \(sources.count == 1 ? "page" : "pages")")
+                    Text(zh ? "共 \(pages) 页" : "\(pages) \(pages == 1 ? "page" : "pages")")
                 }
             }
             .foregroundStyle(.secondary)
@@ -177,7 +182,10 @@ struct QuotaSettings: View {
         } footer: {
             if grid.columns < draft.span && !sources.isEmpty {
                 Text(zh ? "当前网格只有一列，将按一格显示。" : "This grid has one column, so the widget will use one cell.")
-            } else if draft.span == 1 && draft.preferences.stackedPeriods {
+            } else if span == 2 && !sources.count.isMultiple(of: 2) {
+                Text(zh ? "末页只有一个来源时，优先并排显示两个周期。只有一个周期且已知重置时间时，右侧显示倒计时。"
+                        : "A source on its own shows two periods side by side, or a countdown if its only period has a reset time.")
+            } else if span == 1 && draft.preferences.stackedPeriods {
                 Text(zh ? "高度不足时，各周期会合并显示。" : "Periods share one dial when height is limited.")
             }
         }
@@ -206,8 +214,9 @@ struct QuotaSettings: View {
         .frame(height: CGFloat((grid.placements.last?.row ?? 0) + 1) * 27)
     }
 
-    private var sourceSection: some View {
-        Section {
+    private func sourceSection(_ grid: GridLayout) -> some View {
+        let perPage = QuotaSpread.sourcesPerPage(span: effectiveSpan(grid))
+        return Section {
             HStack {
                 Button { draft.search = ""; draft.choosingSources = true } label: {
                     Label(zh ? "选择来源…" : "Select sources…", systemImage: "plus")
@@ -225,7 +234,8 @@ struct QuotaSettings: View {
                 if let index = sources.firstIndex(of: source) {
                     HStack(spacing: 8) {
                         if sources.count > 1 {
-                            Text(zh ? "第 \(index + 1) 页" : "Page \(index + 1)")
+                            let number = index / perPage + 1
+                            Text(zh ? "第 \(number) 页" : "Page \(number)")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }

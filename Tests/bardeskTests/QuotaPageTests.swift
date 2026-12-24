@@ -22,7 +22,7 @@ struct QuotaPageTests {
         #expect(restored.rotationSeconds == seconds)
     }
 
-    @Test("页码与来源一一对应，切换布局不改变来源，同页的短周期和周额度不能串号")
+    @Test("单格页码与来源一一对应，周期排版不改变来源，短周期和周额度不能串号")
     func sameSource() {
         var prefs = QuotaPreferences(sources: [QuotaSource.codex, .kimi, .antigravity, .zhipu, .deepseek])
         let sample = QuotaReading(source: .kimi, fetchedAt: Date(),

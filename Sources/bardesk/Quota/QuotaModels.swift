@@ -170,7 +170,7 @@ extension QuotaPreferences {
     }
 }
 
-/// 每页只持有一个来源，组件宽度只影响同一来源的周期排布。
+/// 单个来源的内容投影。组合为双格整页时，两个来源共享整页页码。
 struct QuotaPage: Equatable {
     let source: QuotaSource?
     let index: Int
@@ -223,6 +223,45 @@ struct QuotaPage: Equatable {
     }
 }
 
+/// 单格每页一个来源，双格按设置顺序固定配对；奇数末页保留单个来源。
+struct QuotaSpread: Equatable {
+    let first: QuotaPage
+    let second: QuotaPage?
+
+    var sources: [QuotaSource] { [first.source, second?.source].compactMap { $0 } }
+
+    static func sourcesPerPage(span: Int) -> Int { span >= 2 ? 2 : 1 }
+
+    static func pageCount(sourceCount: Int, span: Int) -> Int {
+        let size = sourcesPerPage(span: span)
+        return max(1, (max(0, sourceCount) + size - 1) / size)
+    }
+
+    static func make(preferences: QuotaPreferences, index: Int, span: Int,
+                     readings: [QuotaSource: QuotaReading], errors: Set<QuotaSource> = [],
+                     issues: [QuotaSource: QuotaIssue] = [:], loadingSources: Set<QuotaSource> = [],
+                     retryDates: [QuotaSource: Date] = [:], now: Date = Date()) -> Self {
+        let size = sourcesPerPage(span: span)
+        let count = pageCount(sourceCount: preferences.sources.count, span: span)
+        let current = ((index % count) + count) % count
+        let offset = current * size
+
+        func page(at sourceIndex: Int) -> QuotaPage {
+            let source = sourceIndex < preferences.sources.count ? preferences.sources[sourceIndex] : nil
+            let value = QuotaPage.make(preferences: preferences, index: sourceIndex, readings: readings,
+                                       errors: errors, issues: issues,
+                                       loading: source.map { loadingSources.contains($0) } ?? false,
+                                       retryAt: source.flatMap { retryDates[$0] }, now: now)
+            return QuotaPage(source: value.source, index: current, count: count, preferences: value.preferences,
+                             reading: value.reading, failed: value.failed, issue: value.issue,
+                             loading: value.loading, retryAt: value.retryAt, now: value.now)
+        }
+
+        return Self(first: page(at: offset),
+                    second: size == 2 && offset + 1 < preferences.sources.count ? page(at: offset + 1) : nil)
+    }
+}
+
 extension QuotaReading {
     var hasMonthly: Bool { monthTotal != nil || monthCode != nil }
     var hasLongTerm: Bool { hasMonthly || week != nil }
@@ -234,7 +273,7 @@ extension QuotaReading {
         return monthCode?.reset == reset
     }
 
-    /// 同一来源只占一页。月总额和代码分项始终在同一侧，切换布局不重查。
+    /// 同一来源的月总额和代码分项始终在同一侧，切换布局不重查。
     var separatePeriods: (session: Self, longTerm: Self)? {
         guard let session, hasLongTerm else { return nil }
         let short = Self(source: source, fetchedAt: fetchedAt, session: session)

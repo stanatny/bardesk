@@ -1676,26 +1676,39 @@ struct SkinTopBar: View, Equatable {
     static func == (lhs: SkinTopBar, rhs: SkinTopBar) -> Bool {
         abs(lhs.baseUnit - rhs.baseUnit) < 0.25 && lhs.trailing == rhs.trailing && lhs.chips == rhs.chips
     }
-    var body: some View {
-        VStack(spacing: baseUnit * 0.4) {
-            HStack(spacing: baseUnit * 0.5) {
-                TriBarMark(height: max(14, baseUnit * 0.85))
-                Text("bardesk")
-                    .font(.system(size: max(18, baseUnit * 1.05), weight: .bold, design: .rounded))
-                    .foregroundColor(Theme.text)
+    private func bar(showDetails: Bool) -> some View {
+        HStack(spacing: baseUnit * 0.5) {
+            TriBarMark(height: max(14, baseUnit * 0.85))
+            Text("bardesk")
+                .font(.system(size: max(18, baseUnit * 1.05), weight: .bold, design: .rounded))
+                .foregroundColor(Theme.text)
+            if showDetails {
                 ForEach(chips, id: \.self) { chip in
                     TopBarChip(text: chip, tint: Color(red: 0.56, green: 0.75, blue: 1.0), baseUnit: baseUnit)
                 }
-                Spacer()
-                HStack(spacing: baseUnit * 0.65) {
+            }
+            Spacer()
+            HStack(spacing: baseUnit * 0.65) {
+                if showDetails {
                     Text(HostHardwareInfo.chipBrand)
                     Rectangle().fill(Theme.text.opacity(0.28)).frame(width: 1, height: max(12, baseUnit * 0.72))
                     Text("\(HostHardwareInfo.memoryGB) GB")
                     Rectangle().fill(Theme.text.opacity(0.28)).frame(width: 1, height: max(12, baseUnit * 0.72))
-                    Text(trailing)
                 }
-                .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
-                .foregroundColor(Theme.textMuted)
+                Text(trailing)
+            }
+            .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
+            .foregroundColor(Theme.textMuted)
+        }
+        .lineLimit(1)
+    }
+
+    var body: some View {
+        VStack(spacing: baseUnit * 0.4) {
+            // 极窄画布优先给网格留足实际宽度，防止顶部标签把两侧的额度挤出屏幕。
+            ViewThatFits(in: .horizontal) {
+                bar(showDetails: true)
+                bar(showDetails: false)
             }
             .padding(.horizontal, baseUnit * 2.0)
 

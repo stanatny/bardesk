@@ -13,8 +13,10 @@ enum QuotaPreview {
     static func context(environment env: [String: String] = ProcessInfo.processInfo.environment) -> QuotaContext? {
         guard env["BARDESK_PREVIEW_DATA"] == "1",
               let suite = env["BARDESK_DEFAULTS_SUITE"], !suite.isEmpty,
-              let raw = env["BARDESK_QUOTA_PREVIEW"], let source = QuotaSource(rawValue: raw),
-              let index = sources.firstIndex(of: source) else { return nil }
+              let raw = env["BARDESK_QUOTA_PREVIEW"], let source = QuotaSource(rawValue: raw) else { return nil }
+        let chosen = env["BARDESK_QUOTA_SOURCES"]?.split(separator: ",").compactMap { QuotaSource(rawValue: String($0)) }
+        let sources = chosen ?? Self.sources
+        guard Set(sources).count == sources.count, let index = sources.firstIndex(of: source) else { return nil }
         let now = Date()
         var prefs = QuotaPreferences(sources: sources)
         prefs.connections = Dictionary(uniqueKeysWithValues: sources.map { ($0, .direct) })
@@ -31,6 +33,8 @@ enum QuotaPreview {
         case "short", "session": prefs.periods[source] = .session
         case "week": prefs.periods[source] = .week
         case "monthly": prefs.periods[source] = .monthly
+        case "zeroWeek" where source == .codex:
+            value = .init(source: source, fetchedAt: now, week: .init(percent: 0, reset: now.addingTimeInterval(62 * 3600)))
         case "zero":
             if var reading = value {
                 changeWindows(&reading, percent: 0)
@@ -79,6 +83,24 @@ enum QuotaPreview {
                                   issues: issue.map { [source: $0] } ?? [:],
                                   loading: loading, retryAt: retry, now: now)
         return QuotaContext(preferences: prefs, preview: page)
+    }
+
+    /// 只改变指定样例的状态，另一侧用正常读数，走与真实窗口相同的配对逻辑。
+    static func spread(context: QuotaContext, span: Int) -> QuotaSpread? {
+        guard let page = context.preview else { return nil }
+        guard let source = page.source, span > 1 else { return QuotaSpread(first: page, second: nil) }
+        let prefs = page.preferences
+        let index = page.index / QuotaSpread.sourcesPerPage(span: span)
+        var readings: [QuotaSource: QuotaReading] = [:]
+        readings[source] = page.reading
+        let neighbor = page.index.isMultiple(of: 2) ? page.index + 1 : page.index - 1
+        if prefs.sources.indices.contains(neighbor) {
+            let other = prefs.sources[neighbor]
+            readings[other] = sample(other, now: page.now)
+        }
+        return .make(preferences: prefs, index: index, span: span, readings: readings,
+                     issues: page.issue.map { [source: $0] } ?? [:], loadingSources: page.loading ? [source] : [],
+                     retryDates: page.retryAt.map { [source: $0] } ?? [:], now: page.now)
     }
 
     private static func sample(_ source: QuotaSource, now: Date) -> QuotaReading {

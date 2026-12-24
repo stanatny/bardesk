@@ -6,18 +6,84 @@ struct QuotaMatrix: View {
     let span: Int
     let unit: CGFloat
     let regular: Bool
+    var companion: QuotaPage? = nil
+
+    @Environment(\.l10n) private var l10n
+
+    var body: some View {
+        if let companion {
+            GeometryReader { geometry in
+                let layout = QuotaMatrixLayout(size: geometry.size, unit: unit, regular: regular)
+                VStack(alignment: .leading, spacing: layout.gap) {
+                    pairedHeader(companion, layout: layout)
+                    HStack(alignment: .top, spacing: layout.gap * 2) {
+                        QuotaMatrixSingle(page: page, span: 1, unit: unit, regular: regular, paired: true)
+                        QuotaMatrixSingle(page: companion, span: 1, unit: unit, regular: regular, paired: true)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .padding(.horizontal, layout.padding)
+                .frame(width: geometry.size.width, height: geometry.size.height)
+            }
+        } else {
+            QuotaMatrixSingle(page: page, span: span, unit: unit, regular: regular)
+        }
+    }
+
+    private func pairedHeader(_ next: QuotaPage, layout: QuotaMatrixLayout) -> some View {
+        VStack(alignment: .leading, spacing: layout.headerGap) {
+            HStack(spacing: layout.gap * 2) {
+                Rectangle().fill(headerColor(page)).frame(height: 2)
+                Rectangle().fill(headerColor(next)).frame(height: 2)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(l10n.lang == .zhHans ? "AI 额度" : "AI QUOTA")
+                    .font(SkinText.zh(layout.headerSize, .bold))
+                    .foregroundStyle(MatrixPalette.clockWhite)
+                Spacer(minLength: 2)
+                if page.count > 1 {
+                    Text("\(page.index + 1)/\(page.count)")
+                        .font(SkinText.caption(layout.captionSize))
+                        .foregroundStyle(MatrixPalette.axis)
+                }
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.77)
+    }
+
+    private func headerColor(_ value: QuotaPage) -> Color {
+        guard let reading = value.reading, !value.failed else { return MatrixPalette.axis }
+        let weakest = [reading.session, reading.week, reading.monthTotal, reading.monthCode, reading.cycle, reading.daily]
+            .compactMap { $0 }.min { $0.percent < $1.percent }
+        return QuotaPresentation.color(weakest, matrix: true)
+    }
+}
+
+/// 并排时使用原生单格内容，但将页码和 AI 标题提升至共同标题行。
+private struct QuotaMatrixSingle: View {
+    let page: QuotaPage
+    let span: Int
+    let unit: CGFloat
+    let regular: Bool
+    var paired = false
 
     @Environment(\.l10n) private var l10n
     private var zh: Bool { l10n.lang == .zhHans }
     private var presentation: QuotaPresentation { .init(page: page, zh: zh) }
     private var white: Color { MatrixPalette.clockWhite }
     private var label: Color { MatrixPalette.axis }
+    private var loneCountdown: QuotaCountdown? {
+        guard span > 1 else { return nil }
+        return presentation.resetCountdown
+    }
 
     var body: some View {
         GeometryReader { geometry in
-            let layout = QuotaMatrixLayout(size: geometry.size, unit: unit, regular: regular)
+            let layout = QuotaMatrixLayout(size: geometry.size, unit: unit, regular: regular, inset: !paired, tagHeader: paired)
             VStack(alignment: .leading, spacing: layout.gap) {
-                header(layout)
+                if paired { localHeader(layout) }
+                else { header(layout) }
                 Group {
                     if let reading = page.reading, reading.money != nil || reading.primaryWindow != nil {
                         readingBody(reading, layout: layout)
@@ -36,12 +102,38 @@ struct QuotaMatrix: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func localHeader(_ layout: QuotaMatrixLayout) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(presentation.subtitle.isEmpty ? " " : presentation.subtitle)
+                .help(presentation.subtitle)
+            Spacer(minLength: 1)
+            if page.loading {
+                Text(zh ? "刷新中" : "Refreshing")
+            } else if page.failed && page.reading != nil {
+                Text(page.retryAt == nil ? (zh ? "旧数据" : "Stale") : (zh ? "旧数据 · 自动重试" : "Stale · auto retry"))
+                    .help(updated(page.reading?.fetchedAt))
+            }
+        }
+        .font(SkinText.zh(layout.captionSize, .medium))
+        .foregroundStyle(label)
+        .frame(height: layout.captionSize * 1.2, alignment: .bottomLeading)
+        .lineLimit(1)
+        .minimumScaleFactor(0.70)
+    }
+
     private func header(_ layout: QuotaMatrixLayout) -> some View {
         let windows = page.reading.map(periods) ?? []
         let weakest = windows.min { $0.window.percent < $1.window.percent }?.window
         let neutral = page.reading == nil || page.failed
         return VStack(alignment: .leading, spacing: layout.headerGap) {
-            Rectangle().fill(neutral ? label : QuotaPresentation.color(weakest, matrix: true)).frame(height: 2)
+            if loneCountdown != nil {
+                HStack(spacing: layout.gap * 2) {
+                    Rectangle().fill(neutral ? label : QuotaPresentation.color(weakest, matrix: true)).frame(height: 2)
+                    Rectangle().fill(label).frame(height: 2)
+                }
+            } else {
+                Rectangle().fill(neutral ? label : QuotaPresentation.color(weakest, matrix: true)).frame(height: 2)
+            }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(zh ? "AI 额度" : "AI QUOTA")
                     .font(SkinText.zh(layout.headerSize, .bold))
@@ -70,11 +162,37 @@ struct QuotaMatrix: View {
     @ViewBuilder private func readingBody(_ reading: QuotaReading, layout: QuotaMatrixLayout) -> some View {
         let all = periods(reading)
         if layout.compact {
-            compact(reading, rows: all, layout: layout)
+            if let countdown = loneCountdown {
+                if layout.width >= 260 {
+                    HStack(alignment: .top, spacing: layout.gap * 2) {
+                        compact(reading, rows: all, layout: layout)
+                        compactCountdown(countdown, layout: layout)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: layout.gap) {
+                        compact(reading, rows: all, layout: layout)
+                        foot(countdown.title + " " + countdown.text + " · " + countdown.absolute, layout: layout)
+                    }
+                }
+            } else {
+                compact(reading, rows: all, layout: layout)
+            }
         } else if page.preferences.stackedPeriods, span == 1, all.count > 1 {
             stacked(reading, rows: all, layout: layout)
         } else if let money = reading.money {
-            if span > 1, layout.width >= 330, !page.preferences.hideMoney,
+            if let countdown = loneCountdown {
+                if layout.width >= 260 {
+                    HStack(alignment: .top, spacing: layout.gap * 2) {
+                        moneyColumn(reading, money: money, layout: layout)
+                        countdownColumn(countdown, period: nil, layout: layout)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: layout.gap) {
+                        compact(reading, rows: all, layout: layout)
+                        compactCountdown(countdown, layout: layout)
+                    }
+                }
+            } else if span > 1, layout.width >= 330, !page.preferences.hideMoney,
                let paid = money.paid, let granted = money.granted {
                 HStack(spacing: layout.gap * 2) {
                     moneyColumn(reading, money: money, layout: layout)
@@ -86,7 +204,20 @@ struct QuotaMatrix: View {
                     .frame(maxWidth: .infinity, alignment: span > 1 ? .center : .leading)
             }
         } else if let primary = primaryPeriod(reading, rows: all) {
-            if span > 1, layout.width >= 330, let session = all.first(where: { $0.id == "session" }),
+            if let countdown = loneCountdown {
+                if layout.width >= 260 {
+                    HStack(alignment: .top, spacing: layout.gap * 2) {
+                        percentageColumn(reading, main: primary, extras: [], heading: reading.source.title,
+                                         allowDetails: true, layout: layout)
+                        countdownColumn(countdown, period: primary, layout: layout)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: layout.gap) {
+                        compact(reading, rows: all, layout: layout)
+                        compactCountdown(countdown, layout: layout)
+                    }
+                }
+            } else if span > 1, layout.width >= 330, let session = all.first(where: { $0.id == "session" }),
                primary.id != "session" {
                 HStack(alignment: .top, spacing: layout.gap * 2) {
                     percentageColumn(reading, main: session, extras: [], heading: reading.source.title,
@@ -102,6 +233,40 @@ struct QuotaMatrix: View {
                     .frame(maxWidth: .infinity, alignment: span > 1 ? .center : .leading)
             }
         }
+    }
+
+    private func countdownColumn(_ countdown: QuotaCountdown, period: QuotaMatrixPeriod?,
+                                 layout: QuotaMatrixLayout) -> some View {
+        VStack(alignment: .leading, spacing: layout.gap) {
+            VStack(alignment: .leading, spacing: 5) {
+                name(countdown.title, layout: layout)
+                rowLabel(period.map { $0.shortName + (zh ? "剩余时间" : " time left") }
+                         ?? (zh ? "预算剩余时间" : "Budget time left"), countdown.weekday, layout: layout)
+                QuotaMatrixGlyph(kind: "hourglass")
+                    .fill(white.opacity(0.91))
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(height: layout.stageHeight, alignment: .topLeading)
+            QuotaCountdownDigits(countdown: countdown, matrix: true, size: layout.numberSize)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: layout.readoutHeight, alignment: .bottomLeading)
+            foot(countdown.absolute, layout: layout)
+                .frame(height: layout.footerHeight, alignment: .topLeading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func compactCountdown(_ countdown: QuotaCountdown, layout: QuotaMatrixLayout) -> some View {
+        VStack(alignment: .leading, spacing: layout.gap) {
+            name(countdown.title, layout: layout)
+            QuotaMatrixGlyph(kind: "hourglass").fill(white.opacity(0.91))
+                .frame(width: 42, height: 42)
+                .frame(maxWidth: .infinity)
+            QuotaCountdownDigits(countdown: countdown, matrix: true, size: min(30, layout.numberSize))
+            foot(countdown.absolute, layout: layout)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
     private func name(_ text: String, layout: QuotaMatrixLayout) -> some View {
@@ -178,6 +343,8 @@ struct QuotaMatrix: View {
                                           allowDetails: Bool, layout: QuotaMatrixLayout) -> some View {
         if allowDetails, let amounts = reading.planAmounts {
             foot(presentation.plan(amounts), layout: layout)
+        } else if loneCountdown != nil {
+            foot(updated(reading.fetchedAt), layout: layout)
         } else if allowDetails, main.id == "monthTotal", reading.sharedMonthlyReset, let code = reading.monthCode {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(zh ? "月度代码" : "Monthly code")
@@ -199,7 +366,7 @@ struct QuotaMatrix: View {
             if let limit = reading.limit { return "\(remaining) / \(limit) \(unit)" }
             return "\(remaining) \(unit)"
         }
-        if reading.planAmounts != nil { return presentation.footer(reading) }
+        if reading.planAmounts != nil { return loneCountdown == nil ? presentation.footer(reading) : updated(reading.fetchedAt) }
         return ""
     }
 
@@ -216,7 +383,7 @@ struct QuotaMatrix: View {
             .frame(height: layout.stageHeight, alignment: .topLeading)
             moneyValue(money, size: min(layout.numberSize, unit * 2.54))
                 .frame(height: layout.readoutHeight, alignment: .bottomLeading)
-            foot(presentation.footer(reading), layout: layout)
+            foot(loneCountdown == nil ? presentation.footer(reading) : updated(reading.fetchedAt), layout: layout)
                 .frame(height: layout.footerHeight, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,7 +465,7 @@ struct QuotaMatrix: View {
                         .font(SkinText.zh(layout.captionSize, .medium)).foregroundStyle(label)
                         .lineLimit(2)
                 }
-                foot(presentation.footer(reading), layout: layout)
+                foot(loneCountdown == nil ? presentation.footer(reading) : updated(reading.fetchedAt), layout: layout)
             } else {
                 ForEach(rows) { row in
                     VStack(alignment: .leading, spacing: 0) {
@@ -462,8 +629,8 @@ private struct QuotaMatrixLayout {
     let contentHeight: CGFloat
     let compact: Bool
 
-    init(size: CGSize, unit: CGFloat, regular: Bool) {
-        padding = min(unit * (regular ? 1.05 : 1.1), max(6, size.width * 0.09))
+    init(size: CGSize, unit: CGFloat, regular: Bool, inset: Bool = true, tagHeader: Bool = false) {
+        padding = inset ? min(unit * (regular ? 1.05 : 1.1), max(6, size.width * 0.09)) : 0
         width = max(1, size.width - 2 * padding)
         gap = max(3, min(unit * (regular ? 0.42 : 0.52), size.height * 0.028))
         headerGap = min(unit * 0.48, 9)
@@ -473,7 +640,7 @@ private struct QuotaMatrixLayout {
         numberSize = max(24, min(unit * (regular ? 2.65 : 3.45), size.height * 0.21))
         readoutHeight = numberSize * 1.12
         footerHeight = captionSize * 2.35
-        let headerHeight = 2 + headerGap + headerSize * 1.2
+        let headerHeight = tagHeader ? captionSize * 1.2 : 2 + headerGap + headerSize * 1.2
         contentHeight = max(1, size.height - headerHeight - gap)
         stageHeight = max(20, contentHeight - readoutHeight - footerHeight - 2 * gap)
         compact = width < 125 || size.height < 225
@@ -529,6 +696,9 @@ private struct QuotaMatrixGlyph: Shape {
 
     private var bits: [String] {
         switch kind {
+        case "hourglass":
+            return ["11111111111", "01000000010", "01011111010", "00101110100", "00010101000",
+                    "00001010000", "00010101000", "00100000100", "01000100010", "01011111010", "11111111111"]
         case "card":
             return ["1111111111111", "1000000000001", "1111111111111", "1111111111111",
                     "1000000000001", "1011100000001", "1000000000001", "1111111111111"]

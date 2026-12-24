@@ -379,10 +379,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 widgets: currentProfile.effectiveWidgets(layout: mode, hasBattery: binder.hasBattery), layout: mode,
                 columns: currentProfile.gridColumns, rows: currentProfile.gridRows, spans: currentProfile.widgetSpans,
                 canvas: size)
-            if grid.placements.contains(where: { $0.widget == .aiQuota }) {
+            if let quota = grid.placements.first(where: { $0.widget == .aiQuota }) {
                 let root = NSMenuItem(title: t.t(.quotaTitle), action: nil, keyEquivalent: "")
                 let submenu = NSMenu()
-                if currentProfile.quota.sources.count > 1 {
+                if QuotaSpread.pageCount(sourceCount: currentProfile.quota.sources.count, span: quota.span) > 1 {
                     for (label, step) in [(L10nKey.quotaPrevious, -1), (.quotaNext, 1)] {
                         let item = submenu.addItem(withTitle: t.t(label), action: #selector(pageQuota(_:)), keyEquivalent: "")
                         item.target = self

@@ -28,20 +28,20 @@ struct QuotaFold {
 @MainActor
 private final class QuotaTurnState: ObservableObject {
     struct Turn {
-        let from: QuotaPage
-        let to: QuotaPage
+        let from: QuotaSpread
+        let to: QuotaSpread
         let direction: QuotaTurnDirection
         let reversed: Bool
     }
 
     @Published private(set) var turn: Turn?
     @Published private(set) var phase: CGFloat = 0
-    private var pending: (page: QuotaPage, direction: QuotaTurnDirection)?
+    private var pending: (spread: QuotaSpread, direction: QuotaTurnDirection)?
 
-    func change(from: QuotaPage, to: QuotaPage, direction: QuotaTurnDirection) {
-        guard from.source != to.source else { return }
+    func change(from: QuotaSpread, to: QuotaSpread, direction: QuotaTurnDirection) {
+        guard from.sources != to.sources else { return }
         if let turn {
-            pending = to.source == turn.to.source ? nil : (to, direction)
+            pending = to.sources == turn.to.sources ? nil : (to, direction)
             return
         }
         turn = Turn(from: from, to: to, direction: direction, reversed: phase == 1)
@@ -53,31 +53,31 @@ private final class QuotaTurnState: ObservableObject {
             self.turn = nil
             if let next = self.pending {
                 self.pending = nil
-                self.change(from: to, to: next.page, direction: next.direction)
+                self.change(from: to, to: next.spread, direction: next.direction)
             }
         }
     }
 }
 
 struct QuotaPrism: View {
-    let page: QuotaPage
+    let spread: QuotaSpread
     let direction: QuotaTurnDirection
-    let tile: (QuotaPage) -> QuotaTile
+    let tile: (QuotaSpread) -> QuotaTile
     @StateObject private var state = QuotaTurnState()
 
     var body: some View {
-        QuotaPrismFrame(page: page, turn: state.turn, phase: state.phase, tile: tile)
-            .onChange(of: page) { old, new in
+        QuotaPrismFrame(spread: spread, turn: state.turn, phase: state.phase, tile: tile)
+            .onChange(of: spread) { old, new in
                 state.change(from: old, to: new, direction: direction)
             }
     }
 }
 
 private struct QuotaPrismFrame: View, Animatable {
-    let page: QuotaPage
+    let spread: QuotaSpread
     let turn: QuotaTurnState.Turn?
     var phase: CGFloat
-    let tile: (QuotaPage) -> QuotaTile
+    let tile: (QuotaSpread) -> QuotaTile
 
     var animatableData: CGFloat {
         get { phase }
@@ -105,15 +105,15 @@ private struct QuotaPrismFrame: View, Animatable {
             }
             .allowsHitTesting(false)
         } else {
-            tile(page)
+            tile(spread)
         }
     }
 
-    private func face(_ page: QuotaPage, left: Bool, angle: Double, fold: QuotaFold, size: CGSize) -> some View {
+    private func face(_ spread: QuotaSpread, left: Bool, angle: Double, fold: QuotaFold, size: CGSize) -> some View {
         let anchor: UnitPoint = left ? .trailing : .leading
         // 接近侧面时只保留折面的反光，避免数字压成亮线。
         let visibility = min(1, max(0, (82 - abs(angle)) / 24))
-        return tile(page)
+        return tile(spread)
             .transaction { $0.animation = nil }
             .frame(width: size.width, height: size.height)
             .opacity(visibility * visibility * (3 - 2 * visibility))
