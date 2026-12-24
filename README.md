@@ -4,7 +4,7 @@
 
 An always-on-top system dashboard for your Mac. Put it on an ultra-wide strip monitor or a regular display, choose a skin and wallpaper, and show or hide it with one shortcut.
 
-**Stable v0.2.3** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.3/bardesk-0.2.3-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.3/bardesk-0.2.3-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.3)
+**Stable v0.2.4** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.4/bardesk-0.2.4-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.4/bardesk-0.2.4-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.4)
 
 Requires an **Apple Silicon Mac with macOS 14 or later**. Developed by **Stan Shan**.
 
@@ -15,7 +15,7 @@ Screenshots below show the native app with sample metrics.
 ## Stable highlights
 
 - **Two skins.** Dial Desk uses analog gauges and a smooth three-hand clock. Dot Matrix uses LED bars, grids and a dot-matrix clock with a 24-hour ruler. Both show the same metrics.
-- **Eight widgets.** Clock, CPU, Memory, Network, Storage, GPU, Battery, and Thermals & Power. Thermals & Power combines temperature zones, fan speed, live power, thermal pressure and a 30-second trend in one widget. It defaults to one column; saved two-column settings remain supported. Only enabled widgets are sampled.
+- **Nine widgets.** Clock, CPU, Memory, Network, Storage, GPU, Battery, Thermals & Power, and AI Quotas. Thermals & Power combines temperature zones, fan speed, live power, thermal pressure and a 30-second trend in one widget. It defaults to one column and preserves saved two-column settings. Only enabled widgets are sampled.
 - **Custom layouts.** Start with a preset or choose Custom, then toggle widgets, change their order and column spans, and set the grid and scale. Disabled widgets stay in the editor so you can add them back.
 - **Wallpaper previews.** Browse 20 still wallpapers and 10 dynamic scenes before applying one. You can also choose a solid color, your own image or a looping local video.
 - **Independent auto-switching.** Dynamic and Still remember separate selections and rotation settings per display. Choose sequential or shuffle order, a subset of bundled wallpapers, and an interval. Still images have an adjustable 0–10 second crossfade.
@@ -41,6 +41,14 @@ The purple trend tracks the last 30 seconds of system power, with the newest rea
 
 ![Four battery states with sample readings](docs/assets/v0.2.2/battery-en.png)
 
+### AI Quotas
+
+Open **Settings → Widget Layout**, click **Configure…** beside **AI Quotas**, then **Select sources…**. Track remaining limits and reset times for subscriptions such as Codex and Kimi Code, or check balances for services such as DeepSeek. Connect your account or verify your key, then choose **Save and enable**. Some services only offer a link to their usage page.
+
+One cell shows one source per page. Two cells pair sources in your chosen order. A single source across two cells can show two periods or, for one period with a known reset time, a countdown. Pages advance every 15 seconds by default. Click the widget to advance immediately. Paging uses cached readings, which refresh every 15 minutes by default. Both intervals are adjustable.
+
+Verified keys are saved in the macOS Keychain. You can hide amounts on each display. See the [AI Quotas setup guide](docs/AI额度表盘.md) (Chinese).
+
 ## Choose a wallpaper
 
 Open **Settings → Background & Screen**. Browse ten still images per page, filter by category or search in English or Chinese. Click the current wallpaper name to jump back to its page. Dynamic previews also support playback, pause and stepping through scenes.
@@ -64,7 +72,7 @@ Click the menu-bar icon to open these controls.
 | **Skin** | Dial Desk or Dot Matrix |
 | **Background** | Dynamic / Still galleries, fixed wallpapers and Auto-switch |
 | **Layout** | Presets and Custom mode |
-| **Settings…** (`⌘ ,`) | General opens first, followed by Widget Layout and Background & Screen |
+| **Settings…** (`⌘ ,`) | The fixed navigation row opens on General, followed by Widget Layout and Background & Screen |
 | **Screens → Reselect Screen…** | Choose which display hosts the dashboard |
 | **Launch at login** | Start when you sign in, off by default |
 | **Keep on Top / Unlock Window** | Window level, dragging and resizing |
@@ -98,7 +106,7 @@ This allows this downloaded app to run. Apple describes the [Open Anyway procedu
 
 ## Update from inside bardesk
 
-Use **Check for update** in v0.2.2 or its Alpha builds to install v0.2.3. After switching from Alpha to stable, future checks only offer stable releases.
+Use **Check for update** in v0.2.3 or a v0.2.4 Alpha build to install v0.2.4. After switching from Alpha to stable, future checks only offer stable releases.
 
 1. Click the menu-bar icon and choose **Check for update**.
 2. The window shows checking, up to date, an error, or a newer version with its release notes.
@@ -111,12 +119,12 @@ On v0.2.0, check the result in General and use the update entry in the menu. For
 To verify the DMG, download its matching checksum from [Releases](https://github.com/stanatny/bardesk/releases). Run this in the folder containing both files.
 
 ```sh
-shasum -a 256 -c bardesk-0.2.3-macOS-arm64.dmg.sha256
+shasum -a 256 -c bardesk-0.2.4-macOS-arm64.dmg.sha256
 ```
 
 ## Build from source
 
-Only Apple's **Command Line Tools** are required; there is no Xcode project or third-party runtime dependency.
+Build the app with Apple's **Command Line Tools**. Packaging the DMG also requires `uvx` or `dmgbuild`.
 
 ```sh
 git clone https://github.com/stanatny/bardesk.git
@@ -130,14 +138,13 @@ cd bardesk
 
 The app uses SwiftUI and AppKit, Core Animation for clock motion, Metal for dynamic wallpapers, and AVPlayer for local video. Metric providers run off the main thread and are enabled only as needed. AppleSMC and IOHID access is read-only through a small C bridge.
 
-Hardware readings and settings stay on this Mac. There is no analytics SDK. Optional update checks and downloads contact GitHub; automatic checks can be disabled in **General**.
+Hardware readings and settings stay on this Mac. There is no analytics SDK. If enabled, AI Quotas fetches readings through the services or local tools you choose. Update checks and downloads contact GitHub. Disable automatic checks in **General**.
 
 Extended 10-minute performance and sleep testing, plus M4 Max battery and sensor verification, remain pending. Short-run measurements and earlier validation are recorded in the project documents; they are not substitutes for those checks.
 
 ## Documentation
 
-- [v0.2.3 release verification](docs/发布记录-v0.2.3.md) (Chinese)
-- [v0.2.3 release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.3)
+- [v0.2.4 release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.4)
 - [Requirements and interaction](docs/需求与交互设计.md) (Chinese)
 - [Visual design](docs/视觉设计方案-v2.md) (Chinese)
 - [Technical research](docs/技术调研底稿.md) (Chinese)

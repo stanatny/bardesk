@@ -29,9 +29,10 @@
 
 ### 1.2 正式版本与推广为 Latest
 
-- **当前授权（D-058）**：单硕已要求将已验收 Alpha.4 的逻辑合到主分支并发布正式版。现有 `v0.2.0` 保持原 tag 与资产，新版本为 `v0.2.1`；先合入 `main`，再完成回归、本地精确版本预演、CI、公开四资产回收与原生启动。新正式候选暂标 Pre-release、非 Latest，验收通过后才推广为 Latest，并验证真实 `v0.2.0 → v0.2.1` 与 `v0.2.1-alpha.4 → v0.2.1` 升级。Alpha.1–3 的旧二进制仍只接受 Alpha，不追溯改变行为；要转正式版需手动安装，或先升级到 Alpha.4。
+- **正式版同步主分支（D-093）**。用户明确要求发正式版时，授权包括合入并推送 `main`。核对开发分支和远端主分支的新提交后，从本地 `main` 预演，验收通过后将主分支和注释标签一起推送并核对两者的远端提交。遇到并行改动时先合并复核并重新预演，禁止强推。用户要求先看效果或暂停时，以其最新确认为准。Alpha 仍从开发分支发布。
+- **历史授权（D-058）**：单硕已要求将已验收 Alpha.4 的逻辑合到主分支并发布正式版。现有 `v0.2.0` 保持原 tag 与资产，新版本为 `v0.2.1`；先合入 `main`，再完成回归、本地精确版本预演、CI、公开四资产回收与原生启动。新正式候选暂标 Pre-release、非 Latest，验收通过后才推广为 Latest，并验证真实 `v0.2.0 → v0.2.1` 与 `v0.2.1-alpha.4 → v0.2.1` 升级。Alpha.1–3 的旧二进制仍只接受 Alpha，不追溯改变行为；要转正式版需手动安装，或先升级到 Alpha.4。
 - 正式版使用 `MAJOR.MINOR.PATCH` 三段号：不兼容变化递增 MAJOR，兼容的新功能递增 MINOR，兼容修复递增 PATCH。Alpha 去掉预发布后缀才是对应正式版，例如 `0.2.0-alpha.4 < 0.2.0`。已正式发布的版本不重用 tag，后续修复递增版本。
-- 正式 tag 只从 `main` 创建。合入与发布须有用户明确授权；本次授权为 D-046，发布前先处理菜单定位反馈，同步 README 和实际截图。M3 与目标机器复测的未完成状态单独记录，不能因获准正式发布就标为已通过。
+- 正式 tag 只从 `main` 创建。合入与发布须有用户明确授权；历史版本 v0.2.0 按 D-046 处理了菜单定位反馈并同步 README 和实际截图。M3 与目标机器复测的未完成状态单独记录，不能因获准正式发布就标为已通过。
 - 旧 CI 会直接创建公开 Release。为避免尚未验收的包被应用内更新器发现，本次在推送 `v0.2.0` 后立即创建公开临时条目：`gh release create v0.2.0 --verify-tag --prerelease --latest=false --target main --notes-file <构建中说明>`。CI 通过既有同名附件上传分支补齐四个文件。
 - CI 成功后回收 DMG、ZIP 和两份校验和，核对版本字段、源码修订、包标识、arm64、严格签名、图标、Applications 链接及实际启动。全部通过后执行 `gh release edit v0.2.0 --prerelease=false --latest=true --notes-file .github/release-notes-v0.2.0.md`，再核对 `/releases/latest` 指向 v0.2.0。从创建到推广的中间状态不交付为正式下载结果。
 - 后续正式候选沿用这一路径并替换为当次版本号。无预发布后缀的正式 tag 暂标 `prerelease=true` 时，新客户端的正式通道因标记不符排除它，Alpha 通道因版本类型不符排除它；验收后再推广。v0.2.1 Alpha 系列使用第 5.2 节的新规则。
@@ -129,10 +130,10 @@ Alpha 升正式版时，结果窗口明确提示目标是正式版及后续通�
 
 1. 确认候选提交构建、回归和真实启动通过，菜单栏与仪表盘显示正常；正式候选经明确授权合入 `main`。预演从解包副本启动，不为发版覆盖维护者日常安装。
 2. 本地预演：`./scripts/package.sh && ./scripts/package-dmg.sh`，挂载 DMG 检查图标与 Applications 快捷方式存在。
-3. 从 `main` 创建并推送带注释的正式 tag：`git tag -a vX.Y.Z -m "bardesk vX.Y.Z — <一句话>" && git push origin vX.Y.Z`；立即按第 1.2 节建立临时 Pre-release。Alpha 另按第 1.1 节处理。
+3. 从 `main` 创建并推送带注释的正式 tag：`git tag -a vX.Y.Z -m "bardesk vX.Y.Z — <一句话>" && git push --atomic origin HEAD:refs/heads/main refs/tags/vX.Y.Z`；立即按第 1.2 节建立临时 Pre-release。核对远端 main 及标签解引用后的提交和预演源码一致。Alpha 另按第 1.1 节处理。
 4. 等待 Actions：`gh run watch <id> --exit-status`，然后 `gh release view vX.Y.Z`。
 5. 回收校验：`gh release download vX.Y.Z` → `shasum -a 256 -c *.sha256` → `hdiutil attach` 检查 `bardesk.app/Contents/Resources/AppIcon.icns`、`Contents/Info.plist` 版本号、`codesign -dv` 为 ad-hoc。
-6. 推广前任一失败都停止成为 Latest，修正后重新验收。全部通过后按第 1.2 节推广正式版，并从上一可更新正式版验证升级；新通道客户端还要验证 Alpha 与正式版互不跨通道。真实 Alpha.4 升级至 v0.2.0 仅保留为旧客户端的历史证据。已正式发出的 tag 不重用，后续修复递增版本。
+6. 推广前任一失败都停止成为 Latest，修正后重新验收。全部通过后按第 1.2 节推广正式版，并从上一可更新正式版验证升级；按第 5.4 节验证支持转正的 Alpha 能升到更高正式版、正式版不接收 Alpha。真实 Alpha.4 升级至 v0.2.0 仅保留为旧客户端的历史证据。已正式发出的 tag 不重用，后续修复递增版本。
 
 现行正式版为 [v0.2.3](发布记录-v0.2.3.md)。按 D-070 从 main 的 [51de9bbd](https://github.com/stanatny/bardesk/commit/51de9bbd173386e2ad7b14585f70350a112183c8) 发布。v0.2.2 和 v0.2.2-alpha.3 应用内升级、按屏配置迁移及备用目录均已验收。
 

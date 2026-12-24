@@ -89,6 +89,8 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 ## 打包与发版
 
+- 正式版发布同时推送主分支（D-093）。用户明确要求发正式版时，将通过验收的代码合入并推送到远端 `main`，核对主分支和正式标签指向同一源码提交。只推标签不算完成。用户暂停发版时停止发布，待重新确认。Alpha 保持开发分支发布。
+
 - D-059（单硕 2026-12-14，`om_x100b7ec2fe47cca0b37f3944fc00b18`）授权从 main `4213487` 新建 `feat/screen-controls-alpha`，合并 Screens / Reselect 入口、调整断屏与重连行为、提高选屏面板层级，并提供默认关闭的开机启动入口。完成后直接提交、推送并发布 `v0.2.2-alpha.1` Pre-release，无需另一次截图确认，不合并 main；正式 Latest 保持 v0.2.1。登录项只在用户动作时注册或注销，等待系统批准时保留请求状态并提供系统设置入口。原生注入清单回归不代替实体多屏拔插验收。
 - D-058（单硕 2026-12-11，`om_x100b7e8d47a71cacb4f432d9fb583c5`）已授权将通过 Alpha.4 验收的代码合入 `main` 并发布新正式版 `v0.2.1`。此前 Alpha 阶段不合并 `main` 的限制仅作为历史阶段规则保留；现有 `v0.2.0` 与 Alpha tag、资产不得覆盖。正式候选先标 Pre-release、非 Latest，公开实包回收与启动通过后再推广，并核对旧正式版和 Alpha.4 的真实升级。
 - 规则唯一事实源是 `docs/RELEASING.md`：版本号从 git tag 读取；`make-app.sh` 缺 AppIcon.icns 必须失败；zip 用 `ditto`；签名固定 ad-hoc；DMG 布局在 `packaging/dmg/`，不依赖 Finder 自动化。
