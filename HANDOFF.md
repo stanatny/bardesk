@@ -4,6 +4,9 @@
 
 ## 当前阶段
 
+- **Alpha.6 候选**　按 D-089 至 D-091 在 feat/ai-quota-dials 更新刻度台和点阵刻度、增加 TraeX 员工 Agent Plan、启动自动加载和临时故障退避。TraeX 使用与应用一致的工具环境完成只读查询。发版预演、公开资产回收及升级验收使用独立副本，证据目录为 `.local/alpha6/`。实体副屏复验见 Q66。
+- **本机测试工具链**　当前 CLT 的 swiftbuild 会漏载 TestingMacros，标准脚本重试后仍失败。验证时显式传入 `-Xswiftc -load-plugin-library -Xswiftc <当前工具链的 usr/lib/swift/host/plugins/testing/libTestingMacros.dylib>` 后完整通过，未修改系统工具链。早期失败和最终通过日志均保留。
+
 - **Alpha.5 已发布**　按 D-086 从 feat/ai-quota-dials 的 `af7deb15` 发布 [v0.2.4-alpha.5](https://github.com/stanatny/bardesk/releases/tag/v0.2.4-alpha.5)。[构建任务](https://github.com/stanatny/bardesk/actions/runs/51526870017) 排队期间取消，未执行构建步骤。确认无公开资产后首次上传本机精确标签构建，请勿重跑该任务覆盖文件。公开四文件逐字节校验、签名、隔离启动和模拟 Claude 读数通过。正式 Latest 仍为 v0.2.3。
 - **升级验收**　Alpha.4 隔离副本经公开目录下载升级并重启，复查已最新。保留双格、来源顺序、周额度偏好、30 秒轮播、5 分钟查询间隔及隐私选项，无新增授权。备用目录 `f61007b6` 的 Atom 和固定提交均已核对，受控 403 时可发现 Alpha.5。正式版 v0.2.3 复查仍为最新。记录在 `.local/channel-024-5/`。
 

@@ -8,13 +8,31 @@ struct QuotaRefreshTests {
     private actor Probe {
         private(set) var calls: [[QuotaSource]] = []
         var shouldHold = false
+        private var problems: [QuotaSource: QuotaIssue] = [:]
         func hold(_ value: Bool) { shouldHold = value }
+        func fail(_ source: QuotaSource, with issue: QuotaIssue?) { problems[source] = issue }
         func read(_ sources: [QuotaSource]) async throws -> [QuotaSource: QuotaReading] {
             calls.append(sources)
             while shouldHold { try await Task.sleep(for: .milliseconds(2)) }
+            if let issue = sources.compactMap({ problems[$0] }).first { throw issue }
             return Dictionary(uniqueKeysWithValues: sources.map {
                 ($0, QuotaReading(source: $0, fetchedAt: Date(), week: .init(percent: 82)))
             })
+        }
+    }
+
+    private final class Clock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = Date(timeIntervalSince1970: 1_800_000_000)
+        func now() -> Date {
+            lock.lock()
+            defer { lock.unlock() }
+            return value
+        }
+        func advance(to date: Date) {
+            lock.lock()
+            defer { lock.unlock() }
+            value = date
         }
     }
 
@@ -168,5 +186,154 @@ struct QuotaRefreshTests {
         defer { store.pause() }
         try await waitUntil { !store.page(for: input).loading }
         #expect(await probe.calls == [[.codex]])
+    }
+
+    @Test("已连接来源首帧显示加载，未连接来源不冒充查询中")
+    func initialLoading() {
+        let store = QuotaStore()
+        let connected = QuotaStore.Request(context: context([.huggingface]), active: true)
+        #expect(store.page(for: connected).loading)
+        var disconnected = connected.context
+        disconnected.preferences.connections[.huggingface] = .unconfigured
+        let disabled = QuotaStore.Request(context: disconnected, active: true)
+        #expect(!store.page(for: disabled).loading)
+        var hidden = connected
+        hidden.active = false
+        #expect(!store.page(for: hidden).loading)
+    }
+
+    @Test("网络故障短退避至五分钟，成功后恢复正常间隔并重置失败计数")
+    func retryBackoff() async {
+        let clock = Clock()
+        let cache = QuotaRefreshCache(completedAt: { clock.now() })
+        let ctx = context([.huggingface], minutes: 15)
+        for seconds in [15, 30, 60, 120, 300, 300] {
+            let due = max(clock.now(), cache.snapshot(ctx).next)
+            clock.advance(to: due)
+            await cache.fetch(ctx, at: due, force: false) { _ in
+                clock.advance(to: due.addingTimeInterval(2))
+                throw QuotaIssue.network
+            }
+            let next = cache.snapshot(ctx).next
+            #expect(next == clock.now().addingTimeInterval(Double(seconds)))
+            #expect(cache.retryAt(.huggingface, in: ctx) == next)
+            await cache.fetch(ctx, at: next.addingTimeInterval(-0.01), force: false) { _ in
+                Issue.record("Retried before backoff elapsed")
+                return [:]
+            }
+        }
+        let due = cache.snapshot(ctx).next
+        clock.advance(to: due)
+        await cache.fetch(ctx, at: due, force: false) { _ in
+            [.huggingface: QuotaReading(source: .huggingface, fetchedAt: clock.now(), daily: .init(percent: 90))]
+        }
+        #expect(cache.snapshot(ctx).next == clock.now().addingTimeInterval(900))
+        #expect(cache.retryAt(.huggingface, in: ctx) == nil)
+        let normal = cache.snapshot(ctx).next
+        clock.advance(to: normal)
+        await cache.fetch(ctx, at: normal, force: false) { _ in throw QuotaIssue.timeout }
+        #expect(cache.snapshot(ctx).next == clock.now().addingTimeInterval(15))
+    }
+
+    @Test("只重试失败服务，已成功服务不跟随补查")
+    func retryFailedProviderOnly() async {
+        let cache = QuotaRefreshCache()
+        let ctx = context([.codex, .huggingface], minutes: 15)
+        let probe = Probe()
+        await probe.fail(.huggingface, with: .network)
+        await cache.fetch(ctx, at: Date(), force: false) { try await probe.read($0) }
+        #expect(cache.snapshot(ctx).batch.readings[.codex] != nil)
+        let retry = cache.snapshot(ctx).next
+        #expect(cache.loadingSources(ctx, at: retry, force: false) == [.huggingface])
+        await probe.fail(.huggingface, with: nil)
+        await cache.fetch(ctx, at: retry, force: false) { try await probe.read($0) }
+        let calls = await probe.calls
+        #expect(calls.count == 3)
+        #expect(calls.filter { $0.contains(.codex) }.count == 1)
+        #expect(calls.last == [.huggingface])
+        #expect(cache.retryAt(.huggingface, in: ctx) == nil)
+        #expect(cache.snapshot(ctx).batch.readings.count == 2)
+    }
+
+    @Test("认证和配置错误暂停自动查询，用户手动刷新仍可恢复",
+          arguments: [QuotaIssue.signIn, .missingKey, .invalidKey, .keychain, .missingCLI,
+                      .invalidCLI, .forbidden, .unsupported, .cliConfig])
+    func waitForUser(issue: QuotaIssue) async {
+        let cache = QuotaRefreshCache()
+        let ctx = context([.kimi])
+        await cache.fetch(ctx, at: Date(), force: false) { _ in throw issue }
+        #expect(cache.snapshot(ctx).next == .distantFuture)
+        #expect(cache.retryAt(.kimi, in: ctx) == nil)
+        await cache.fetch(ctx, at: Date().addingTimeInterval(86_400), force: false) { _ in
+            Issue.record("Polled a source requiring user action")
+            return [:]
+        }
+        let probe = Probe()
+        await cache.fetch(ctx, at: Date(), force: true) { try await probe.read($0) }
+        #expect(await probe.calls == [[.kimi]])
+        #expect(cache.snapshot(ctx).batch.issues.isEmpty)
+    }
+
+    @Test("服务限流不使用启动网络的短退避")
+    func rateLimitDelay() async {
+        let clock = Clock()
+        let cache = QuotaRefreshCache(completedAt: { clock.now() })
+        let ctx = context([.huggingface], minutes: 1)
+        await cache.fetch(ctx, at: clock.now(), force: false) { _ in throw QuotaIssue.rateLimited }
+        #expect(cache.snapshot(ctx).next == clock.now().addingTimeInterval(300))
+    }
+
+    @Test("另一来源自动查询时不遮住当前来源的登录错误")
+    func loadingIsPerSource() async throws {
+        let cache = QuotaRefreshCache()
+        let probe = Probe()
+        await probe.fail(.kimi, with: .signIn)
+        let store = QuotaStore(cache: cache, reader: { try await probe.read($0) })
+        var ctx = context([.kimi, .codex])
+        ctx.preferences.rotationSeconds = 0
+        let input = QuotaStore.Request(context: ctx, active: true)
+        store.configure(input)
+        defer { store.pause() }
+        try await waitUntil { store.page(for: input).issue == .signIn }
+        await probe.hold(true)
+        store.tick(at: cache.snapshot(input.context).next)
+        #expect(store.page(for: input).issue == .signIn)
+        #expect(!store.page(for: input).loading)
+        store.turn(1)
+        #expect(store.page(for: input).source == .codex)
+        #expect(store.page(for: input).loading)
+        await probe.hold(false)
+        try await waitUntil { !store.page(for: input).loading }
+        #expect(await probe.calls.count == 3)
+    }
+
+    @Test("启动失败自动补查，隐藏和休眠期间不发起重试")
+    func startupRetryRespectsPause() async throws {
+        let cache = QuotaRefreshCache()
+        let probe = Probe()
+        await probe.fail(.huggingface, with: .network)
+        var allowed = true
+        let store = QuotaStore(cache: cache, canRead: { allowed }, reader: { try await probe.read($0) })
+        let input = QuotaStore.Request(context: context([.huggingface], minutes: 15), active: true)
+        store.configure(input)
+        defer { store.pause() }
+        try await waitUntil { store.page(for: input).retryAt != nil && !store.page(for: input).loading }
+        let retry = try #require(store.page(for: input).retryAt)
+        #expect(retry.timeIntervalSinceNow <= 15)
+        store.pause()
+        store.tick(at: retry)
+        #expect(await probe.calls.count == 1)
+        allowed = false
+        store.configure(input)
+        store.tick(at: retry)
+        #expect(!store.page(for: input).loading)
+        #expect(await probe.calls.count == 1)
+        await probe.fail(.huggingface, with: nil)
+        allowed = true
+        store.tick(at: retry)
+        try await waitUntil { store.page(for: input).reading != nil && !store.page(for: input).loading }
+        #expect(await probe.calls.count == 2)
+        #expect(store.page(for: input).retryAt == nil)
+        #expect(cache.snapshot(input.context).next.timeIntervalSinceNow > 890)
     }
 }

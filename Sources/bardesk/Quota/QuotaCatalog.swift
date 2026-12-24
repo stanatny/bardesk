@@ -17,11 +17,12 @@ enum QuotaCategory: CaseIterable {
 extension QuotaSource {
     var isTencent: Bool { self == .tencent || self == .tencentHY }
     var isArk: Bool { self == .arkCoding || self == .arkAgent }
+    var isTrae: Bool { self == .traeX }
 
     var category: QuotaCategory {
         switch self {
         case .codex, .kimi, .claude, .antigravity, .antigravityClaude, .copilot,
-             .arkCoding, .arkAgent, .tencent, .tencentHY: return .account
+             .arkCoding, .arkAgent, .tencent, .tencentHY, .traeX: return .account
         case .zhipu, .zai, .minimax, .minimaxGlobal, .mimoPlan: return .plan
         case .deepseek, .moonshot, .moonshotGlobal, .mimo, .vercel, .openrouterBudget: return .balance
         case .tavily, .elevenlabs, .openrouter, .huggingface: return .metered
@@ -39,6 +40,7 @@ extension QuotaSource {
 
     func displayName(_ zh: Bool) -> String {
         switch self {
+        case .traeX: return "TraeX · Agent Plan"
         case .claude: return zh ? "Claude Code · 状态栏" : "Claude Code · Status line"
         case .zhipu: return zh ? "智谱 GLM · 中国站" : "GLM · China"
         case .zai: return zh ? "Z.ai GLM · 国际站" : "Z.ai GLM · Global"
@@ -55,6 +57,7 @@ extension QuotaSource {
 
     func metric(_ zh: Bool) -> String? {
         switch self {
+        case .traeX: return zh ? "基础额度" : "Base allowance"
         case .copilot: return zh ? "月额度" : "Monthly"
         case .tencent, .tencentHY: return zh ? "套餐总额度" : "Plan total"
         case .mimoPlan, .tavily: return zh ? "本期积分" : "Plan credits"
@@ -70,6 +73,7 @@ extension QuotaSource {
 
     private var aliases: String {
         switch self {
+        case .traeX: return "TRAE traecli 字节 员工 Agent Plan"
         case .codex: return "OpenAI ChatGPT"
         case .claude: return "Anthropic"
         case .kimi, .moonshot, .moonshotGlobal: return "Kimi Moonshot 月之暗面"

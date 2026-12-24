@@ -14,6 +14,7 @@ extension QuotaSource {
 
     var setupURL: URL {
         switch self {
+        case .traeX: return URL(string: "https://www.trae.cn/")!
         case .codex: return URL(string: "https://developers.openai.com/codex/cli/")!
         case .kimi: return URL(string: "https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started.html")!
         case .antigravity, .antigravityClaude: return URL(string: "https://antigravity.google/download/")!
@@ -40,11 +41,13 @@ extension QuotaSource {
 }
 
 enum QuotaIssue: Error, Equatable, Sendable {
+    case accountMismatch
     case noQuota, cliConfig, noBudget, unconfigured, missingKey, invalidKey, keychain, missingCLI, invalidCLI, signIn, network, unavailable
     case invalidResponse, timeout, unsupported, rateLimited, forbidden, loginFailed, waitingForClaude
 
     func message(_ zh: Bool) -> String {
         switch self {
+        case .accountMismatch: return zh ? "请使用 TraeX 员工账号登录" : "Sign in with a TraeX employee account"
         case .noQuota: return zh ? "该账号没有可显示的额度" : "No applicable quota"
         case .cliConfig: return zh ? "请检查命令行工具配置" : "Check your CLI configuration"
         case .noBudget: return zh ? "此密钥未设置预算上限" : "No spending limit on this key"

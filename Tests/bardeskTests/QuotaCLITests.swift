@@ -13,6 +13,7 @@ struct QuotaCLITests {
         for source in QuotaSource.allCases {
             let login = QuotaCLI.loginArguments(for: source)
             switch source {
+            case .traeX: #expect(login == ["login", "--sso"])
             case .tencent, .tencentHY: #expect(login.isEmpty)
             case .arkAgent, .arkCoding: #expect(login == ["auth", "login", "volc-sso"])
             default: #expect(login == (source.command == nil ? [] : ["login"]))

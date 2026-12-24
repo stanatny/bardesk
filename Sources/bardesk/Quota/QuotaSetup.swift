@@ -2,17 +2,28 @@ import AppKit
 
 /// 只在用户点登录后交给官方 CLI 处理。脚本不带凭据，不申请自动化权限。
 enum QuotaLogin {
-    static func script(_ executable: URL, source: QuotaSource) throws -> String {
+    static func script(_ executable: URL, source: QuotaSource, loginHome: URL? = nil) throws -> String {
         let arguments = QuotaCLI.loginArguments(for: source)
-        guard arguments == ["login"] || arguments == ["auth", "login", "volc-sso"] else { throw QuotaIssue.unsupported }
+        guard arguments == ["login"] || arguments == ["auth", "login", "volc-sso"]
+            || (source.isTrae && arguments == ["login", "--sso"]) else {
+            throw QuotaIssue.unsupported
+        }
         let binary = executable.path.replacingOccurrences(of: "'", with: "'\\''")
         let path = QuotaCLI.runtimePath(executable).replacingOccurrences(of: "'", with: "'\\''")
+        var accountEnvironment = ""
+        if source.isTrae {
+            guard let home = loginHome else { throw QuotaIssue.cliConfig }
+            let root = home.path.replacingOccurrences(of: "'", with: "'\\''")
+            let cli = home.appendingPathComponent("cli").path.replacingOccurrences(of: "'", with: "'\\''")
+            accountEnvironment = "export TRAE_HOME='\(root)'\nexport TRAECLI_HOME='\(cli)'\n"
+        }
         return """
         #!/bin/sh
         /bin/rm -f "$0"
         /bin/rmdir "$(/usr/bin/dirname "$0")" 2>/dev/null
         cd "$HOME" || exit 1
         export PATH='\(path)'
+        \(accountEnvironment)\
         exec '\(binary)' \(arguments.joined(separator: " "))
 
         """
@@ -20,13 +31,14 @@ enum QuotaLogin {
 
     @MainActor static func open(_ source: QuotaSource, using url: URL) async throws {
         guard let executable = QuotaCLILocator.validated(url, for: source) else { throw QuotaIssue.missingCLI }
+        let home = source.isTrae ? try QuotaTraeAccount.loginHome(for: source) : nil
         let fileManager = FileManager.default
         let folder = fileManager.temporaryDirectory.appendingPathComponent("bardesk-" + UUID().uuidString)
         let file = folder.appendingPathComponent("Sign-in.command")
         let permissions: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
         try fileManager.createDirectory(at: folder, withIntermediateDirectories: false, attributes: permissions)
         do {
-            let command = try script(executable, source: source)
+            let command = try script(executable, source: source, loginHome: home)
             guard fileManager.createFile(atPath: file.path, contents: Data(command.utf8), attributes: permissions),
                   let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal")
             else { throw QuotaIssue.loginFailed }

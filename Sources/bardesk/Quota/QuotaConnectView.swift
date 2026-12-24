@@ -16,6 +16,7 @@ struct QuotaConnectView: View {
     private var name: String { source.displayName(zh) }
     private var tool: String {
         switch source {
+        case .traeX: return "TraeX CLI"
         case .codex: return "Codex CLI"
         case .kimi: return "Kimi Code CLI"
         case .copilot: return "GitHub Copilot CLI"
@@ -127,6 +128,12 @@ struct QuotaConnectView: View {
             }
             if source == .copilot {
                 Text(zh ? "查询个人 Premium 月度剩余额度。请安装支持额度查询的新版 Copilot CLI。" : "Check your monthly Premium allowance with an up-to-date Copilot CLI.")
+            } else if source.isTrae {
+                Text(zh ? "只读取员工账号的 Agent Plan，基础额度与补充余额分别显示。"
+                        : "Read an employee Agent Plan, keeping the base allowance separate from the add-on balance.")
+                Text(zh ? "请使用支持额度查询的 TraeX。默认只读复用已登录的员工账号；从浮屏发起的新登录单独保存，不切换日常命令行工具的账号。"
+                        : "Use TraeX with quota support. Your existing employee sign-in is read-only. New sign-ins from bardesk are stored separately and do not switch your regular CLI account.")
+                    .foregroundStyle(.secondary)
             } else if source.isArk {
                 Text(zh ? "只查询所选个人套餐。请使用支持 usage plan 的 arkcli，或在终端完成火山方舟登录。" : "Only the selected personal plan is queried. Use arkcli with usage plan support and sign in first.")
             }

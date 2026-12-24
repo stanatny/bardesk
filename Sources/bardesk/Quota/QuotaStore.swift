@@ -150,6 +150,7 @@ final class QuotaStore: ObservableObject {
     private var nextRotation = Date.distantFuture
     private var generation = UUID()
     private var loading = false
+    private var loadingSources: Set<QuotaSource> = []
     private var index = 0
     private(set) var direction: QuotaTurnDirection = .forward
     private var readings: [QuotaSource: QuotaReading] = [:]
@@ -168,9 +169,16 @@ final class QuotaStore: ObservableObject {
     func page(for input: Request) -> QuotaPage {
         // 切屏时，SwiftUI 的首帧可能先于 onChange。新屏不得闪现旧屏读数。
         let same = request?.context == input.context
+        let sources = input.context.preferences.sources
+        let source = sources.isEmpty ? nil : sources[(same ? index : 0) % sources.count]
+        let sourceLoading = source.map {
+            input.active && input.context.preferences.access($0) == .direct
+                && (same ? loadingSources.contains($0) : canRead())
+        } ?? false
         return .make(preferences: input.context.preferences,
                      index: same ? index : 0, readings: same ? readings : [:],
-                     issues: same ? failures : [:], loading: same && loading, now: now)
+                     issues: same ? failures : [:], loading: sourceLoading,
+                     retryAt: same ? source.flatMap { cache.retryAt($0, in: input.context) } : nil, now: now)
     }
 
     func configure(_ input: Request) {
@@ -181,6 +189,7 @@ final class QuotaStore: ObservableObject {
             || prefs.connections != old?.preferences.connections {
             generation = UUID()
             loading = false
+            loadingSources = []
             index = 0
         }
         request = input
@@ -251,6 +260,7 @@ final class QuotaStore: ObservableObject {
               context.preferences.sources.contains(where: { $0.sharesConnection(with: source) }) else { return }
         generation = UUID()
         loading = false
+        loadingSources = []
         applySnapshot(context)
         if nextRotation == .distantFuture { scheduleRotation() }
         if now >= nextRefresh { refresh(force: false, at: now) }
@@ -261,9 +271,12 @@ final class QuotaStore: ObservableObject {
     func refresh(force: Bool = true, at date: Date = Date()) {
         guard let request, request.active, !loading, canRead(),
               !request.context.preferences.sources.isEmpty else { return }
+        let sources = cache.loadingSources(request.context, at: date, force: force)
+        guard !sources.isEmpty else { return }
         let initial = readings.isEmpty && failures.isEmpty
         if initial { nextRotation = .distantFuture }
         loading = true
+        loadingSources = sources
         generation = UUID()
         now = date
         let id = generation
@@ -271,11 +284,13 @@ final class QuotaStore: ObservableObject {
             guard self?.generation == id else { return }
             guard self?.request?.active == true, self?.canRead() == true else {
                 self?.loading = false
+                self?.loadingSources = []
                 return
             }
             await cache.fetch(request.context, at: date, force: force, read: reader)
             guard let self, id == self.generation, let context = self.request?.context else { return }
             self.loading = false
+            self.loadingSources = []
             self.applySnapshot(context)
             if initial { self.scheduleRotation() }
             self.scheduleTick()

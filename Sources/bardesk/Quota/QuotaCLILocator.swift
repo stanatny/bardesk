@@ -4,6 +4,7 @@ extension QuotaSource {
     var command: String? {
         switch self {
         case .codex: return "codex"
+        case .traeX: return "traex"
         case .kimi: return "kimi"
         case .copilot: return "copilot"
         case .tencent, .tencentHY: return "tccli"
@@ -72,6 +73,7 @@ struct QuotaCLILocator {
         switch source {
         case .codex:
             bins.append(".codex/packages/standalone/current/bin")
+        case .traeX: bins.append(".trae/bin")
         case .copilot, .tencent, .tencentHY: break
         case .arkCoding, .arkAgent: bins += [".local/share/arkcli/bin", ".local/share/arkcli-npm/volc/bin"]
         case .kimi: bins.append(".kimi-code/bin")

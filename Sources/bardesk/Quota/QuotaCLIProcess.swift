@@ -10,7 +10,8 @@ final class QuotaCLIProcess {
     private var remainingBytes = 1_048_576
     private let deadline: TimeInterval
 
-    init(_ executable: URL, arguments: [String], interactive: Bool = false, timeout: TimeInterval = 22) throws {
+    init(_ executable: URL, arguments: [String], interactive: Bool = false, timeout: TimeInterval = 22,
+         traeHome: URL? = nil) throws {
         deadline = ProcessInfo.processInfo.systemUptime + timeout
         input = interactive ? Pipe() : nil
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -23,6 +24,10 @@ final class QuotaCLIProcess {
             "NO_COLOR": "1"
         ]
         if executable.lastPathComponent == "arkcli" { child.environment?["ARKCLI_NO_UPDATE_NOTIFIER"] = "1" }
+        if executable.lastPathComponent == "traex", let traeHome {
+            child.environment?["TRAE_HOME"] = traeHome.path
+            child.environment?["TRAECLI_HOME"] = traeHome.appendingPathComponent("cli").path
+        }
         child.standardInput = input ?? (FileHandle.nullDevice as Any)
         child.standardOutput = output
         child.standardError = FileHandle.nullDevice

@@ -2,17 +2,22 @@ import Foundation
 
 enum QuotaSource: String, Codable, CaseIterable, Identifiable, Sendable {
     case codex, kimi, claude, antigravity, antigravityClaude
+    case traeX
     case copilot, arkCoding, arkAgent, tencent, tencentHY
     case zhipu, zai, minimax, minimaxGlobal, mimoPlan
     case deepseek, moonshot, moonshotGlobal, mimo, vercel
     case openrouter, openrouterBudget, huggingface, tavily, elevenlabs
     var id: String { rawValue }
-    var provider: String { self == .antigravityClaude ? "antigravity" : rawValue }
+    var provider: String {
+        if self == .antigravityClaude { return "antigravity" }
+        return rawValue
+    }
     var title: String {
         switch self {
         case .codex: return "Codex"
         case .kimi: return "Kimi Code"
         case .claude: return "Claude Code"
+        case .traeX: return "TraeX"
         case .minimax, .minimaxGlobal: return "MiniMax"
         case .antigravity, .antigravityClaude: return "Antigravity"
         case .copilot: return "GitHub Copilot"
@@ -32,6 +37,7 @@ enum QuotaSource: String, Codable, CaseIterable, Identifiable, Sendable {
     }
     var subtitle: String {
         switch self {
+        case .traeX: return "Agent Plan"
         case .minimax: return "CN"
         case .minimaxGlobal: return "Global"
         case .antigravity: return "Gemini"
@@ -71,6 +77,14 @@ struct QuotaMoney: Equatable, Sendable {
     var reset: Date? = nil
 }
 
+/// 套餐额度和补充余额分开呈现，不能将补充余额当作周期额度的一部分。
+struct QuotaPlanAmounts: Equatable, Sendable {
+    let currency: String
+    let total: Decimal
+    let used: Decimal
+    var supplemental: Decimal? = nil
+}
+
 struct QuotaReading: Equatable, Sendable {
     let source: QuotaSource
     let fetchedAt: Date
@@ -84,6 +98,7 @@ struct QuotaReading: Equatable, Sendable {
     var daily: QuotaWindow? = nil
     var remaining: Int? = nil // 剩余请求、积分或秒数
     var limit: Int? = nil
+    var planAmounts: QuotaPlanAmounts? = nil
 }
 
 enum QuotaPeriod: String, Codable, CaseIterable { case both, session, week, monthly }
@@ -165,11 +180,12 @@ struct QuotaPage: Equatable {
     let failed: Bool
     let issue: QuotaIssue?
     let loading: Bool
+    let retryAt: Date?
     let now: Date
 
     static func make(preferences: QuotaPreferences, index: Int, readings: [QuotaSource: QuotaReading],
                      errors: Set<QuotaSource> = [], issues: [QuotaSource: QuotaIssue] = [:],
-                     loading: Bool = false, now: Date = Date()) -> Self {
+                     loading: Bool = false, retryAt: Date? = nil, now: Date = Date()) -> Self {
         let count = max(1, preferences.sources.count)
         let current = ((index % count) + count) % count
         let source = preferences.sources.isEmpty ? nil : preferences.sources[current]
@@ -203,7 +219,7 @@ struct QuotaPage: Equatable {
             value = item
         }
         return Self(source: source, index: current, count: count, preferences: preferences, reading: value,
-                    failed: failed, issue: issue, loading: loading, now: now)
+                    failed: failed, issue: issue, loading: loading, retryAt: retryAt, now: now)
     }
 }
 

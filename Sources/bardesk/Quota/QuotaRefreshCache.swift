@@ -14,16 +14,49 @@ final class QuotaRefreshCache {
         let reading: QuotaReading?
         let issue: QuotaIssue?
         let completed: Date
+        let failures: Int
     }
 
     private var entries: [Key: Entry] = [:]
     private var pending: [Key: Task<(QuotaBatch, Date), Never>] = [:]
+    private let completedAt: @Sendable () -> Date
 
-    // Claude 只检查本机状态栏文件。远端服务按上次完成时间分别计时，失败也等待一个周期。
+    init(completedAt: @escaping @Sendable () -> Date = { Date() }) {
+        self.completedAt = completedAt
+    }
+
+    // 启动时网络可能尚未就绪。只对临时故障退避重试，成功后恢复用户选择的查询间隔。
     private func deadline(_ key: Key, preferences: QuotaPreferences) -> Date {
         guard let entry = entries[key] else { return .distantPast }
+        if entry.issue?.needsUserAction == true { return .distantFuture }
+        if key.source != .claude, let issue = entry.issue, issue.canRetryAutomatically {
+            let seconds: TimeInterval
+            if issue == .rateLimited {
+                seconds = TimeInterval(max(300, preferences.refreshMinutes * 60))
+            } else {
+                let backoff: [TimeInterval] = [15, 30, 60, 120, 300]
+                seconds = backoff[min(max(0, entry.failures - 1), backoff.count - 1)]
+            }
+            return entry.completed.addingTimeInterval(seconds)
+        }
         let seconds = key.source == .claude ? 30 : preferences.refreshMinutes * 60
         return entry.completed.addingTimeInterval(TimeInterval(seconds))
+    }
+
+    func retryAt(_ source: QuotaSource, in context: QuotaContext) -> Date? {
+        guard context.preferences.access(source) == .direct, source != .claude else { return nil }
+        let key = Key(display: context.identity, source: source)
+        guard entries[key]?.issue?.canRetryAutomatically == true else { return nil }
+        return deadline(key, preferences: context.preferences)
+    }
+
+    // 为当前页标记真正需要查询的来源，不能让别家的请求盖住本页的认证错误。
+    func loadingSources(_ context: QuotaContext, at date: Date, force: Bool) -> Set<QuotaSource> {
+        let keys = context.preferences.sources.filter { context.preferences.access($0) == .direct }
+            .map { Key(display: context.identity, source: $0) }
+        let providers = Set(keys.filter { force || deadline($0, preferences: context.preferences) <= date }
+            .map { $0.source.provider })
+        return Set(keys.filter { pending[$0] != nil || providers.contains($0.source.provider) }.map(\.source))
     }
 
     func snapshot(_ context: QuotaContext) -> (batch: QuotaBatch, next: Date) {
@@ -52,9 +85,9 @@ final class QuotaRefreshCache {
         if !due.isEmpty {
             var subset = prefs
             subset.sources = due.map(\.source)
-            let task = Task.detached(priority: .utility) { [subset] in
+            let task = Task.detached(priority: .utility) { [subset, completedAt] in
                 let batch = await QuotaRouter.fetch(subset, read: read)
-                return (batch, Date())
+                return (batch, completedAt())
             }
             for key in due { pending[key] = task }
         }
@@ -68,7 +101,9 @@ final class QuotaRefreshCache {
             let issue = batch.issues[key.source]
             let keep = issue?.keepLastReading == true && key.source != .claude
             let reading = keep ? entries[key]?.reading : batch.readings[key.source]
-            entries[key] = Entry(reading: reading, issue: issue, completed: completed)
+            let previous = entries[key]?.issue?.canRetryAutomatically == true ? (entries[key]?.failures ?? 0) : 0
+            let failures = issue?.canRetryAutomatically == true ? min(previous + 1, 5) : 0
+            entries[key] = Entry(reading: reading, issue: issue, completed: completed, failures: failures)
         }
     }
 
@@ -84,10 +119,27 @@ final class QuotaRefreshCache {
         entries = entries.filter { !$0.key.source.sharesConnection(with: source) }
         pending = pending.filter { !$0.key.source.sharesConnection(with: source) }
         guard let display, let preferences else { return }
-        let completed = Date()
+        let completed = completedAt()
         for item in preferences.sources where item.provider == source.provider && preferences.access(item) == .direct {
             guard let reading = verified[item], reading.source == item else { continue }
-            entries[Key(display: display, source: item)] = Entry(reading: reading, issue: nil, completed: completed)
+            entries[Key(display: display, source: item)] = Entry(reading: reading, issue: nil, completed: completed, failures: 0)
+        }
+    }
+}
+
+private extension QuotaIssue {
+    var canRetryAutomatically: Bool {
+        switch self {
+        case .network, .timeout, .unavailable, .rateLimited: return true
+        default: return false
+        }
+    }
+
+    var needsUserAction: Bool {
+        switch self {
+        case .unconfigured, .missingKey, .invalidKey, .keychain, .missingCLI, .invalidCLI,
+             .signIn, .forbidden, .loginFailed, .unsupported, .cliConfig, .accountMismatch: return true
+        default: return false
         }
     }
 }

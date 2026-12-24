@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 一页只绘制当前可见的来源。翻页、定时刷新与筛选归外层管理，表盘不直接读凭据或发请求。
+/// 来源名与读数同处表盘内，标题行只保留组件、分组、刷新状态和页码。
 struct QuotaTile: View {
     let page: QuotaPage
     let span: Int
@@ -11,380 +11,299 @@ struct QuotaTile: View {
     @Environment(\.l10n) private var l10n
     private typealias Ink = DialV2Palette
     private var zh: Bool { l10n.lang == .zhHans }
-    private var label: Color { matrix ? MatrixPalette.axis : Ink.label }
-    private var sky: Color { matrix ? MatrixPalette.cyan : Ink.sky }
-    private var green: Color { matrix ? MatrixPalette.green : Ink.green }
-    private var warning: Color { matrix ? MatrixPalette.yellow : Ink.yellow }
+    private var p: QuotaPresentation { .init(page: page, zh: zh) }
+    private var label: Color { Ink.label }
     private var pad: CGFloat { unit * (regular ? 1 : 0.85) }
     private var digits: CGFloat { unit * (regular ? 2.45 : 3.05) }
-    private var caption: CGFloat { max(14, unit * (regular ? 0.60 : 0.72)) }
+    private var spacing: CGFloat { unit * (regular ? 0.32 : 0.35) }
 
     var body: some View {
-        GeometryReader { geo in
-            if let source = page.source {
-                VStack(spacing: unit * (regular ? 0.32 : 0.35)) {
-                    if matrix {
-                        Rectangle().fill(sky).frame(height: 2).padding(.horizontal, unit * 1.1)
-                    }
-                    header(source, width: geo.size.width)
+        if matrix {
+            QuotaMatrix(page: page, span: span, unit: unit, regular: regular)
+        } else {
+            GeometryReader { geo in
+                let compact = geo.size.height < digits * 1.12 + 184 || geo.size.width < 136
+                VStack(spacing: compact ? 2 : spacing) {
+                    header(compact: compact)
                     if let reading = page.reading, reading.money != nil || reading.primaryWindow != nil {
-                        content(reading, size: geo.size)
-                    } else if page.reading != nil {
-                        placeholder(zh ? "暂无该周期数据" : "Period unavailable", symbol: "calendar")
-                    } else if page.issue == .waitingForClaude {
-                        placeholder(QuotaIssue.waitingForClaude.message(zh), symbol: "clock")
-                    } else if page.loading {
-                        placeholder(zh ? "正在查询" : "Checking", symbol: "clock")
-                    } else if page.failed {
-                        placeholder((page.issue ?? .unavailable).message(zh), symbol: "exclamationmark.triangle")
+                        if compact {
+                            shortRows(reading)
+                        } else if let pair = reading.separatePeriods, span == 2 && geo.size.width >= 286 {
+                            HStack(spacing: 0) {
+                                column(pair.session)
+                                column(pair.longTerm, calendar: true)
+                            }
+                        } else if let pair = reading.separatePeriods, page.preferences.stackedPeriods,
+                                  span == 1 && geo.size.width >= 176 {
+                            VStack(spacing: 0) {
+                                mini(pair.session, calendar: false)
+                                Rectangle().fill(label.opacity(0.22)).frame(height: 1)
+                                mini(pair.longTerm, calendar: true)
+                            }
+                        } else if let money = reading.money, !page.preferences.hideMoney, span == 2,
+                                  let paid = money.paid, let granted = money.granted, geo.size.width >= 324 {
+                            HStack(spacing: 0) {
+                                column(reading)
+                                let vouchers = reading.source == .moonshot || reading.source == .moonshotGlobal
+                                VStack(alignment: .leading, spacing: 28) {
+                                    portion(vouchers ? (zh ? "现金余额" : "Cash") : (zh ? "充值余额" : "Paid"),
+                                            paid, money.currency, Theme.text, "creditcard")
+                                    portion(vouchers ? (zh ? "代金券" : "Vouchers") : (zh ? "赠送余额" : "Granted"),
+                                            granted, money.currency, Theme.text, "gift")
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        } else {
+                            column(reading)
+                        }
                     } else {
-                        placeholder(zh ? "暂无数据" : "No data", symbol: "minus.circle")
+                        placeholder(compact: compact)
                     }
                 }
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
-                .accessibilityElement(children: .combine)
-            } else {
-                placeholder(zh ? "请在设置中添加额度来源" : "Add a quota source in Settings", symbol: "slider.horizontal.3")
+                .frame(width: geo.size.width, height: geo.size.height)
             }
-        }
-        .padding(.vertical, regular ? unit * 0.75 : 0)
-        .padding(.top, regular || matrix ? 0 : unit * 0.45)
-        .foregroundStyle(matrix ? MatrixPalette.clockWhite : Theme.text)
-        .lineLimit(1)
-        .minimumScaleFactor(0.66)
-    }
-
-    @ViewBuilder private func content(_ reading: QuotaReading, size: CGSize) -> some View {
-        let spacing = unit * (regular ? 0.32 : 0.35)
-        let codeLines = reading.monthTotal != nil && reading.monthCode != nil ? (reading.sharedMonthlyReset ? 1 : 2) : 0
-        let extraWeekLines = reading.hasMonthly && reading.week != nil ? 2 : 0
-        let detailHeight = CGFloat(codeLines + extraWeekLines) * (caption * 1.2 + 4)
-        if size.height < digits * 1.12 + caption + unit * 2.2 + 120 + detailHeight || size.width < 132 {
-            shortRows(reading)
-        } else if let periods = reading.separatePeriods, span == 2 && size.width >= 300 {
-            HStack(spacing: 0) {
-                VStack(spacing: spacing) { column(periods.session, split: true) }
-                VStack(spacing: spacing) { column(periods.longTerm, split: true) }
-            }
-            .overlay { divider(horizontal: false) }
-        } else if let periods = reading.separatePeriods, span == 1 && page.preferences.stackedPeriods
-                    && size.width >= 195 && size.height >= max(315, 245 + 2 * detailHeight) {
-            VStack(spacing: 0) {
-                mini(periods.session)
-                mini(periods.longTerm)
-            }
-            .overlay { divider(horizontal: true) }
-        } else {
-            column(reading)
+            .padding(.horizontal, pad)
+            .padding(.vertical, regular ? unit * 0.75 : 0)
+            .padding(.top, regular ? 0 : unit * 0.45)
+            .foregroundStyle(Theme.text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+            .accessibilityElement(children: .combine)
         }
     }
 
-    private func divider(horizontal: Bool) -> some View {
-        Rectangle().fill(LinearGradient(
-            colors: [.clear, .white.opacity(horizontal ? 0.25 : 0.18), .clear],
-            startPoint: horizontal ? .leading : .top, endPoint: horizontal ? .trailing : .bottom
-        ))
-        .frame(width: horizontal ? nil : 1, height: horizontal ? 1 : nil)
-        .padding(.vertical, horizontal ? 0 : unit * 1.2)
-    }
-
-    private func header(_ source: QuotaSource, width: CGFloat) -> some View {
-        let tight = width < 205
-        let stale = page.failed && page.reading != nil
-        let subtitle = (!tight && !stale) || source.subtitle != "AI"
-        let compactName: String
-        switch source {
-        case .antigravity, .antigravityClaude: compactName = "AG"
-        case .copilot: compactName = "Copilot"
-        case .huggingface: compactName = "HF"
-        default: compactName = source.title
-        }
-        return HStack(alignment: .firstTextBaseline, spacing: tight ? 4 : unit * 0.4) {
-            Text(tight || stale ? compactName : source.title)
-                .font(SkinText.zh(max(17, unit * (regular ? 0.88 : 0.96))))
-            if subtitle {
-                Text(source.subtitle)
-                    .font(tight ? SkinText.zh(12, .medium) : SkinText.caption(14))
-                    .foregroundStyle(Theme.textMuted)
+    private func header(compact: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(zh ? "AI 额度" : "AI QUOTA").font(SkinText.zh(compact ? 13 : 17, .semibold))
+                .foregroundStyle(Theme.text)
+            if !p.subtitle.isEmpty, compact || (span == 1 && page.reading?.separatePeriods != nil),
+               page.reading == nil || (!page.failed && !page.loading) {
+                Text(p.subtitle).font(SkinText.zh(compact ? 12 : 14, .medium)).minimumScaleFactor(0.55)
             }
             Spacer(minLength: 0)
-            if page.loading && page.reading != nil {
-                Image(systemName: "arrow.clockwise")
-                    .foregroundStyle(label)
-                    .accessibilityLabel(zh ? "正在刷新" : "Refreshing")
-            } else if stale, let fetched = page.reading?.fetchedAt {
-                let updated = clock(fetched)
-                Text(zh ? "旧数据" : "Stale")
-                    .font(SkinText.zh(12))
-                    .foregroundStyle(warning)
-                    .layoutPriority(1)
-                    .help(zh ? "上次更新于 \(updated)" : "Last updated at \(updated)")
+            if let reading = page.reading {
+                if page.loading {
+                    Text(zh ? "刷新中" : "Refreshing").font(SkinText.zh(13))
+                } else if page.failed {
+                    Text(page.retryAt == nil ? (zh ? "旧数据" : "Stale") : (zh ? "旧数据 · 自动重试" : "Stale · auto retry"))
+                        .font(SkinText.zh(12)).foregroundStyle(Theme.text)
+                        .help((zh ? "上次更新于 " : "Last updated at ") + p.time(reading.fetchedAt))
+                }
             }
             if page.count > 1 {
-                Text("\(page.index + 1)/\(page.count)")
-                    .font(SkinText.caption(tight ? 12 : 14))
-                    .foregroundStyle(label)
-                    .layoutPriority(1)
+                Text("\(page.index + 1)/\(page.count)").font(SkinText.caption(compact ? 12 : 14)).layoutPriority(1)
             }
-        }
-        .padding(.horizontal, min(width * 0.07, pad))
-    }
-
-    private func placeholder(_ text: String, symbol: String) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 24))
-            Text(text).font(SkinText.zh(14, .medium))
         }
         .foregroundStyle(label)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(height: compact ? 16 : 21)
     }
 
-    @ViewBuilder private func column(_ reading: QuotaReading, split: Bool = false) -> some View {
-        GeometryReader { geo in
-            let singleWidth = split ? geo.size.width : geo.size.width / CGFloat(max(span, 1))
-            let diameter = max(1, min(
-                (singleWidth - 2 * min(pad, singleWidth * 0.1)) * 0.80,
-                min(geo.size.height * 0.87, max(1, geo.size.height - 22))
-            ) * 0.991)
-            HStack(spacing: 0) {
-                graphic(reading, diameter: diameter, split: split)
-                    .frame(maxWidth: .infinity)
-                if let money = reading.money, !page.preferences.hideMoney,
-                   let paid = money.paid, let granted = money.granted,
-                   span >= 2, geo.size.width >= 300 {
-                    VStack(alignment: .leading, spacing: min(diameter * 0.14, 22)) {
-                        let vouchers = reading.source == .moonshot || reading.source == .moonshotGlobal
-                        portion(vouchers ? (zh ? "现金余额" : "Cash") : (zh ? "充值余额" : "Paid"),
-                                paid, money.currency, sky, "creditcard")
-                        portion(vouchers ? (zh ? "代金券" : "Vouchers") : (zh ? "赠送余额" : "Granted"),
-                                granted, money.currency, Ink.violet, "gift")
+    private func brand(_ size: CGFloat, width: CGFloat) -> some View {
+        Text(page.source?.title ?? "").font(SkinText.zh(size, .bold)).tracking(-0.5)
+            .foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.55)
+            .frame(width: width)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func placeholder(compact: Bool) -> some View {
+        let state = p.placeholder
+        let icon = page.source == nil ? "slider.horizontal.3" : page.loading ? "arrow.down.circle"
+            : page.retryAt != nil ? "arrow.clockwise.circle" : page.issue == .waitingForClaude ? "clock" : "info.circle"
+        return VStack(spacing: compact ? 3 : 8) {
+            GeometryReader { geo in
+                let d = max(1, min(geo.size.width * 0.82, geo.size.height * 0.91, 188))
+                ZStack {
+                    if !compact {
+                        Circle().fill(Ink.faceFill)
+                        Circle().stroke(label.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [3, 5])).padding(6)
                     }
-                    .frame(maxWidth: .infinity)
+                    VStack(spacing: compact ? 2 : 8) {
+                        if !compact || page.source == nil {
+                            Image(systemName: icon).font(.system(size: d * 0.15, weight: .medium)).foregroundStyle(label)
+                        }
+                        if page.source != nil {
+                            brand(compact ? 19 : d * 0.14, width: compact ? geo.size.width : d * 0.77)
+                            if !compact && !p.subtitle.isEmpty {
+                                Text(p.subtitle).font(SkinText.zh(14)).foregroundStyle(label)
+                            }
+                        }
+                    }
                 }
+                .frame(width: d, height: d)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            Text(state.title).font(SkinText.zh(compact ? 16 : 22, .semibold)).lineLimit(2).multilineTextAlignment(.center)
+            if let detail = state.detail {
+                Text(detail).font(SkinText.zh(compact ? 12 : 14, .medium)).foregroundStyle(label)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        value(reading, size: digits, mini: false)
-            .frame(height: max(20, digits * 1.12))
-            .overlay(alignment: .top) {
-                title(reading).offset(y: -20)
-            }
-        footer(reading, mini: false, split: split)
     }
 
-    private func mini(_ reading: QuotaReading) -> some View {
-        GeometryReader { geo in
-            let diameter = min(geo.size.width * 0.53, geo.size.height * 0.88, 116 * max(1, unit / 15))
-            HStack(spacing: 0) {
-                graphic(reading, diameter: diameter, split: true)
-                VStack(spacing: min(6, geo.size.height * 0.025)) {
-                    title(reading)
-                    value(reading, size: min(35, geo.size.height * 0.28), mini: true)
-                    footer(reading, mini: true)
-                }
+    private func tone(_ window: QuotaWindow?) -> Color { QuotaPresentation.color(window, matrix: false) }
+
+    private func column(_ reading: QuotaReading, calendar: Bool = false) -> some View {
+        let extras = reading.hasMonthly && (reading.week != nil || (reading.monthTotal != nil && reading.monthCode != nil))
+        return VStack(spacing: spacing) {
+            GeometryReader { geo in
+                let w = geo.size.width, h = geo.size.height
+                let d = max(1, min(190, w * 0.80, h - (extras ? 46 : 21)))
+                graphic(reading, d, calendar: calendar)
+                    .frame(width: w, height: h)
+                    .offset(y: extras ? -12 : 0)
+                    .overlay(alignment: .bottom) {
+                        VStack(spacing: 3) {
+                            details(reading)
+                            Text(p.title(reading)).font(SkinText.zh(14, .medium))
+                        }.foregroundStyle(label)
+                    }
+            }
+            GeometryReader { geo in
+                value(reading, size: digits, width: geo.size.width)
+                    .frame(width: geo.size.width, height: geo.size.height)
+            }
+            .frame(height: digits * 1.12)
+            Text(reading.planAmounts.map(p.plan) ?? p.footer(reading))
+                .font(SkinText.zh(14, .medium)).monospacedDigit().foregroundStyle(label)
                 .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private func value(_ reading: QuotaReading, size: CGFloat, width: CGFloat) -> some View {
+        if reading.money != nil && page.preferences.hideMoney {
+            Text("••••").font(SkinText.zh(min(38, size), .bold)).tracking(5).foregroundStyle(label)
+        } else {
+            let text = reading.money.map { p.amount($0.total) } ?? reading.primaryWindow.map { p.percent($0) } ?? "—"
+            let suffix = reading.money?.currency ?? "%"
+            let room = max(1, width - (reading.money != nil ? 46 : 23))
+            let fitted = min(size, room / (0.55 * CGFloat(max(text.count, 1)) + 0.2))
+            Readout(value: text, unit: suffix, color: tone(reading.primaryWindow), numberSize: fitted)
+        }
+    }
+
+    @ViewBuilder private func details(_ reading: QuotaReading, brief: Bool = false) -> some View {
+        if reading.hasMonthly, let week = reading.week {
+            detail(zh ? "周剩余" : "Week", week, showReset: true, brief: brief)
+        }
+        if reading.monthTotal != nil, let code = reading.monthCode {
+            detail(zh ? "月度代码" : "Code", code, showReset: !reading.sharedMonthlyReset, brief: brief)
+        }
+    }
+
+    private func detail(_ name: String, _ window: QuotaWindow, showReset: Bool, brief: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(name)
+            Text(p.percent(window) + "%").foregroundStyle(tone(window)).fontWeight(.semibold)
+            if showReset { Text("· " + p.reset(window, brief: brief)) }
+        }.font(SkinText.zh(brief ? 12 : 13, .medium)).monospacedDigit().foregroundStyle(label)
+    }
+
+    private func mini(_ reading: QuotaReading, calendar: Bool) -> some View {
+        GeometryReader { geo in
+            let d = min(geo.size.width * 0.51, geo.size.height * 0.88, 122)
+            HStack(spacing: 3) {
+                graphic(reading, d, calendar: calendar, mini: true)
+                VStack(spacing: 3) {
+                    Text(p.title(reading)).font(SkinText.zh(14))
+                    value(reading, size: 34, width: geo.size.width - d - 3).frame(height: 40)
+                    if reading.hasMonthly, let week = reading.week {
+                        miniDetail(zh ? "周剩余" : "Week", week, showReset: true)
+                    }
+                    if reading.monthTotal != nil, let code = reading.monthCode {
+                        miniDetail(zh ? "月度代码" : "Code", code, showReset: !reading.sharedMonthlyReset)
+                    }
+                    Text(p.footer(reading)).font(SkinText.zh(13, .medium)).lineLimit(2).multilineTextAlignment(.center)
+                }
+                .foregroundStyle(label).frame(maxWidth: .infinity)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
-        .padding(.horizontal, 8)
     }
 
-    /// 行高不足时先保留每个周期的读数与重置时间，避免压缩表盘后文字相互覆盖。
+    @ViewBuilder private func miniDetail(_ title: String, _ window: QuotaWindow, showReset: Bool) -> some View {
+        detail(title, window, showReset: false, brief: true)
+        if showReset {
+            Text(p.reset(window, brief: true)).font(SkinText.zh(12)).monospacedDigit()
+        }
+    }
+
+    private func counts(_ reading: QuotaReading) -> String {
+        guard let remaining = reading.remaining else { return "" }
+        return remaining.formatted() + (reading.limit.map { " / " + $0.formatted() } ?? "") + " " + reading.source.countUnit(zh)
+    }
+
+    /// 矮格优先保留名称、各周期剩余量及重置时间。
     private func shortRows(_ reading: QuotaReading) -> some View {
         VStack(spacing: 2) {
+            Text(reading.source.title).font(SkinText.zh(18, .bold)).foregroundStyle(Theme.text)
+                .frame(maxWidth: .infinity).minimumScaleFactor(0.6)
             if let session = reading.session, reading.hasLongTerm {
-                Text("5h  \(percent(session))%  \(resetText(session, brief: true))")
-                    .font(SkinText.zh(13, .medium))
-                    .foregroundStyle(tone(session, short: true))
+                detail("5h", session, showReset: true, brief: true)
             }
-            if reading.hasMonthly, let window = reading.primaryWindow {
-                let name = reading.monthTotal != nil ? (zh ? "月度总额" : "Monthly total") : (zh ? "月度代码" : "Monthly code")
-                detail(name, window, showReset: false, mini: true)
+            HStack(spacing: 4) {
+                Text(p.title(reading))
+                if let money = reading.money {
+                    Text(page.preferences.hideMoney ? "••••" : p.amount(money.total) + " " + money.currency).foregroundStyle(Theme.text)
+                } else if let window = reading.primaryWindow {
+                    Text(p.percent(window) + "%").foregroundStyle(tone(window)).bold()
+                }
+            }
+            if reading.remaining != nil { Text(counts(reading)) }
+            details(reading, brief: true)
+            if let plan = reading.planAmounts { Text(p.plan(plan)) }
+            Text(p.footer(reading))
+        }.font(SkinText.zh(13, .medium)).foregroundStyle(label).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func graphic(_ reading: QuotaReading, _ d: CGFloat, calendar: Bool, mini: Bool = false) -> some View {
+        let window = reading.session ?? reading.primaryWindow
+        let k = d / 188
+        let color = tone(window)
+        return ZStack {
+            if let window {
+                dial(window, d, color)
             } else {
-                HStack(spacing: 3) {
-                    title(reading)
-                    value(reading, size: 20, mini: true)
-                }
+                Circle().fill(Ink.faceFill).overlay(Circle().stroke(label.opacity(0.24))).padding(d * 0.022)
+                Circle().stroke(label.opacity(0.46), lineWidth: 1.2).padding(d * 0.074)
             }
-            footer(reading, mini: false)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, 4)
-    }
-
-    private func number(_ size: CGFloat) -> Font {
-        matrix ? SkinText.matrixNumber(size) : SkinText.dialNumber(size)
-    }
-
-    private func title(_ reading: QuotaReading) -> some View {
-        let text: String
-        if let money = reading.money {
-            if page.preferences.hideMoney {
-                text = zh ? "金额已隐藏" : "Amount hidden"
-            } else if reading.source == .openrouterBudget {
-                text = zh ? "密钥预算剩余" : "Key budget left"
-            } else if reading.source == .vercel {
-                text = zh ? "团队余额" : "Team balance"
-            } else if money.available == false {
-                text = zh ? "账户不可用" : "Unavailable"
+            if calendar {
+                VStack(spacing: 8 * k) {
+                    Image(systemName: "calendar").font(.system(size: 32 * k, weight: .medium)).foregroundStyle(label)
+                    Text(reading.hasMonthly ? (zh ? "本月" : "Monthly") : (zh ? "本周" : "Weekly"))
+                        .font(SkinText.zh(20 * k, .bold)).foregroundStyle(color)
+                }
+            } else if mini {
+                brand(32 * k, width: d * 0.69)
+            } else if let session = reading.session, reading.hasLongTerm {
+                VStack(spacing: 4 * k) {
+                    brand(24 * k, width: d * 0.59)
+                    Text(zh ? "5 小时剩余" : "5h left").font(SkinText.zh(15 * k, .medium))
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(p.percent(session)).font(SkinText.dialNumber(38 * k))
+                        Text("%").font(SkinText.caption(15 * k))
+                    }.foregroundStyle(color)
+                    Text(p.reset(session, brief: true)).font(SkinText.zh(15 * k, .medium)).monospacedDigit()
+                        .frame(width: d * 0.64)
+                }.foregroundStyle(label).offset(y: 6 * k)
             } else {
-                text = zh ? "可用余额" : "Balance"
-            }
-        } else if reading.cycle != nil {
-            text = reading.source.isTencent ? (zh ? "套餐总剩余" : "Plan total left") : (zh ? "本期剩余" : "Period left")
-        } else if reading.monthTotal != nil {
-            text = zh ? "月度总额剩余" : "Monthly total left"
-        } else if reading.monthCode != nil {
-            text = zh ? "月度代码剩余" : "Monthly code left"
-        } else if reading.week != nil {
-            text = zh ? "周额度剩余" : "Weekly left"
-        } else if reading.daily != nil {
-            text = zh ? "今日剩余" : "Daily left"
-        } else {
-            text = zh ? "5 小时剩余" : "5h left"
-        }
-        return Text(text).font(SkinText.zh(14, .medium)).foregroundStyle(label)
-    }
-
-    private func value(_ reading: QuotaReading, size: CGFloat, mini: Bool) -> some View {
-        let text: String
-        let suffix: String
-        let color: Color
-        let approximate = reading.primaryWindow?.approximate == true && reading.money == nil
-        if let money = reading.money {
-            text = page.preferences.hideMoney ? "••••" : amount(money.total)
-            suffix = page.preferences.hideMoney ? "" : money.currency
-            color = !page.preferences.hideMoney && money.available == false ? warning : sky
-        } else if let window = reading.primaryWindow {
-            text = percent(window, prefix: false)
-            suffix = "%"
-            color = tone(window, short: !reading.hasLongTerm && reading.session != nil)
-        } else {
-            text = "—"
-            suffix = ""
-            color = label
-        }
-        return HStack(alignment: .firstTextBaseline, spacing: mini ? 3 : 5) {
-            if approximate {
-                Text("≈").font(SkinText.zh(min(21, size * 0.48), .medium)).foregroundStyle(color)
-            }
-            Text(text).font(number(size)).monospacedDigit().tracking(-size * 0.02)
-                .glow(color, radius: mini ? 0 : size * (matrix ? 0.14 : 0.22))
-            if !suffix.isEmpty {
-                Text(suffix).font(SkinText.caption(mini ? 13 : 15, .semibold))
-                    .foregroundStyle(mini ? color : Theme.textMuted)
-            }
-        }
-        .minimumScaleFactor(0.45)
-        .padding(.horizontal, mini ? 0 : 6)
-        .frame(maxWidth: .infinity)
-    }
-
-    private func footer(_ reading: QuotaReading, mini: Bool, split: Bool = false) -> some View {
-        // 双格左侧预留同高的位置，让两个表盘、主读数、重置时刻分别对齐。
-        let detailSource = split ? page.reading ?? reading : reading
-        return VStack(spacing: 3) {
-            if !detailSource.sharedMonthlyReset { resetLabel(reading, mini: mini) }
-            if detailSource.hasMonthly {
-                if detailSource.monthTotal != nil, let code = detailSource.monthCode {
-                    detail(zh ? "月度代码" : "Monthly code", code, showReset: !detailSource.sharedMonthlyReset, mini: mini)
-                        .opacity(reading.hasMonthly ? 1 : 0)
-                        .accessibilityHidden(!reading.hasMonthly)
-                }
-                if detailSource.sharedMonthlyReset { resetLabel(reading, mini: mini) }
-                if let week = detailSource.week {
-                    detail(zh ? "周额度" : "Weekly", week, showReset: true, mini: mini)
-                        .opacity(reading.hasMonthly ? 1 : 0)
-                        .accessibilityHidden(!reading.hasMonthly)
-                }
-            }
-        }
-    }
-
-    private func detail(_ name: String, _ window: QuotaWindow, showReset: Bool, mini: Bool) -> some View {
-        VStack(spacing: 1) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(name)
-                Text("\(percent(window))%").fontWeight(.semibold).foregroundStyle(tone(window, short: false))
-            }
-            if showReset { Text(resetText(window, brief: mini)) }
-        }
-        .font(SkinText.zh(mini ? 13 : max(14, caption), .medium))
-        .monospacedDigit()
-        .foregroundStyle(label)
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity)
-    }
-
-    private func resetLabel(_ reading: QuotaReading, mini: Bool) -> some View {
-        let text: String
-        if let reset = reading.money?.reset {
-            text = resetTime(reset)
-        } else if reading.money != nil || (reading.cycle != nil && reading.cycle?.reset == nil) {
-            let time = clock(reading.fetchedAt)
-            text = zh ? "\(time) 更新" : "Updated \(time)"
-        } else if let window = reading.primaryWindow {
-            text = resetText(window, split: mini)
-        } else {
-            text = "—"
-        }
-        return Text(text)
-            .font(SkinText.zh(mini ? 14 : caption, .medium))
-            .monospacedDigit()
-            .foregroundStyle(label)
-            .lineLimit(mini ? 2 : 1)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity)
-    }
-
-    @ViewBuilder private func graphic(_ reading: QuotaReading, diameter: CGFloat, split: Bool) -> some View {
-        if let money = reading.money {
-            wallet(money.currency, diameter)
-        } else if let window = reading.session ?? reading.primaryWindow {
-            let short = reading.session != nil
-            let k = diameter / 165
-            let color = tone(window, short: short)
-            ZStack {
-                dial(window, diameter, color)
-                if short && reading.hasLongTerm {
-                    VStack(spacing: diameter < 125 ? 1.5 : 5 * k) {
-                        Text(zh ? "5 小时剩余" : "5h left")
-                        HStack(alignment: .firstTextBaseline, spacing: 3 * k) {
-                            if window.approximate { Text("≈").font(SkinText.zh(k * 17, .medium)) }
-                            Text(percent(window, prefix: false)).font(number(k * 38))
-                            Text("%").font(SkinText.caption(14 * k))
-                        }
-                        .foregroundStyle(color)
-                        Text(resetText(window, brief: true)).monospacedDigit()
+                VStack(spacing: 7 * k) {
+                    if reading.money != nil {
+                        Image(systemName: page.preferences.hideMoney ? "lock" : (reading.source == .openrouterBudget ? "key" : "wallet.bifold"))
+                            .font(.system(size: 23 * k, weight: .medium))
                     }
-                    .font(SkinText.zh(max(12, k * 14.5), .medium))
-                    .foregroundStyle(label)
-                    .frame(width: diameter * 0.68)
-                } else if reading.daily != nil || reading.cycle != nil, let remaining = reading.remaining {
-                    VStack(spacing: k * 6) {
-                        Text(reading.source.countUnit(zh))
-                            .font(SkinText.zh(k * 15))
-                            .foregroundStyle(label)
-                        Text("\(remaining)").font(number(k * 34)).foregroundStyle(color)
-                        if let limit = reading.limit {
-                            Text("/ \(limit)").font(SkinText.caption(k * 15)).foregroundStyle(label)
-                        }
+                    brand((reading.source.title.count <= 6 ? 32 : 26) * k, width: d * 0.69)
+                    if !p.subtitle.isEmpty {
+                        Text(p.subtitle).font(SkinText.zh(17 * k, .semibold)).frame(width: d * 0.68)
                     }
-                    .frame(width: diameter * 0.59)
-                } else {
-                    VStack(spacing: 10 * k) {
-                        Image(systemName: split ? (short ? "clock" : "calendar") : "terminal")
-                            .font(.system(size: 40 * k))
-                            .foregroundStyle(label)
-                        Text(periodLabel(reading)).font(SkinText.zh(15 * k))
-                            .foregroundStyle(color)
+                    if reading.remaining != nil {
+                        Text(counts(reading)).font(SkinText.zh(15 * k)).monospacedDigit().foregroundStyle(color)
+                            .frame(width: d * 0.66)
+                    } else if reading.planAmounts != nil {
+                        Text(p.footer(reading)).font(SkinText.zh(15 * k, .medium)).frame(width: d * 0.65)
                     }
-                }
+                }.foregroundStyle(label)
             }
-            .frame(width: diameter, height: diameter)
-        }
+        }.frame(width: d, height: d)
     }
 
     private func dial(_ window: QuotaWindow, _ diameter: CGFloat, _ color: Color) -> some View {
@@ -392,13 +311,13 @@ struct QuotaTile: View {
         let end = 140 + 2.60 * window.percent
         let stroke = StrokeStyle(lineWidth: 7 * k, lineCap: .round)
         return ZStack {
-            Circle().fill(matrix ? MatrixPalette.tray : Ink.faceFill)
-                .overlay(Circle().stroke(matrix ? MatrixPalette.gridLine : Ink.faceStroke, lineWidth: 1))
+            Circle().fill(Ink.faceFill)
+                .overlay(Circle().stroke(Ink.faceStroke, lineWidth: 1))
                 .padding(4 * k)
-            QuotaTicks(major: false).stroke(matrix ? MatrixPalette.axis.opacity(0.65) : Ink.tickMinor)
-            QuotaTicks(major: true).stroke(matrix ? MatrixPalette.clockWhite : Ink.tickMajor)
+            QuotaTicks(major: false).stroke(Ink.tickMinor)
+            QuotaTicks(major: true).stroke(Ink.tickMajor)
             RingArc(start: .degrees(140), end: .degrees(400), inset: 12 * k)
-                .stroke((matrix ? MatrixPalette.unlitMem : Ink.track).opacity(0.7), style: stroke)
+                .stroke((Ink.track).opacity(0.7), style: stroke)
             if window.percent > 0 {
                 RingArc(start: .degrees(140), end: .degrees(end), inset: 12 * k)
                     .stroke(color, style: stroke)
@@ -418,105 +337,10 @@ struct QuotaTile: View {
                 .background(Circle().fill(Ink.faceFill).overlay(Circle().stroke(color.opacity(0.4))))
             VStack(alignment: .leading, spacing: 2) {
                 Text(text).font(SkinText.zh(14, .medium)).foregroundStyle(label)
-                Text("\(prefix) \(amount(value))").font(number(28)).foregroundStyle(color)
+                Text("\(prefix) \(p.amount(value))").font(SkinText.dialNumber(28)).foregroundStyle(color)
             }
             .frame(minWidth: 85, alignment: .leading)
         }
-    }
-
-    private func wallet(_ currency: String, _ diameter: CGFloat) -> some View {
-        let k = diameter / 165
-        let icon = page.preferences.hideMoney ? "lock.circle" : (currency == "CNY" ? "yensign.circle" : "dollarsign.circle")
-        return ZStack {
-            ForEach(0..<2, id: \.self) { i in
-                RoundedRectangle(cornerRadius: 11 * k).fill(i == 0 ? Ink.violet : sky)
-                    .frame(width: 116 * k, height: 67 * k)
-                    .rotationEffect(.degrees(i == 0 ? -15 : -6))
-                    .offset(x: -3 * k, y: i == 0 ? -24 * k : -18 * k)
-            }
-            RoundedRectangle(cornerRadius: 16 * k)
-                .fill(LinearGradient(colors: [Color(red: 0.18, green: 0.29, blue: 0.42), Color(red: 0.07, green: 0.12, blue: 0.21)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay(RoundedRectangle(cornerRadius: 16 * k).stroke(sky, lineWidth: 1.6 * k))
-                .overlay(RoundedRectangle(cornerRadius: 12 * k).stroke(sky.opacity(0.42), style: StrokeStyle(lineWidth: k, dash: [3 * k, 3 * k])).padding(6 * k))
-                .frame(width: 150 * k, height: 92 * k).offset(x: -4 * k, y: 14 * k)
-            Image(systemName: icon).font(.system(size: 38 * k, weight: .medium))
-                .foregroundStyle(sky).offset(x: -27 * k, y: 14 * k)
-            Capsule().fill(Color(red: 0.15, green: 0.25, blue: 0.36))
-                .overlay(Capsule().stroke(sky, lineWidth: k * 1.7))
-                .frame(width: 45 * k, height: 28 * k).offset(x: 57 * k, y: 14 * k)
-            Circle().fill(sky).frame(width: 9 * k, height: 9 * k).offset(x: 49 * k, y: 14 * k)
-        }
-        .frame(width: diameter, height: diameter)
-        .accessibilityHidden(true)
-    }
-
-    private func periodLabel(_ reading: QuotaReading) -> String {
-        if reading.cycle != nil { return reading.source.isTencent ? (zh ? "套餐" : "Plan") : (zh ? "本期" : "Period") }
-        if reading.hasMonthly { return zh ? "月度" : "Monthly" }
-        if reading.week != nil { return zh ? "7 天" : "7 days" }
-        if reading.daily != nil { return zh ? "1 天" : "1 day" }
-        return zh ? "5 小时" : "5 hours"
-    }
-
-    private func tone(_ window: QuotaWindow, short: Bool) -> Color {
-        window.percent <= 20 ? warning : (short ? sky : green)
-    }
-
-    private func percent(_ window: QuotaWindow, prefix: Bool = true) -> String {
-        let value = window.percent
-        let formatted: String
-        if value > 0 && value < 1 { formatted = "<1" }
-        else if value > 99 && value < 100 { formatted = ">99" }
-        else { formatted = String(format: "%.0f", value) }
-        return (prefix && window.approximate ? "≈" : "") + formatted
-    }
-
-    private func amount(_ value: Decimal) -> String {
-        value.formatted(.number.locale(Locale(identifier: "en_US_POSIX")).grouping(.never).precision(.fractionLength(2)))
-    }
-
-    private func clock(_ date: Date) -> String {
-        let time = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", time.hour ?? 0, time.minute ?? 0)
-    }
-
-    private func resetText(_ window: QuotaWindow, brief: Bool = false, split: Bool = false) -> String {
-        if window.inactive { return zh ? "未触发" : "Inactive" }
-        guard let date = window.reset else { return zh ? "重置时间未知" : "No reset time" }
-        return resetTime(date, brief: brief, split: split, periodEnd: page.source == .mimoPlan)
-    }
-
-    private func resetTime(_ date: Date, brief: Bool = false, split: Bool = false, periodEnd: Bool = false) -> String {
-        let seconds = date.timeIntervalSince(page.now)
-        if seconds <= 0 { return zh ? "待刷新" : "Awaiting refresh" }
-        if page.preferences.countdown {
-            guard let minutes = Int(exactly: ceil(seconds / 60)) else { return "—" }
-            let remaining: String
-            if minutes >= 1440 {
-                remaining = "\(minutes / 1440)d \(minutes / 60 % 24)h"
-            } else if minutes >= 60 {
-                remaining = "\(minutes / 60)h \(minutes % 60)m"
-            } else {
-                remaining = "\(minutes)m"
-            }
-            if periodEnd { return zh ? "\(remaining) 后结束" : "Ends in \(remaining)" }
-            return zh ? "\(remaining) 后重置" : "In \(remaining)"
-        }
-        let calendar = Calendar.autoupdatingCurrent
-        let time = clock(date)
-        let reset = periodEnd ? (zh ? "\(time) 结束" : "Ends \(time)") : (zh ? "\(time) 重置" : "Reset \(time)")
-        if calendar.isDate(date, inSameDayAs: page.now) { return reset }
-        let components = calendar.dateComponents([.month, .day], from: date)
-        let day = String(format: "%02d/%02d", components.month ?? 0, components.day ?? 0)
-        if brief {
-            if calendar.isDate(date, inSameDayAs: calendar.date(byAdding: .day, value: 1, to: page.now) ?? page.now) {
-                return zh ? "明天 \(reset)" : "Tomorrow \(time)"
-            }
-            return "\(day) \(time)"
-        }
-        let separator = split ? "\n" : " "
-        if zh { return "\(day)\(separator)\(reset)" }
-        return (periodEnd ? "Ends " : "Reset ") + day + separator + time
     }
 }
 

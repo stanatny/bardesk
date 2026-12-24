@@ -50,6 +50,7 @@ enum PreviewRenderer {
             customImage: profile.customImage,
             presetTitle: profile.preset?.title(L10nTable(lang: PreviewData.language()))
         )
+        .environment(\.quotaContext, QuotaPreview.context() ?? QuotaContext())
         .environment(\.l10n, L10nTable(lang: PreviewData.language()))
         .environment(\.bardeskStaticRender, true)
         .frame(width: size.width, height: size.height)
