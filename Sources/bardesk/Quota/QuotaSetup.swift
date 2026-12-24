@@ -4,7 +4,7 @@ import AppKit
 enum QuotaLogin {
     static func script(_ executable: URL, source: QuotaSource) throws -> String {
         let arguments = QuotaCLI.loginArguments(for: source)
-        guard arguments == ["login"] else { throw QuotaIssue.unsupported }
+        guard arguments == ["login"] || arguments == ["auth", "login", "volc-sso"] else { throw QuotaIssue.unsupported }
         let binary = executable.path.replacingOccurrences(of: "'", with: "'\\''")
         let path = QuotaCLI.runtimePath(executable).replacingOccurrences(of: "'", with: "'\\''")
         return """
@@ -13,7 +13,7 @@ enum QuotaLogin {
         /bin/rmdir "$(/usr/bin/dirname "$0")" 2>/dev/null
         cd "$HOME" || exit 1
         export PATH='\(path)'
-        exec '\(binary)' login
+        exec '\(binary)' \(arguments.joined(separator: " "))
 
         """
     }
@@ -53,7 +53,14 @@ final class QuotaSetup: ObservableObject {
     @Published var removed = false
     @Published var launched = false
 
-    init(source: QuotaSource, locator: QuotaCLILocator = .init()) {
+    // 状态栏配置属于本机。启用同步和实际收到额度是两个独立状态。
+    @Published private(set) var claudeState: ClaudeStatusLine.State?
+    @Published var confirmClaude = false
+    @Published var claudeWriteFailed = false
+    private let statusLine: ClaudeStatusLine
+
+    init(source: QuotaSource, locator: QuotaCLILocator = .init(), statusLine: ClaudeStatusLine = .init()) {
+        self.statusLine = statusLine
         self.source = source
         self.locator = locator
         custom = locator.saved(source)
@@ -68,7 +75,31 @@ final class QuotaSetup: ObservableObject {
     }
 
     var hasInput: Bool { !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    var canTest: Bool { source.needsKey ? hasInput || saved : executable != nil }
+    var canTest: Bool { source.needsKey ? hasInput || saved : source == .claude || executable != nil }
+
+    private func connectionChanged(verified: [QuotaSource: QuotaReading] = [:], draft: QuotaDraft? = nil) {
+        QuotaRefreshCache.dashboard.invalidate(source, verified: verified, display: draft?.identity,
+                                               preferences: draft?.preferences)
+        NotificationCenter.default.post(name: .quotaCredentialChanged, object: source)
+    }
+
+    func setClaudeEnabled(_ enabled: Bool, draft: QuotaDraft) async {
+        guard source == .claude, !busy else { return }
+        busy = true
+        defer { busy = false }
+        clearResult()
+        claudeWriteFailed = false
+        let line = statusLine
+        do {
+            try await Task.detached {
+                try line.setEnabled(enabled)
+                if !enabled { try QuotaClaude(home: line.home).clear() }
+            }.value
+            draft.allowStatusLine(enabled)
+            connectionChanged()
+        } catch { claudeWriteFailed = true }
+        claudeState = await Task.detached { line.inspect() }.value
+    }
 
     func choose(_ location: URL?) {
         guard !busy, !source.needsKey else { return }
@@ -88,7 +119,11 @@ final class QuotaSetup: ObservableObject {
     func inspect() async {
         guard !busy else { return }
         let source = source
-        if source.needsKey {
+        if source == .claude {
+            let line = statusLine
+            let state = await Task.detached { line.inspect() }.value
+            if !busy { claudeState = state }
+        } else if source.needsKey {
             let exists = await Task.detached { QuotaKeychain.contains(source) }.value
             if !busy && !verified && !removed { saved = exists }
         } else {
@@ -122,7 +157,7 @@ final class QuotaSetup: ObservableObject {
         defer { busy = false }
         do {
             let cli = source.needsKey ? nil : executable
-            if !source.needsKey && cli == nil { throw QuotaIssue.missingCLI }
+            if source.command != nil && cli == nil { throw QuotaIssue.missingCLI }
             let result = try await query(source, candidate, cli)
             guard result[source]?.source == source else { throw QuotaIssue.unavailable }
             try Task.checkCancellation()
@@ -137,7 +172,7 @@ final class QuotaSetup: ObservableObject {
             }
             draft.connected(source, via: .direct)
             verified = true
-            NotificationCenter.default.post(name: .quotaCredentialChanged, object: source)
+            connectionChanged(verified: result, draft: draft)
         } catch {
             issue = error as? QuotaIssue ?? .unavailable
         }
@@ -155,7 +190,7 @@ final class QuotaSetup: ObservableObject {
             saved = false
             removed = true
             if draft.preferences.access(source) == .direct { draft.connected(source, via: .unconfigured) }
-            NotificationCenter.default.post(name: .quotaCredentialChanged, object: source)
+            connectionChanged()
         } catch { issue = .keychain }
     }
 }

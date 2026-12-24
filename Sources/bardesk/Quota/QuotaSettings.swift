@@ -6,11 +6,18 @@ final class QuotaDraft: ObservableObject {
     let identity: DisplaySelectionIdentity
     @Published var preferences: QuotaPreferences
     @Published var span: Int
+    @Published var search = ""
     @Published var choosingSources = false
     @Published var connecting: QuotaSource?
     @Published var verified = Set<QuotaSource>()
 
     var pending: [QuotaSource] { preferences.sources.filter { preferences.access($0) == .unconfigured } }
+
+    func allowStatusLine(_ enabled: Bool) {
+        guard preferences.sources.contains(.claude) else { return }
+        preferences.connections[.claude] = enabled ? .direct : .unconfigured
+        verified.remove(.claude)
+    }
 
     func connected(_ source: QuotaSource, via mode: QuotaAccess) {
         guard preferences.sources.contains(source) else { return }
@@ -202,7 +209,7 @@ struct QuotaSettings: View {
     private var sourceSection: some View {
         Section {
             HStack {
-                Button { draft.choosingSources = true } label: {
+                Button { draft.search = ""; draft.choosingSources = true } label: {
                     Label(zh ? "选择来源…" : "Select sources…", systemImage: "plus")
                 }
                 Spacer()
@@ -212,29 +219,7 @@ struct QuotaSettings: View {
                 }
             }
             .popover(isPresented: $draft.choosingSources) {
-                VStack(alignment: .leading, spacing: 9) {
-                    Text(zh ? "账号直连" : "Direct account").font(.headline)
-                    ForEach(QuotaSource.allCases) { source in
-                        if source == .zhipu {
-                            Divider()
-                            Text(zh ? "API Key 或访问令牌" : "API key or access token").font(.headline)
-                        }
-                        Toggle(sourceName(source), isOn: Binding(
-                            get: { sources.contains(source) },
-                            set: { draft.select(source, enabled: $0) }
-                        ))
-                        .toggleStyle(.checkbox)
-                    }
-                    HStack {
-                        Spacer()
-                        Button(zh ? "完成" : "Done") {
-                            draft.choosingSources = false
-                            draft.connecting = draft.pending.first
-                        }
-                    }
-                }
-                .padding(16)
-                .fixedSize()
+                QuotaSourcePicker(draft: draft)
             }
             ForEach(sources) { source in
                 if let index = sources.firstIndex(of: source) {
@@ -290,22 +275,23 @@ struct QuotaSettings: View {
         }
     }
 
-    private func sourceName(_ source: QuotaSource) -> String {
-        source.subtitle == "AI" ? source.title : "\(source.title) · \(source.subtitle)"
-    }
+    private func sourceName(_ source: QuotaSource) -> String { source.displayName(zh) }
 
     @ViewBuilder
     private func sourceMetric(_ source: QuotaSource) -> some View {
-        switch source {
-        case .deepseek: Text(zh ? "余额" : "Balance").foregroundStyle(.secondary)
-        case .openrouter: Text(zh ? "每日请求" : "Daily requests").foregroundStyle(.secondary)
-        case .huggingface: Text(zh ? "剩余秒数" : "Seconds left").foregroundStyle(.secondary)
-        default:
+        if let metric = source.metric(zh) {
+            Text(metric).foregroundStyle(.secondary)
+        } else {
             Picker(zh ? "显示周期" : "Periods", selection: Binding(
                 get: { draft.preferences.periods[source] ?? .both },
                 set: { draft.preferences.periods[source] = $0 }
             )) {
-                if source == .kimi {
+                if source.isArk {
+                    Text(zh ? "全部额度" : "All periods").tag(QuotaPeriod.both)
+                    Text(zh ? "5 小时" : "5 hours").tag(QuotaPeriod.session)
+                    Text(zh ? "周额度" : "Weekly").tag(QuotaPeriod.week)
+                    Text(zh ? "月额度" : "Monthly").tag(QuotaPeriod.monthly)
+                } else if source == .kimi {
                     Text(zh ? "全部额度" : "All periods").tag(QuotaPeriod.both)
                     Text(zh ? "5 小时" : "5 hours").tag(QuotaPeriod.session)
                     Text(zh ? "月度总额和代码" : "Monthly").tag(QuotaPeriod.monthly)
@@ -335,11 +321,15 @@ struct QuotaSettings: View {
                 Text(zh ? "具体时刻" : "Local time").tag(false)
                 Text(zh ? "倒计时" : "Countdown").tag(true)
             }
-            Picker(zh ? "刷新间隔" : "Refresh interval", selection: $draft.preferences.refreshMinutes) {
-                ForEach([5, 15, 30, 60], id: \.self) { value in
-                    Text(zh ? "\(value) 分钟" : "\(value) minutes").tag(value)
+            Picker(zh ? "额度查询间隔" : "Quota refresh interval", selection: $draft.preferences.refreshMinutes) {
+                ForEach(QuotaPreferences.refreshOptions, id: \.self) { value in
+                    Text(zh ? "\(value) 分钟" : (value == 1 ? "1 minute" : "\(value) minutes")).tag(value)
                 }
             }
+            Text(zh ? "点击表盘或自动翻页只切换已有读数。需要最新额度时，可点「立即刷新」。"
+                    : "Clicking the dial or auto-paging uses cached readings. Choose Refresh Now to check sooner.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
             Toggle(zh ? "在本屏隐藏金额" : "Hide amounts on this display", isOn: $draft.preferences.hideMoney)
         }
     }
@@ -347,6 +337,12 @@ struct QuotaSettings: View {
     @ViewBuilder private func status(_ source: QuotaSource) -> some View {
         if draft.verified.contains(source) {
             Label(zh ? "已验证" : "Verified", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        } else if source == .claude {
+            if draft.preferences.access(source) == .direct {
+                Text(zh ? "状态栏同步" : "Status line sync").foregroundStyle(.secondary)
+            } else {
+                Text(zh ? "待启用同步" : "Set up sync").foregroundStyle(.orange)
+            }
         } else {
             switch draft.preferences.access(source) {
             case .unconfigured:
@@ -374,6 +370,7 @@ struct QuotaSettings: View {
                 .keyboardShortcut(.cancelAction)
             Button(saveTitle) {
                 guard binder.target?.selectionIdentity == draft.identity else { return }
+                QuotaRefreshCache.dashboard.removeDisconnected(on: draft.identity, preferences: draft.preferences)
                 ProfileStoreModel.shared.update(for: screen.displayID) { draft.apply(to: &$0, layout: layout) }
                 dismiss()
             }

@@ -399,7 +399,7 @@ struct DisplayProfile: Codable, Equatable {
 }
 
 /// 绑定身份：有硬件 UUID 时不退回名称、尺寸或可能复用的数字 ID。
-struct DisplaySelectionIdentity: Equatable {
+struct DisplaySelectionIdentity: Hashable {
     let displayID: CGDirectDisplayID?
     let uuid: String?
 

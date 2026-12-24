@@ -171,6 +171,71 @@ func quotaFoldGeometry() {
 @MainActor
 @Suite("额度组件生命周期")
 struct QuotaStoreTests {
+    @Test("Claude 等待本地首条读数，30 秒复查不触发其他服务查询")
+    func claudeSync() async throws {
+        actor Calls {
+            var values: [QuotaSource: Int] = [:]
+            func count(_ name: QuotaSource) -> Int { values[name, default: 0] }
+            func read(_ source: QuotaSource) throws -> [QuotaSource: QuotaReading] {
+                values[source, default: 0] += 1
+                if source == .claude && count(source) == 1 { throw QuotaIssue.waitingForClaude }
+                return [source: .init(source: source, fetchedAt: Date(), week: .init(percent: 65))]
+            }
+        }
+        let calls = Calls()
+        let store = QuotaStore(reader: { sources in try await calls.read(sources[0]) })
+        let prefs = QuotaPreferences(sources: [.claude, .minimax], rotationSeconds: 0,
+                                     connections: [.claude: .direct, .minimax: .direct])
+        let input = QuotaStore.Request(context: .init(display: 1, preferences: prefs), active: true)
+        store.configure(input)
+        defer { store.pause() }
+        for _ in 0..<100 where store.page(for: input).loading {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(store.page(for: input).issue == .waitingForClaude)
+        store.tick(at: Date().addingTimeInterval(31))
+        for _ in 0..<100 where store.page(for: input).reading == nil {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(store.page(for: input).reading?.week?.percent == 65)
+        #expect(store.page(for: input).issue == nil)
+        #expect(await calls.count(.minimax) == 1)
+        #expect(await calls.count(.claude) == 2)
+        store.pause()
+        store.tick(at: Date().addingTimeInterval(75))
+        #expect(await calls.count(.claude) == 2)
+    }
+
+    @Test("点击仅在活跃且有多个来源时可用，与自动轮播开关无关")
+    func clickEligibility() {
+        func canAdvance(_ sources: [QuotaSource], rotation: Int = 15, active: Bool = true) -> Bool {
+            let prefs = QuotaPreferences(sources: sources, rotationSeconds: rotation)
+            return QuotaStore.Request(context: .init(display: 1, preferences: prefs), active: active).canAdvance
+        }
+        #expect(!canAdvance([]))
+        #expect(!canAdvance([.codex]))
+        #expect(canAdvance([.codex, .kimi]))
+        #expect(canAdvance([.codex, .kimi], rotation: 0))
+        #expect(!canAdvance([.codex, .kimi], active: false))
+    }
+
+    @Test("单击仅切换当前组件，关闭轮播后仍可连续翻页并从末页回到首页")
+    func clickLocality() {
+        let prefs = QuotaPreferences(sources: [.codex, .kimi, .deepseek], rotationSeconds: 0)
+        let a = QuotaStore.Request(context: .init(display: 1, preferences: prefs), active: true)
+        let b = QuotaStore.Request(context: .init(display: 2, preferences: prefs), active: true)
+        let first = QuotaStore(canRead: { false })
+        let second = QuotaStore(canRead: { false })
+        first.configure(a)
+        second.configure(b)
+        defer { first.pause(); second.pause() }
+        for source in [QuotaSource.kimi, .deepseek, .codex] {
+            first.turn(1)
+            #expect(first.page(for: a).source == source)
+            #expect(second.page(for: b).source == .codex)
+        }
+    }
+
     @Test("手动翻页也有过渡，隐藏、节能、减弱动态效果或单页时不动画")
     func transitionEligibility() {
         let prefs = QuotaPreferences(sources: [.codex, .kimi], rotationSeconds: 0)

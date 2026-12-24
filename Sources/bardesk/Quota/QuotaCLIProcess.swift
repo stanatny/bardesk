@@ -22,6 +22,7 @@ final class QuotaCLIProcess {
             "PATH": QuotaCLI.runtimePath(executable),
             "NO_COLOR": "1"
         ]
+        if executable.lastPathComponent == "arkcli" { child.environment?["ARKCLI_NO_UPDATE_NOTIFIER"] = "1" }
         child.standardInput = input ?? (FileHandle.nullDevice as Any)
         child.standardOutput = output
         child.standardError = FileHandle.nullDevice
@@ -48,11 +49,38 @@ final class QuotaCLIProcess {
         if child.isRunning { kill(child.processIdentifier, SIGKILL) }
     }
 
-    func write(_ message: [String: Any]) throws {
+    func write(_ message: [String: Any], framed: Bool = false) throws {
         guard let handle = input?.fileHandleForWriting,
               var data = try? JSONSerialization.data(withJSONObject: message) else { throw QuotaIssue.invalidResponse }
-        data.append(10)
+        if framed {
+            data.insert(contentsOf: "Content-Length: \(data.count)\r\n\r\n".utf8, at: data.startIndex)
+        } else {
+            data.append(10)
+        }
         do { try handle.write(contentsOf: data) } catch { throw QuotaIssue.unavailable }
+    }
+
+    /// Copilot SDK 的标准输入输出按字节长度分帧。保留一次读取中多出的后续帧，沿用总字节和时间上限。
+    func frame() throws -> [String: Any] {
+        let separator = Data("\r\n\r\n".utf8)
+        let prefix = "content-length:"
+        while buffer.range(of: separator) == nil {
+            guard buffer.count <= 4096, try receive() else { throw QuotaIssue.invalidResponse }
+        }
+        guard let boundary = buffer.range(of: separator), boundary.lowerBound - buffer.startIndex <= 4096,
+              let header = String(data: buffer[..<boundary.lowerBound], encoding: .ascii)?.lowercased(),
+              header.hasPrefix(prefix) else { throw QuotaIssue.invalidResponse }
+        let digits = header.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+        guard digits.utf8.allSatisfy({ (48...57).contains($0) }),
+              let count = Int(digits), count > 0,
+              count <= remainingBytes + buffer.endIndex - boundary.upperBound else { throw QuotaIssue.invalidResponse }
+        let end = boundary.upperBound + count
+        while buffer.endIndex < end {
+            guard try receive() else { throw QuotaIssue.invalidResponse }
+        }
+        let payload = buffer[boundary.upperBound..<end]
+        buffer.removeSubrange(..<end)
+        return try QuotaCLI.json(payload)
     }
 
     func line() throws -> [String: Any] {

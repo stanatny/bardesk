@@ -13,7 +13,18 @@ struct QuotaAPITests {
     @Test("只向选中的固定端点发送 GET，智谱密钥不加 Bearer，密钥不进入 URL")
     func requests() throws {
         let endpoints: [QuotaSource: String] = [
+            .minimax: "https://api.minimax.cn/backend/account/token_plan/remains_percent",
+            .minimaxGlobal: "https://api.minimax.io/backend/account/token_plan/remains_percent",
             .zhipu: "https://open.bigmodel.cn/api/monitor/usage/quota/limit",
+            .zai: "https://api.z.ai/api/monitor/usage/quota/limit",
+            .moonshot: "https://api.moonshot.cn/v1/users/me/balance",
+            .moonshotGlobal: "https://api.moonshot.ai/v1/users/me/balance",
+            .mimoPlan: "https://token-plan-cn.xiaomimimo.com/v1/platform/token_plan",
+            .mimo: "https://api.xiaomimimo.com/v1/platform/balance",
+            .vercel: "https://ai-gateway.vercel.sh/v1/credits",
+            .tavily: "https://api.tavily.com/usage",
+            .elevenlabs: "https://api.elevenlabs.io/v1/user/subscription",
+            .openrouterBudget: "https://openrouter.ai/api/v1/key",
             .deepseek: "https://api.deepseek.com/user/balance",
             .openrouter: "https://openrouter.ai/api/v1/key",
             .huggingface: "https://huggingface.co/api/spaces/zero-gpu/quota"
@@ -23,7 +34,12 @@ struct QuotaAPITests {
             #expect(request.url?.absoluteString == endpoint)
             #expect(request.httpMethod == "GET")
             #expect(request.httpBody == nil)
-            let authorization = source == .zhipu ? "test-only" : "Bearer test-only"
+            let authorization: String? = switch source {
+            case .zhipu, .zai: "test-only"
+            case .elevenlabs: nil
+            default: "Bearer test-only"
+            }
+            #expect(request.value(forHTTPHeaderField: "xi-api-key") == (source == .elevenlabs ? "test-only" : nil))
             #expect(request.value(forHTTPHeaderField: "Authorization") == authorization)
         }
         for source in QuotaSource.allCases where endpoints[source] == nil {

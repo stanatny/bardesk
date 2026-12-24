@@ -8,6 +8,8 @@ extension Notification.Name {
 
 struct QuotaContext: Equatable {
     var display: UInt32 = 0
+    var displayUUID: String? = nil
+    var identity: DisplaySelectionIdentity { .init(displayID: display, uuid: displayUUID) }
     var preferences = QuotaPreferences()
     var preview: QuotaPage?
 }
@@ -15,7 +17,18 @@ struct QuotaContext: Equatable {
 private enum QuotaKey: EnvironmentKey {
     static let defaultValue = QuotaContext()
 }
+
+// 仅在锁定的浮屏上开启。解锁时把鼠标交还给窗口拖动，不改变额度查询的生命周期。
+private enum QuotaClickKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    var quotaClickEnabled: Bool {
+        get { self[QuotaClickKey.self] }
+        set { self[QuotaClickKey.self] = newValue }
+    }
+
     var quotaContext: QuotaContext {
         get { self[QuotaKey.self] }
         set { self[QuotaKey.self] = newValue }
@@ -24,13 +37,13 @@ extension EnvironmentValues {
 
 /// 只有同一块屏幕、同一套显示与授权设置内的翻页才允许保留上一页做过渡。
 struct QuotaTransitionScope: Hashable {
-    let display: UInt32
+    let identity: DisplaySelectionIdentity
     let preferences: QuotaPreferences
 
     init?(_ request: QuotaStore.Request, reduceMotion: Bool, lowPower: Bool) {
         let context = request.context
-        guard request.active, !reduceMotion, !lowPower, context.preferences.sources.count > 1 else { return nil }
-        display = context.display
+        guard request.canAdvance, !reduceMotion, !lowPower else { return nil }
+        identity = context.identity
         preferences = context.preferences
     }
 }
@@ -40,14 +53,16 @@ struct QuotaHost: View {
     let unit: CGFloat
     let regular: Bool
     let matrix: Bool
+    var contentMaxHeight: CGFloat? = nil
+    @Environment(\.quotaClickEnabled) private var clickEnabled
     @Environment(\.quotaContext) private var context
     @Environment(\.bardeskStaticRender) private var staticRender
     @ObservedObject private var motion = MotionEnvironment.shared
-    @StateObject private var store = QuotaStore(canRead: { MotionEnvironment.shared.renderingAllowed })
+    @StateObject private var store = QuotaStore(cache: .dashboard, canRead: { MotionEnvironment.shared.renderingAllowed })
 
     var body: some View {
         let request = QuotaStore.Request(context: context,
-                                         active: motion.renderingAllowed && context.display != 0 && context.preview == nil)
+                                         active: !staticRender && motion.renderingAllowed && context.display != 0 && context.preview == nil)
         let page = context.preview ?? store.page(for: request)
         let tile = { (value: QuotaPage) in
             QuotaTile(page: value, span: span, unit: unit, regular: regular, matrix: matrix)
@@ -62,6 +77,14 @@ struct QuotaHost: View {
                 tile(page)
             }
         }
+        .frame(maxHeight: contentMaxHeight)
+        .frame(maxHeight: .infinity)
+        .overlay {
+            // 命中整格，包括矩阵皮肤的上下留白。转场中的两面共用这个按钮。
+            if clickEnabled && request.canAdvance {
+                QuotaNextButton { store.turn(1) }
+            }
+        }
         .onChange(of: request, initial: true) { _, next in store.configure(next) }
         .onDisappear { store.pause() }
         .onReceive(NotificationCenter.default.publisher(for: .quotaRefreshRequested)) { _ in store.refresh() }
@@ -74,14 +97,51 @@ struct QuotaHost: View {
     }
 }
 
+/// 原生按钮处理按下和释放，浮屏未获得焦点时第一次点击也能翻页。
+private struct QuotaNextButton: NSViewRepresentable {
+    @Environment(\.l10n) private var l10n
+    let advance: () -> Void
+
+    final class Button: NSButton {
+        var advance: (() -> Void)?
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+        @objc func nextPage() { advance?() }
+    }
+
+    func makeNSView(context: Context) -> Button {
+        let button = Button(frame: .zero)
+        button.isBordered = false
+        button.isTransparent = true
+        button.title = ""
+        button.target = button
+        button.action = #selector(Button.nextPage)
+        return button
+    }
+
+    func updateNSView(_ button: Button, context: Context) {
+        button.advance = advance
+        let label = l10n.lang == .zhHans ? "查看下一个 AI 额度来源" : "Show next AI quota source"
+        button.setAccessibilityLabel(label)
+        button.toolTip = label
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: Button, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+}
+
 /// 与仪表盘格子的生命周期一致。界面翻页、倒计时和联网查询分别计时。
 @MainActor
 final class QuotaStore: ObservableObject {
     struct Request: Equatable {
         let context: QuotaContext
         var active: Bool
+
+        var canAdvance: Bool { active && context.preferences.sources.count > 1 }
     }
 
+    private let cache: QuotaRefreshCache
     private let reader: QuotaRouter.Read?
     private let canRead: @MainActor () -> Bool
     private var request: Request?
@@ -96,8 +156,9 @@ final class QuotaStore: ObservableObject {
     private var failures: [QuotaSource: QuotaIssue] = [:]
     @Published private var now = Date()
 
-    init(canRead: @escaping @MainActor () -> Bool = { true },
+    init(cache: QuotaRefreshCache? = nil, canRead: @escaping @MainActor () -> Bool = { true },
          reader: QuotaRouter.Read? = nil) {
+        self.cache = cache ?? QuotaRefreshCache()
         self.canRead = canRead
         self.reader = reader
     }
@@ -114,26 +175,29 @@ final class QuotaStore: ObservableObject {
 
     func configure(_ input: Request) {
         guard input != request else { return }
-        let old = request
+        let old = request?.context
         let prefs = input.context.preferences
-        let previous = old?.context.preferences
-        if input.context.display != old?.context.display || prefs.sources != previous?.sources
-            || prefs.connections != previous?.connections {
+        if input.context.identity != old?.identity || prefs.sources != old?.preferences.sources
+            || prefs.connections != old?.preferences.connections {
             generation = UUID()
             loading = false
-            readings.removeAll()
-            failures.removeAll()
             index = 0
-            nextRefresh = .distantPast
         }
-        if previous?.refreshMinutes != prefs.refreshMinutes { nextRefresh = .distantPast }
         request = input
         ticker?.invalidate()
+        applySnapshot(input.context)
         guard input.active, !prefs.sources.isEmpty else { return }
-        now = Date()
         scheduleRotation()
-        if now >= nextRefresh { refresh() }
+        if now >= nextRefresh { refresh(force: false, at: now) }
         scheduleTick()
+    }
+
+    private func applySnapshot(_ context: QuotaContext) {
+        let snapshot = cache.snapshot(context)
+        readings = snapshot.batch.readings
+        failures = snapshot.batch.issues
+        nextRefresh = snapshot.next
+        now = Date()
     }
 
     // 以最近的翻页或刷新时间为准。手动翻页后从该时刻重新计时，不等待下一个轮询周期。
@@ -155,8 +219,7 @@ final class QuotaStore: ObservableObject {
     }
 
     private func scheduleRotation() {
-        guard let request, !(loading && readings.isEmpty && failures.isEmpty),
-              request.context.preferences.sources.count > 1,
+        guard let request, request.canAdvance, !(loading && readings.isEmpty && failures.isEmpty),
               QuotaPreferences.rotationOptions.contains(request.context.preferences.rotationSeconds) else {
             nextRotation = .distantFuture
             return
@@ -165,8 +228,8 @@ final class QuotaStore: ObservableObject {
     }
 
     func turn(_ delta: Int, at date: Date = Date()) {
-        guard let request, request.active else { return }
-        let count = page(for: request).count
+        guard let request, request.canAdvance else { return }
+        let count = request.context.preferences.sources.count
         let step = delta % count
         if step != 0 { direction = step > 0 ? .forward : .backward }
         index = (index + step + count) % count
@@ -178,50 +241,42 @@ final class QuotaStore: ObservableObject {
     func tick(at date: Date) {
         guard request?.active == true else { return }
         if date >= nextRotation { turn(1, at: date) }
-        if date >= nextRefresh { refresh() }
+        if date >= nextRefresh { refresh(force: false, at: date) }
         if date.timeIntervalSince(now) >= 30 { now = date }
         scheduleTick()
     }
 
     func credentialChanged(_ source: QuotaSource) {
-        guard let prefs = request?.context.preferences else { return }
-        let affected = prefs.sources.filter { $0.provider == source.provider && prefs.access($0) == .direct }
-        guard !affected.isEmpty else { return }
+        guard let context = request?.context,
+              context.preferences.sources.contains(where: { $0.sharesConnection(with: source) }) else { return }
         generation = UUID()
         loading = false
-        for item in affected {
-            readings[item] = nil
-            failures[item] = nil
-        }
-        nextRefresh = .distantPast
-        now = Date()
-        refresh()
+        applySnapshot(context)
+        if nextRotation == .distantFuture { scheduleRotation() }
+        if now >= nextRefresh { refresh(force: false, at: now) }
+        scheduleTick()
     }
 
-    func refresh() {
-        guard let request, request.active, !loading, canRead() else { return }
-        let prefs = request.context.preferences
-        guard !prefs.sources.isEmpty else { return }
-        // 初次查询耗时不占用首页的阅读时间。后续刷新保留当前翻页节奏。
+    // 只有用户选择「立即刷新」可跳过间隔，已在查询的来源仍共用同一个任务。
+    func refresh(force: Bool = true, at date: Date = Date()) {
+        guard let request, request.active, !loading, canRead(),
+              !request.context.preferences.sources.isEmpty else { return }
         let initial = readings.isEmpty && failures.isEmpty
         if initial { nextRotation = .distantFuture }
         loading = true
-        now = Date()
+        generation = UUID()
+        now = date
         let id = generation
-        let reader = reader
-        Task { [weak self] in
-            let batch = await Task.detached(priority: .utility) {
-                await QuotaRouter.fetch(prefs, read: reader)
-            }.value
-            guard let self, id == self.generation else { return }
+        Task { [weak self, cache, reader] in
+            guard self?.generation == id else { return }
+            guard self?.request?.active == true, self?.canRead() == true else {
+                self?.loading = false
+                return
+            }
+            await cache.fetch(request.context, at: date, force: force, read: reader)
+            guard let self, id == self.generation, let context = self.request?.context else { return }
             self.loading = false
-            self.failures = batch.issues
-            for (source, issue) in batch.issues where !issue.keepLastReading { self.readings[source] = nil }
-            self.readings.merge(batch.readings) { _, fresh in fresh }
-            let completed = Date()
-            let minutes = self.request?.context.preferences.refreshMinutes ?? 15
-            self.nextRefresh = completed.addingTimeInterval(Double(minutes) * 60)
-            self.now = completed
+            self.applySnapshot(context)
             if initial { self.scheduleRotation() }
             self.scheduleTick()
         }

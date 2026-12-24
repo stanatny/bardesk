@@ -1,25 +1,53 @@
 import Foundation
 
 enum QuotaSource: String, Codable, CaseIterable, Identifiable, Sendable {
-    case codex, kimi, antigravity, antigravityClaude, zhipu, deepseek, openrouter, huggingface
+    case codex, kimi, claude, antigravity, antigravityClaude
+    case copilot, arkCoding, arkAgent, tencent, tencentHY
+    case zhipu, zai, minimax, minimaxGlobal, mimoPlan
+    case deepseek, moonshot, moonshotGlobal, mimo, vercel
+    case openrouter, openrouterBudget, huggingface, tavily, elevenlabs
     var id: String { rawValue }
     var provider: String { self == .antigravityClaude ? "antigravity" : rawValue }
     var title: String {
         switch self {
         case .codex: return "Codex"
         case .kimi: return "Kimi Code"
+        case .claude: return "Claude Code"
+        case .minimax, .minimaxGlobal: return "MiniMax"
         case .antigravity, .antigravityClaude: return "Antigravity"
+        case .copilot: return "GitHub Copilot"
+        case .arkCoding, .arkAgent: return "Ark"
+        case .tencent, .tencentHY: return "TokenHub"
         case .zhipu: return "GLM"
+        case .zai: return "Z.ai"
+        case .moonshot, .moonshotGlobal: return "Moonshot"
+        case .mimoPlan, .mimo: return "MiMo"
+        case .vercel: return "Vercel"
+        case .tavily: return "Tavily"
+        case .elevenlabs: return "ElevenLabs"
         case .deepseek: return "DeepSeek"
-        case .openrouter: return "OpenRouter"
+        case .openrouter, .openrouterBudget: return "OpenRouter"
         case .huggingface: return "Hugging Face"
         }
     }
     var subtitle: String {
         switch self {
+        case .minimax: return "CN"
+        case .minimaxGlobal: return "Global"
         case .antigravity: return "Gemini"
         case .antigravityClaude: return "Claude/GPT"
-        case .deepseek: return "API"
+        case .copilot: return "Premium"
+        case .arkCoding: return "Coding Plan"
+        case .arkAgent: return "Agent Plan"
+        case .tencent: return "Token Plan"
+        case .tencentHY: return "HY Plan"
+        case .zai: return "GLM"
+        case .moonshot: return "CN"
+        case .moonshotGlobal: return "Global"
+        case .mimoPlan: return "Token Plan"
+        case .mimo, .deepseek: return "API"
+        case .vercel: return "AI Gateway"
+        case .openrouterBudget: return "Key"
         case .openrouter: return "Free"
         case .huggingface: return "ZeroGPU"
         default: return "AI"
@@ -40,6 +68,7 @@ struct QuotaMoney: Equatable, Sendable {
     var paid: Decimal? = nil
     var granted: Decimal? = nil
     var available: Bool? = nil
+    var reset: Date? = nil
 }
 
 struct QuotaReading: Equatable, Sendable {
@@ -49,9 +78,11 @@ struct QuotaReading: Equatable, Sendable {
     var week: QuotaWindow? = nil
     var monthTotal: QuotaWindow? = nil
     var monthCode: QuotaWindow? = nil
+    // 服务商计费周期不一定是自然月。例如 MiMo 可以返回年度套餐。
+    var cycle: QuotaWindow? = nil
     var money: QuotaMoney? = nil
     var daily: QuotaWindow? = nil
-    var remaining: Int? = nil // OpenRouter 请求次数或 ZeroGPU 剩余秒数
+    var remaining: Int? = nil // 剩余请求、积分或秒数
     var limit: Int? = nil
 }
 
@@ -63,7 +94,9 @@ struct QuotaPreferences: Hashable, Codable {
     static let rotationOptions = [15, 30, 60]
     static let defaultRotationSeconds = 15
     var rotationSeconds = Self.defaultRotationSeconds
-    var refreshMinutes = 15
+    static let refreshOptions = [1, 5, 15, 30, 60]
+    static let defaultRefreshMinutes = 15
+    var refreshMinutes = Self.defaultRefreshMinutes
     var countdown = false
     var hideMoney = false
     var connections: [QuotaSource: QuotaAccess] = [:]
@@ -84,15 +117,15 @@ extension QuotaPreferences {
         let raw = (try? values.decode([String: String].self, forKey: .periods)) ?? [:]
         for (name, key) in raw {
             if let source = QuotaSource(rawValue: name), let period = QuotaPeriod(rawValue: key),
-               period != .monthly || source == .kimi {
+               period != .monthly || source == .kimi || source.isArk {
                 periods[source] = period
             }
         }
         stackedPeriods = try values.decodeIfPresent(Bool.self, forKey: .stackedPeriods) ?? false
         let rotation = try values.decodeIfPresent(Int.self, forKey: .rotationSeconds) ?? Self.defaultRotationSeconds
         rotationSeconds = Self.rotationOptions.contains(rotation) ? rotation : 0
-        let refresh = try values.decodeIfPresent(Int.self, forKey: .refreshMinutes) ?? 15
-        refreshMinutes = [5, 15, 30, 60].contains(refresh) ? refresh : 15
+        let refresh = try values.decodeIfPresent(Int.self, forKey: .refreshMinutes) ?? Self.defaultRefreshMinutes
+        refreshMinutes = Self.refreshOptions.contains(refresh) ? refresh : Self.defaultRefreshMinutes
         countdown = try values.decodeIfPresent(Bool.self, forKey: .countdown) ?? false
         hideMoney = try values.decodeIfPresent(Bool.self, forKey: .hideMoney) ?? false
         if let modes = try? values.decode([String: QuotaAccess].self, forKey: .connections) {
@@ -161,7 +194,8 @@ struct QuotaPage: Equatable {
                 item.week = nil
             case .both: break
             }
-            let resets = [item.session, item.week, item.monthTotal, item.monthCode, item.daily].compactMap { $0?.reset }
+            var resets = [item.session, item.week, item.monthTotal, item.monthCode, item.cycle, item.daily].compactMap { $0?.reset }
+            if let reset = item.money?.reset { resets.append(reset) }
             if now.timeIntervalSince(item.fetchedAt) > Double(preferences.refreshMinutes) * 120
                 || resets.contains(where: { $0 <= now }) {
                 failed = true
@@ -176,7 +210,7 @@ struct QuotaPage: Equatable {
 extension QuotaReading {
     var hasMonthly: Bool { monthTotal != nil || monthCode != nil }
     var hasLongTerm: Bool { hasMonthly || week != nil }
-    var primaryWindow: QuotaWindow? { monthTotal ?? monthCode ?? week ?? daily ?? session }
+    var primaryWindow: QuotaWindow? { monthTotal ?? monthCode ?? cycle ?? week ?? daily ?? session }
 
     /// 仅合并服务端明确返回的同一重置时刻。缺失时不能拿另一个月窗的时间代填。
     var sharedMonthlyReset: Bool {

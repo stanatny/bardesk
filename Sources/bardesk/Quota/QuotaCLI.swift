@@ -17,7 +17,8 @@ enum QuotaCLI {
 
     static func loginArguments(for source: QuotaSource) -> [String] {
         switch source {
-        case .codex, .kimi, .antigravity, .antigravityClaude: return ["login"]
+        case .arkCoding, .arkAgent: return ["auth", "login", "volc-sso"]
+        case .codex, .kimi, .copilot, .antigravity, .antigravityClaude: return ["login"]
         default: return []
         }
     }
@@ -28,6 +29,9 @@ enum QuotaCLI {
               let executable = QuotaCLILocator.validated(url, for: source) else { throw QuotaIssue.missingCLI }
         switch source {
         case .codex: return [.codex: try codex(executable)]
+        case .tencent, .tencentHY: return [source: try tencent(executable, source: source)]
+        case .arkCoding, .arkAgent: return [source: try ark(executable, source: source)]
+        case .copilot: return [.copilot: try copilot(executable)]
         case .kimi: return [.kimi: try kimi(executable)]
         case .antigravity, .antigravityClaude: return try antigravity(executable)
         default: throw QuotaIssue.unsupported

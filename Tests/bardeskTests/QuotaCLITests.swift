@@ -11,8 +11,13 @@ struct QuotaCLITests {
     @Test("只有登录型来源提供登录命令，密钥型来源不会启动 CLI")
     func authentication() {
         for source in QuotaSource.allCases {
-            #expect(QuotaCLI.loginArguments(for: source) == (source.needsKey ? [] : ["login"]))
-            if source.needsKey { #expect(QuotaCLI.executable(for: source) == nil) }
+            let login = QuotaCLI.loginArguments(for: source)
+            switch source {
+            case .tencent, .tencentHY: #expect(login.isEmpty)
+            case .arkAgent, .arkCoding: #expect(login == ["auth", "login", "volc-sso"])
+            default: #expect(login == (source.command == nil ? [] : ["login"]))
+            }
+            if source.command == nil { #expect(QuotaCLI.executable(for: source) == nil) }
         }
     }
 

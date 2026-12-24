@@ -37,7 +37,7 @@ struct QuotaKeychainTests {
     }
 
     @Test("不同来源按本地服务和账户隔离，移除不存在的条目可重试",
-          arguments: [QuotaSource.zhipu, .deepseek, .openrouter, .huggingface])
+          arguments: QuotaSource.allCases.filter(\.needsKey))
     func isolated(_ source: QuotaSource) throws {
         let fake = Fake()
         let store = QuotaKeychain.Store(backend: fake)

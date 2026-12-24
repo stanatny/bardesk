@@ -31,6 +31,8 @@ struct QuotaTile: View {
                         content(reading, size: geo.size)
                     } else if page.reading != nil {
                         placeholder(zh ? "暂无该周期数据" : "Period unavailable", symbol: "calendar")
+                    } else if page.issue == .waitingForClaude {
+                        placeholder(QuotaIssue.waitingForClaude.message(zh), symbol: "clock")
                     } else if page.loading {
                         placeholder(zh ? "正在查询" : "Checking", symbol: "clock")
                     } else if page.failed {
@@ -90,9 +92,15 @@ struct QuotaTile: View {
         let tight = width < 205
         let stale = page.failed && page.reading != nil
         let subtitle = (!tight && !stale) || source.subtitle != "AI"
-        let compactName = (tight || stale) && (source == .antigravity || source == .antigravityClaude)
+        let compactName: String
+        switch source {
+        case .antigravity, .antigravityClaude: compactName = "AG"
+        case .copilot: compactName = "Copilot"
+        case .huggingface: compactName = "HF"
+        default: compactName = source.title
+        }
         return HStack(alignment: .firstTextBaseline, spacing: tight ? 4 : unit * 0.4) {
-            Text(compactName ? "AG" : source.title)
+            Text(tight || stale ? compactName : source.title)
                 .font(SkinText.zh(max(17, unit * (regular ? 0.88 : 0.96))))
             if subtitle {
                 Text(source.subtitle)
@@ -145,8 +153,11 @@ struct QuotaTile: View {
                    let paid = money.paid, let granted = money.granted,
                    span >= 2, geo.size.width >= 300 {
                     VStack(alignment: .leading, spacing: min(diameter * 0.14, 22)) {
-                        portion(zh ? "充值余额" : "Paid", paid, money.currency, sky, "creditcard")
-                        portion(zh ? "赠送余额" : "Granted", granted, money.currency, Ink.violet, "gift")
+                        let vouchers = reading.source == .moonshot || reading.source == .moonshotGlobal
+                        portion(vouchers ? (zh ? "现金余额" : "Cash") : (zh ? "充值余额" : "Paid"),
+                                paid, money.currency, sky, "creditcard")
+                        portion(vouchers ? (zh ? "代金券" : "Vouchers") : (zh ? "赠送余额" : "Granted"),
+                                granted, money.currency, Ink.violet, "gift")
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -210,12 +221,18 @@ struct QuotaTile: View {
         let text: String
         if let money = reading.money {
             if page.preferences.hideMoney {
-                text = zh ? "余额已隐藏" : "Balance hidden"
+                text = zh ? "金额已隐藏" : "Amount hidden"
+            } else if reading.source == .openrouterBudget {
+                text = zh ? "密钥预算剩余" : "Key budget left"
+            } else if reading.source == .vercel {
+                text = zh ? "团队余额" : "Team balance"
             } else if money.available == false {
                 text = zh ? "账户不可用" : "Unavailable"
             } else {
                 text = zh ? "可用余额" : "Balance"
             }
+        } else if reading.cycle != nil {
+            text = reading.source.isTencent ? (zh ? "套餐总剩余" : "Plan total left") : (zh ? "本期剩余" : "Period left")
         } else if reading.monthTotal != nil {
             text = zh ? "月度总额剩余" : "Monthly total left"
         } else if reading.monthCode != nil {
@@ -302,7 +319,9 @@ struct QuotaTile: View {
 
     private func resetLabel(_ reading: QuotaReading, mini: Bool) -> some View {
         let text: String
-        if reading.money != nil {
+        if let reset = reading.money?.reset {
+            text = resetTime(reset)
+        } else if reading.money != nil || (reading.cycle != nil && reading.cycle?.reset == nil) {
             let time = clock(reading.fetchedAt)
             text = zh ? "\(time) 更新" : "Updated \(time)"
         } else if let window = reading.primaryWindow {
@@ -343,9 +362,9 @@ struct QuotaTile: View {
                     .font(SkinText.zh(max(12, k * 14.5), .medium))
                     .foregroundStyle(label)
                     .frame(width: diameter * 0.68)
-                } else if reading.daily != nil, let remaining = reading.remaining {
+                } else if reading.daily != nil || reading.cycle != nil, let remaining = reading.remaining {
                     VStack(spacing: k * 6) {
-                        Text(reading.source == .huggingface ? (zh ? "秒" : "Seconds") : (zh ? "请求次数" : "Requests"))
+                        Text(reading.source.countUnit(zh))
                             .font(SkinText.zh(k * 15))
                             .foregroundStyle(label)
                         Text("\(remaining)").font(number(k * 34)).foregroundStyle(color)
@@ -353,7 +372,7 @@ struct QuotaTile: View {
                             Text("/ \(limit)").font(SkinText.caption(k * 15)).foregroundStyle(label)
                         }
                     }
-                    .frame(width: diameter * 0.66)
+                    .frame(width: diameter * 0.59)
                 } else {
                     VStack(spacing: 10 * k) {
                         Image(systemName: split ? (short ? "clock" : "calendar") : "terminal")
@@ -432,6 +451,7 @@ struct QuotaTile: View {
     }
 
     private func periodLabel(_ reading: QuotaReading) -> String {
+        if reading.cycle != nil { return reading.source.isTencent ? (zh ? "套餐" : "Plan") : (zh ? "本期" : "Period") }
         if reading.hasMonthly { return zh ? "月度" : "Monthly" }
         if reading.week != nil { return zh ? "7 天" : "7 days" }
         if reading.daily != nil { return zh ? "1 天" : "1 day" }
@@ -463,10 +483,14 @@ struct QuotaTile: View {
     private func resetText(_ window: QuotaWindow, brief: Bool = false, split: Bool = false) -> String {
         if window.inactive { return zh ? "未触发" : "Inactive" }
         guard let date = window.reset else { return zh ? "重置时间未知" : "No reset time" }
+        return resetTime(date, brief: brief, split: split, periodEnd: page.source == .mimoPlan)
+    }
+
+    private func resetTime(_ date: Date, brief: Bool = false, split: Bool = false, periodEnd: Bool = false) -> String {
         let seconds = date.timeIntervalSince(page.now)
         if seconds <= 0 { return zh ? "待刷新" : "Awaiting refresh" }
         if page.preferences.countdown {
-            let minutes = Int(ceil(seconds / 60))
+            guard let minutes = Int(exactly: ceil(seconds / 60)) else { return "—" }
             let remaining: String
             if minutes >= 1440 {
                 remaining = "\(minutes / 1440)d \(minutes / 60 % 24)h"
@@ -475,11 +499,12 @@ struct QuotaTile: View {
             } else {
                 remaining = "\(minutes)m"
             }
+            if periodEnd { return zh ? "\(remaining) 后结束" : "Ends in \(remaining)" }
             return zh ? "\(remaining) 后重置" : "In \(remaining)"
         }
         let calendar = Calendar.autoupdatingCurrent
         let time = clock(date)
-        let reset = zh ? "\(time) 重置" : "Reset \(time)"
+        let reset = periodEnd ? (zh ? "\(time) 结束" : "Ends \(time)") : (zh ? "\(time) 重置" : "Reset \(time)")
         if calendar.isDate(date, inSameDayAs: page.now) { return reset }
         let components = calendar.dateComponents([.month, .day], from: date)
         let day = String(format: "%02d/%02d", components.month ?? 0, components.day ?? 0)
@@ -490,7 +515,8 @@ struct QuotaTile: View {
             return "\(day) \(time)"
         }
         let separator = split ? "\n" : " "
-        return zh ? "\(day)\(separator)\(reset)" : "Reset \(day)\(separator)\(time)"
+        if zh { return "\(day)\(separator)\(reset)" }
+        return (periodEnd ? "Ends " : "Reset ") + day + separator + time
     }
 }
 

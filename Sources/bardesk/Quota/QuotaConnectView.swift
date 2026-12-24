@@ -13,46 +13,56 @@ struct QuotaConnectView: View {
     }
 
     private var zh: Bool { l10n.lang == .zhHans }
-    private var name: String { source.subtitle == "AI" ? source.title : source.title + " · " + source.subtitle }
+    private var name: String { source.displayName(zh) }
     private var tool: String {
         switch source {
         case .codex: return "Codex CLI"
         case .kimi: return "Kimi Code CLI"
+        case .copilot: return "GitHub Copilot CLI"
+        case .tencent, .tencentHY: return "TCCLI"
+        case .arkCoding, .arkAgent: return "arkcli"
         default: return "Antigravity CLI"
         }
+    }
+    private var ready: Bool {
+        setup.verified || (source == .claude && draft.preferences.access(.claude) == .direct)
     }
     private var keyName: String { source == .huggingface ? "Access Token" : "API Key" }
 
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                if source.needsKey { keySection } else { accountSection }
-                Section {
-                    HStack {
-                        if setup.busy {
-                            ProgressView().controlSize(.small)
-                            Text(zh ? "正在处理…" : "Working…")
-                        } else if let issue = setup.issue {
-                            Label(issue.message(zh), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        } else if setup.verified {
-                            Label(zh ? "已读到额度，返回后保存设置" : "Verified. Save your settings next.", systemImage: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
-                        } else if setup.removed {
-                            Text(zh ? "已从本机钥匙串中移除" : "Removed from Keychain")
-                        } else if setup.launched {
-                            Text(zh ? "完成登录后，点击测试连接" : "Test the connection once signed in")
-                        } else if !source.needsKey && setup.executable == nil {
-                            Text(zh ? "先选择 \(tool) 的位置" : "Locate \(tool) first").foregroundStyle(.secondary)
-                        } else {
-                            Text(zh ? "测试时只查询当前来源" : "Test only this source").foregroundStyle(.secondary)
+                if source == .claude {
+                    ClaudeConnectSection(setup: setup, draft: draft)
+                } else {
+                    if source.needsKey { keySection } else { accountSection }
+                    Section {
+                        HStack {
+                            if setup.busy {
+                                ProgressView().controlSize(.small)
+                                Text(zh ? "正在处理…" : "Working…")
+                            } else if let issue = setup.issue {
+                                Label(issue.message(zh), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            } else if setup.verified {
+                                Label(zh ? "已读到额度，返回后保存设置" : "Verified. Save your settings next.", systemImage: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                            } else if setup.removed {
+                                Text(zh ? "已从本机钥匙串中移除" : "Removed from Keychain")
+                            } else if setup.launched {
+                                Text(zh ? "完成登录后，点击测试连接" : "Test the connection once signed in")
+                            } else if !source.needsKey && setup.executable == nil {
+                                Text(zh ? "先选择 \(tool) 的位置" : "Locate \(tool) first").foregroundStyle(.secondary)
+                            } else {
+                                Text(zh ? "测试时只查询当前来源" : "Test only this source").foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(source.needsKey && (setup.hasInput || !setup.saved) ? (zh ? "验证并保存密钥" : "Verify and save key")
+                                   : (zh ? "测试连接" : "Test connection")) {
+                                Task { await setup.verify(draft) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!setup.canTest)
                         }
-                        Spacer()
-                        Button(source.needsKey && (setup.hasInput || !setup.saved) ? (zh ? "验证并保存密钥" : "Verify and save key")
-                               : (zh ? "测试连接" : "Test connection")) {
-                            Task { await setup.verify(draft) }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!setup.canTest)
                     }
                 }
             }
@@ -63,10 +73,10 @@ struct QuotaConnectView: View {
                 Button(zh ? "返回来源列表" : "Back to sources") { draft.connecting = nil }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                if setup.verified, let next = draft.pending.first {
+                if ready, let next = draft.pending.first {
                     Button(zh ? "连接下一个来源" : "Connect next source") { draft.connecting = next }
                         .keyboardShortcut(.defaultAction)
-                } else if setup.verified {
+                } else if ready {
                     Button(zh ? "完成" : "Done") { draft.connecting = nil }.keyboardShortcut(.defaultAction)
                 }
             }
@@ -78,7 +88,7 @@ struct QuotaConnectView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await setup.inspect() }
         }
-        .alert(zh ? "删除 \(source.title) 的本机密钥？" : "Delete the local \(source.title) key?",
+        .alert(zh ? "删除 \(name) 的本机密钥？" : "Delete the local \(name) key?",
                isPresented: $setup.confirmRemoval) {
             Button(zh ? "删除" : "Delete", role: .destructive) { Task { await setup.remove(draft) } }
             Button(zh ? "取消" : "Cancel", role: .cancel) {}
@@ -115,7 +125,17 @@ struct QuotaConnectView: View {
                     .font(.callout.monospaced()).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if found {
+            if source == .copilot {
+                Text(zh ? "查询个人 Premium 月度剩余额度。请安装支持额度查询的新版 Copilot CLI。" : "Check your monthly Premium allowance with an up-to-date Copilot CLI.")
+            } else if source.isArk {
+                Text(zh ? "只查询所选个人套餐。请使用支持 usage plan 的 arkcli，或在终端完成火山方舟登录。" : "Only the selected personal plan is queried. Use arkcli with usage plan support and sign in first.")
+            }
+            if source.isTencent {
+                Text(zh ? "使用本机 tccli 的默认配置。需有读取个人套餐详情的权限，地域可选广州、新加坡或硅谷。请勿在浮屏输入云密钥。"
+                        : "Use a default tccli profile with personal plan read access in Guangzhou, Singapore or Silicon Valley. Keep cloud credentials in tccli.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Link(zh ? "查看安装和配置说明 ↗" : "Setup guide ↗", destination: source.setupURL)
+            } else if found {
                 HStack {
                     Text(zh ? "已登录可直接测试。首次使用请先在终端登录。" : "Already signed in? Test below. Otherwise sign in via Terminal.")
                         .fixedSize(horizontal: false, vertical: true)
@@ -161,10 +181,26 @@ struct QuotaConnectView: View {
 
     private var keyHint: String {
         switch source {
+        case .minimax:
+            return zh ? "请填写中国站的 M Plan 订阅密钥，仅发送至 api.minimax.cn。普通按量密钥不适用。"
+                      : "Use an M Plan key from China, sent only to api.minimax.cn. Pay-as-you-go keys are not supported."
+        case .minimaxGlobal:
+            return zh ? "请填写国际站的 M Plan 订阅密钥，仅发送至 api.minimax.io。普通按量密钥不适用。"
+                      : "Use a global M Plan key, sent only to api.minimax.io. Pay-as-you-go keys are not supported."
+        case .zai: return zh ? "使用 Z.ai 国际站 GLM Coding Plan 密钥，仅发送到 api.z.ai。" : "Use a global GLM Coding Plan key for api.z.ai."
+        case .moonshot: return zh ? "使用 Moonshot 中国站 API Key 查询人民币余额，独立于 Kimi Code。" : "Check your Moonshot China API balance in CNY, separate from Kimi Code."
+        case .moonshotGlobal: return zh ? "使用 Moonshot 国际站 API Key 查询美元余额，独立于 Kimi Code。" : "Check your Moonshot global API balance in USD, separate from Kimi Code."
+        case .mimoPlan: return zh ? "使用小米 MiMo 中国站的 tp- 套餐密钥查询本期积分及到期时间。" : "Use a MiMo China Token Plan key (tp-) for credits and the period end."
+        case .mimo: return zh ? "使用小米 MiMo 的 sk- 密钥。可用余额含可用授信，已扣除冻结金额。" : "Use a MiMo API key (sk-). The balance includes available credit and excludes frozen funds."
+        case .vercel: return zh ? "使用 AI Gateway 密钥查询团队的美元余额，不包含 Token Pass。" : "Use an AI Gateway key to check the team balance in USD, excluding Token Pass."
+        case .tavily: return zh ? "使用 Tavily API Key 查询账户套餐剩余积分，不含按量付费。" : "Check your Tavily account’s remaining plan credits, excluding pay-as-you-go."
+        case .elevenlabs: return zh ? "使用有用户信息读取权限的密钥，查询本期字符额度。" : "Use an ElevenLabs key with user read access for remaining characters."
+        case .openrouterBudget: return zh ? "使用已设置消费上限的普通 API Key。只显示该密钥的剩余预算，账户余额请到官网查看。" : "Use a capped key for its remaining budget. See OpenRouter for the account balance."
         case .zhipu: return zh ? "使用智谱国内版个人 Coding Plan 的 API Key 查询订阅额度。" : "Use a mainland China GLM personal Coding Plan key."
         case .deepseek: return zh ? "使用 DeepSeek 开放平台的 API Key 查询账户余额。" : "Use a DeepSeek platform API key to check your balance."
         case .openrouter: return zh ? "使用普通 API Key 查询免费模型的每日剩余次数。" : "Use a regular API key for daily free model requests."
-        default: return zh ? "使用个人访问令牌查询 ZeroGPU 剩余秒数。" : "Use a personal access token for ZeroGPU seconds left."
+        case .huggingface: return zh ? "使用个人访问令牌查询 ZeroGPU 剩余秒数。" : "Use a personal access token for ZeroGPU seconds left."
+        default: return ""
         }
     }
 

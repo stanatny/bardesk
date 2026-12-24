@@ -48,10 +48,7 @@ enum QuotaKeychain {
         let backend: any Backend
 
         private func item(_ source: QuotaSource) throws -> Attributes {
-            switch source {
-            case .zhipu, .deepseek, .openrouter, .huggingface: break
-            default: throw QuotaIssue.invalidKey
-            }
+            guard source.needsKey else { throw QuotaIssue.invalidKey }
             // ad-hoc 签名无共享访问组，使用 macOS 本地钥匙串。服务名跨版本保持一致。
             return [
                 kSecClass as String: kSecClassGenericPassword,
@@ -99,7 +96,7 @@ enum QuotaKeychain {
             let query = try item(source)
             let data = Data(try validated(key).utf8)
             var attributes = query
-            attributes[kSecAttrLabel as String] = "bardesk · \(source.title)"
+            attributes[kSecAttrLabel as String] = "bardesk · \(source.displayName(false))"
             attributes[kSecValueData as String] = data
             var status = backend.add(attributes)
             if status == errSecDuplicateItem {

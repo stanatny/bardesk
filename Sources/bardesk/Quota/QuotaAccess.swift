@@ -10,32 +10,45 @@ enum QuotaAccess: String, Codable, Sendable {
 }
 
 extension QuotaSource {
-    var needsKey: Bool {
-        switch self {
-        case .codex, .kimi, .antigravity, .antigravityClaude: return false
-        case .zhipu, .deepseek, .openrouter, .huggingface: return true
-        }
-    }
+    var needsKey: Bool { category != .account }
 
     var setupURL: URL {
         switch self {
         case .codex: return URL(string: "https://developers.openai.com/codex/cli/")!
         case .kimi: return URL(string: "https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started.html")!
         case .antigravity, .antigravityClaude: return URL(string: "https://antigravity.google/download/")!
+        case .claude: return URL(string: "https://code.claude.com/docs/en/statusline")!
+        case .minimax: return URL(string: "https://platform.minimax.cn/console/plan")!
+        case .minimaxGlobal: return URL(string: "https://platform.minimax.io/console/plan")!
         case .zhipu: return URL(string: "https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys")!
         case .deepseek: return URL(string: "https://platform.deepseek.com/api_keys")!
-        case .openrouter: return URL(string: "https://openrouter.ai/settings/keys")!
+        case .tencent, .tencentHY: return URL(string: "https://cloud.tencent.com/document/product/440/34012")!
+        case .arkCoding, .arkAgent: return URL(string: "https://github.com/volcengine/ark-cli")!
+        case .copilot: return URL(string: "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli")!
+        case .zai: return URL(string: "https://z.ai/manage-apikey/apikey-list")!
+        case .moonshot: return URL(string: "https://platform.kimi.com/console/api-keys")!
+        case .moonshotGlobal: return URL(string: "https://platform.kimi.ai/console/api-keys")!
+        case .mimoPlan: return URL(string: "https://mimo.mi.com/platform/console/plan-manage")!
+        case .mimo: return URL(string: "https://mimo.mi.com/platform/console/api-keys")!
+        case .vercel: return URL(string: "https://vercel.com/d?title=AI+Gateway+API+Keys&to=%2F%5Bteam%5D%2F~%2Fai-gateway%2Fapi-keys%3FshowCreateKeyModal%3Dtrue")!
+        case .tavily: return URL(string: "https://app.tavily.com/")!
+        case .elevenlabs: return URL(string: "https://elevenlabs.io/app/developers/api-keys")!
+        case .openrouter, .openrouterBudget: return URL(string: "https://openrouter.ai/settings/keys")!
         case .huggingface: return URL(string: "https://huggingface.co/settings/tokens")!
         }
     }
 }
 
 enum QuotaIssue: Error, Equatable, Sendable {
-    case unconfigured, missingKey, invalidKey, keychain, missingCLI, invalidCLI, signIn, network, unavailable
-    case invalidResponse, timeout, unsupported, rateLimited, forbidden, loginFailed
+    case noQuota, cliConfig, noBudget, unconfigured, missingKey, invalidKey, keychain, missingCLI, invalidCLI, signIn, network, unavailable
+    case invalidResponse, timeout, unsupported, rateLimited, forbidden, loginFailed, waitingForClaude
 
     func message(_ zh: Bool) -> String {
         switch self {
+        case .noQuota: return zh ? "该账号没有可显示的额度" : "No applicable quota"
+        case .cliConfig: return zh ? "请检查命令行工具配置" : "Check your CLI configuration"
+        case .noBudget: return zh ? "此密钥未设置预算上限" : "No spending limit on this key"
+        case .waitingForClaude: return zh ? "等待 Claude Code 更新" : "Waiting for Claude Code"
         case .unconfigured: return zh ? "请在设置中连接来源" : "Connect in Settings"
         case .missingKey: return zh ? "请在设置中填写密钥" : "Add a key in Settings"
         case .invalidKey: return zh ? "请检查密钥是否有效" : "Check your key"
@@ -107,6 +120,7 @@ enum QuotaRouter {
 
     static func query(_ source: QuotaSource, candidate: String? = nil,
                       verifying: Bool = false, cli: URL? = nil) async throws -> [QuotaSource: QuotaReading] {
+        if source == .claude { return [.claude: try QuotaClaude().read()] }
         guard source.needsKey else { return try QuotaCLI.read(source, using: cli) }
         let key = try candidate ?? (verifying ? QuotaKeychain.readForVerification(source) : QuotaKeychain.read(source))
         guard let key else { throw QuotaIssue.missingKey }

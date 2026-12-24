@@ -4,6 +4,12 @@
 
 ## 当前阶段
 
+- **单击翻页与额度查询间隔，开发版未发布**　见 D-085 和[操作说明](docs/AI额度表盘.md)。297 项测试及 Release 构建通过。隔离窗口验证失焦首击、单格、双格留白、末页循环、快速连点与防误触。模拟查询验证连续翻页 100 次不新增请求，同屏换肤重建时合并请求，换密钥后丢弃旧结果。记录在 `.local/quota-click/`。实体副屏验收见 Q62。
+
+- **新增 14 个额度来源，开发版未发布**　D-084 将可选来源扩至 25 项，另设 12 个官网入口。见[接入说明和模拟预览](docs/AI额度表盘.md)。288 项测试与 Release 构建通过，隔离渲染记录在 `.local/new-quota/`。新来源未用真实账号验收，见 Q65。
+
+- **Claude Code 和 MiniMax，开发版未发布**　见[接入说明](docs/AI额度表盘.md)。Claude Code 使用可撤销的官方状态栏同步。MiniMax 中国站和国际站各用独立的订阅密钥。265 项测试和 Release 构建通过。隔离目录验证了原生入口、状态栏注册与撤销、自定义配置保护、无读数等待、分区授权和模拟表盘。记录在 `.local/claude-mm/`。未改动日常配置。真实订阅验证见 Q64。
+
 - **Alpha.4 已发布**　按 D-082 从 feat/ai-quota-dials 的 `f13617f4` 发布 [v0.2.4-alpha.4](https://github.com/stanatny/bardesk/releases/tag/v0.2.4-alpha.4)。[GitHub Actions](https://github.com/stanatny/bardesk/actions/runs/51503006231) 通过。已回收公开四文件，核对 SHA-256、签名、版本、修订、图标、两包内容与原生启动。本地与 CI 的 Swift 资源包目录层级不同，核对后 55 个资源的内容和权限一致。正式 Latest v0.2.3 与 main 保持不变。
 - **升级验收**　Alpha.3 隔离副本从公开目录发现 Alpha.4，下载、安装、重启后复查已最新。来源顺序、双格、Codex 和 Kimi 周偏好、30 秒翻页和隐私选项保留，未新增直连授权。备用目录 `3022f0e3` 经 Atom 和固定提交核对，受控 403 下仍找到 Alpha.4。正式 0.2.3 实包显示已是最新。记录在 `.local/channel-024-4/`。
 

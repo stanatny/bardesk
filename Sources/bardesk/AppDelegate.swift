@@ -1471,12 +1471,15 @@ struct DashboardRoot: View {
                 customImage: profile.customImage,
                 presetTitle: profile.preset?.title(table)
             )
-            .environment(\.quotaContext, QuotaContext(display: id, preferences: profile.quota))
+            .environment(\.quotaContext, QuotaContext(display: id, displayUUID: binder.target?.displayUUID,
+                                                      preferences: profile.quota))
+            .environment(\.quotaClickEnabled, binder.unlockedDisplayID == nil)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {
                 if radius > 0 {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                        .allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .top) {

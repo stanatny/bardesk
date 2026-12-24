@@ -980,9 +980,9 @@ struct MatrixSkinPage: View {
         Group {
             if placement.widget == .aiQuota {
                 // 与相邻组件共用标题线和读数基线，双表仍由一个来源标题统领。
-                QuotaHost(span: placement.span, unit: unit, regular: isRegular, matrix: true)
-                    .frame(maxHeight: stageHeight + readoutHeight + axisSize * 1.2 + unit * (isRegular ? 5 : 3.7))
-                    .frame(maxHeight: .infinity)
+                let height = stageHeight + readoutHeight + axisSize * 1.2 + unit * (isRegular ? 5 : 3.7)
+                QuotaHost(span: placement.span, unit: unit, regular: isRegular, matrix: true,
+                          contentMaxHeight: height)
             } else {
                 matrixCellMetrics(placement)
             }

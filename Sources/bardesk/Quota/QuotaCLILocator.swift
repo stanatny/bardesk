@@ -5,6 +5,9 @@ extension QuotaSource {
         switch self {
         case .codex: return "codex"
         case .kimi: return "kimi"
+        case .copilot: return "copilot"
+        case .tencent, .tencentHY: return "tccli"
+        case .arkCoding, .arkAgent: return "arkcli"
         case .antigravity, .antigravityClaude: return "agy"
         default: return nil
         }
@@ -69,6 +72,8 @@ struct QuotaCLILocator {
         switch source {
         case .codex:
             bins.append(".codex/packages/standalone/current/bin")
+        case .copilot, .tencent, .tencentHY: break
+        case .arkCoding, .arkAgent: bins += [".local/share/arkcli/bin", ".local/share/arkcli-npm/volc/bin"]
         case .kimi: bins.append(".kimi-code/bin")
         case .antigravity, .antigravityClaude: bins.append(".antigravity/bin")
         default: return nil
@@ -88,12 +93,13 @@ struct QuotaCLILocator {
             if let url = find(in: home.appendingPathComponent(bin)) { return url }
         }
 
-        let roots = [
+        var roots = [
             (".nvm/versions/node", "bin"), (".config/nvm/versions/node", "bin"),
             ("Library/Application Support/fnm/node-versions", "installation/bin"),
             (".local/share/fnm/node-versions", "installation/bin"),
             (".local/share/mise/installs/node", "bin"), (".asdf/installs/nodejs", "bin")
         ]
+        if source.isTencent { roots.append(("Library/Python", "bin")) }
         for (root, bin) in roots {
             let base = home.appendingPathComponent(root)
             guard let versions = try? FileManager.default.contentsOfDirectory(atPath: base.path) else { continue }
