@@ -65,16 +65,55 @@ struct QuotaCLITests {
         #expect(reading.session?.percent == 87.5)
         #expect(reading.session?.reset?.timeIntervalSince1970 == 1_798_027_994.5)
         #expect(reading.week == nil)
+        #expect(reading.monthTotal == QuotaWindow(percent: 25))
+        #expect(reading.monthCode == nil)
         let weekly = try QuotaCLI.decodeKimi(object("""
             {"kind":"ok","quota":{"usages":{"limit7d":{"usedRatio":0.25,"resetAt":"2026-12-23T12:13:14Z"}}}}
             """))
         #expect(weekly.session == nil)
         #expect(weekly.week?.percent == 75)
         #expect(weekly.week?.reset?.timeIntervalSince1970 == 1_798_027_994)
+        #expect(weekly.monthTotal == nil && weekly.monthCode == nil)
         #expect(throws: QuotaIssue.signIn) { try QuotaCLI.decodeKimi(["kind": "error", "status": 401]) }
         #expect(throws: QuotaIssue.rateLimited) { try QuotaCLI.decodeKimi(["kind": "error", "status": 429]) }
         #expect(throws: QuotaIssue.invalidResponse) { try QuotaCLI.kimiEnvelope(["code": false, "data": [:]]) }
         #expect(throws: QuotaIssue.invalidResponse) { try QuotaCLI.decodeKimi(["kind": "ok"]) }
+    }
+
+    @Test("Kimi 保留 5 小时、月度总额和月度代码的独立读数与重置时刻")
+    func kimiMonthlyWindows() throws {
+        let reading = try QuotaCLI.decodeKimi(object("""
+            {"kind":"ok","quota":{"usages":{
+              "limit5h":{"usedRatio":0},
+              "monthTotal":{"usedRatio":0.375,"resetAt":"2026-12-23T12:13:14Z"},
+              "monthCode":{"usedRatio":0.125,"resetAt":"2026-12-23T13:13:14.500Z"}
+            }}}
+            """))
+        #expect(reading.session?.percent == 100)
+        #expect(reading.week == nil)
+        #expect(reading.monthTotal?.percent == 62.5)
+        #expect(reading.monthCode?.percent == 87.5)
+        #expect(reading.monthTotal?.reset?.timeIntervalSince1970 == 1_798_027_994)
+        #expect(reading.monthCode?.reset?.timeIntervalSince1970 == 1_798_031_594.5)
+    }
+
+    @Test("Kimi 仅返回一个有效月窗时也能读取，全部无效才报错")
+    func kimiPartialMonths() throws {
+        let total = try QuotaCLI.decodeKimi(object("""
+            {"kind":"ok","quota":{"usages":{"monthTotal":{"usedRatio":1},"monthCode":{"usedRatio":false}}}}
+            """))
+        #expect(total.monthTotal == QuotaWindow(percent: 0))
+        #expect(total.monthCode == nil)
+        let code = try QuotaCLI.decodeKimi(object("""
+            {"kind":"ok","quota":{"usages":{"monthCode":{"usedRatio":0.25,"resetAt":"invalid"}}}}
+            """))
+        #expect(code.monthCode == QuotaWindow(percent: 75))
+        #expect(code.monthTotal == nil)
+        #expect(throws: QuotaIssue.invalidResponse) {
+            try QuotaCLI.decodeKimi(object("""
+                {"kind":"ok","quota":{"usages":{"monthTotal":{"usedRatio":-1},"monthCode":null}}}
+                """))
+        }
     }
 
     @Test("Antigravity 一次读取两组，未触发的额度与未知重置分开")

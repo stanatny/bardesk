@@ -54,19 +54,22 @@ struct QuotaTile: View {
 
     @ViewBuilder private func content(_ reading: QuotaReading, size: CGSize) -> some View {
         let spacing = unit * (regular ? 0.32 : 0.35)
-        if size.height < digits * 1.12 + caption + unit * 2.2 + 120 || size.width < 132 {
+        let codeLines = reading.monthTotal != nil && reading.monthCode != nil ? (reading.sharedMonthlyReset ? 1 : 2) : 0
+        let extraWeekLines = reading.hasMonthly && reading.week != nil ? 2 : 0
+        let detailHeight = CGFloat(codeLines + extraWeekLines) * (caption * 1.2 + 4)
+        if size.height < digits * 1.12 + caption + unit * 2.2 + 120 + detailHeight || size.width < 132 {
             shortRows(reading)
         } else if let periods = reading.separatePeriods, span == 2 && size.width >= 300 {
             HStack(spacing: 0) {
                 VStack(spacing: spacing) { column(periods.session, split: true) }
-                VStack(spacing: spacing) { column(periods.week, split: true) }
+                VStack(spacing: spacing) { column(periods.longTerm, split: true) }
             }
             .overlay { divider(horizontal: false) }
         } else if let periods = reading.separatePeriods, span == 1 && page.preferences.stackedPeriods
-                    && size.width >= 195 && size.height >= 315 {
+                    && size.width >= 195 && size.height >= max(315, 245 + 2 * detailHeight) {
             VStack(spacing: 0) {
                 mini(periods.session)
-                mini(periods.week)
+                mini(periods.longTerm)
             }
             .overlay { divider(horizontal: true) }
         } else {
@@ -156,7 +159,7 @@ struct QuotaTile: View {
             .overlay(alignment: .top) {
                 title(reading).offset(y: -20)
             }
-        footer(reading, mini: false)
+        footer(reading, mini: false, split: split)
     }
 
     private func mini(_ reading: QuotaReading) -> some View {
@@ -179,14 +182,19 @@ struct QuotaTile: View {
     /// 行高不足时先保留每个周期的读数与重置时间，避免压缩表盘后文字相互覆盖。
     private func shortRows(_ reading: QuotaReading) -> some View {
         VStack(spacing: 2) {
-            if let session = reading.session, reading.week != nil {
+            if let session = reading.session, reading.hasLongTerm {
                 Text("5h  \(percent(session))%  \(resetText(session, brief: true))")
                     .font(SkinText.zh(13, .medium))
                     .foregroundStyle(tone(session, short: true))
             }
-            HStack(spacing: 3) {
-                title(reading)
-                value(reading, size: 20, mini: true)
+            if reading.hasMonthly, let window = reading.primaryWindow {
+                let name = reading.monthTotal != nil ? (zh ? "月度总额" : "Monthly total") : (zh ? "月度代码" : "Monthly code")
+                detail(name, window, showReset: false, mini: true)
+            } else {
+                HStack(spacing: 3) {
+                    title(reading)
+                    value(reading, size: 20, mini: true)
+                }
             }
             footer(reading, mini: false)
         }
@@ -208,6 +216,10 @@ struct QuotaTile: View {
             } else {
                 text = zh ? "可用余额" : "Balance"
             }
+        } else if reading.monthTotal != nil {
+            text = zh ? "月度总额剩余" : "Monthly total left"
+        } else if reading.monthCode != nil {
+            text = zh ? "月度代码剩余" : "Monthly code left"
         } else if reading.week != nil {
             text = zh ? "周额度剩余" : "Weekly left"
         } else if reading.daily != nil {
@@ -230,7 +242,7 @@ struct QuotaTile: View {
         } else if let window = reading.primaryWindow {
             text = percent(window, prefix: false)
             suffix = "%"
-            color = tone(window, short: reading.week == nil && reading.session != nil)
+            color = tone(window, short: !reading.hasLongTerm && reading.session != nil)
         } else {
             text = "—"
             suffix = ""
@@ -252,7 +264,43 @@ struct QuotaTile: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func footer(_ reading: QuotaReading, mini: Bool) -> some View {
+    private func footer(_ reading: QuotaReading, mini: Bool, split: Bool = false) -> some View {
+        // 双格左侧预留同高的位置，让两个表盘、主读数、重置时刻分别对齐。
+        let detailSource = split ? page.reading ?? reading : reading
+        return VStack(spacing: 3) {
+            if !detailSource.sharedMonthlyReset { resetLabel(reading, mini: mini) }
+            if detailSource.hasMonthly {
+                if detailSource.monthTotal != nil, let code = detailSource.monthCode {
+                    detail(zh ? "月度代码" : "Monthly code", code, showReset: !detailSource.sharedMonthlyReset, mini: mini)
+                        .opacity(reading.hasMonthly ? 1 : 0)
+                        .accessibilityHidden(!reading.hasMonthly)
+                }
+                if detailSource.sharedMonthlyReset { resetLabel(reading, mini: mini) }
+                if let week = detailSource.week {
+                    detail(zh ? "周额度" : "Weekly", week, showReset: true, mini: mini)
+                        .opacity(reading.hasMonthly ? 1 : 0)
+                        .accessibilityHidden(!reading.hasMonthly)
+                }
+            }
+        }
+    }
+
+    private func detail(_ name: String, _ window: QuotaWindow, showReset: Bool, mini: Bool) -> some View {
+        VStack(spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(name)
+                Text("\(percent(window))%").fontWeight(.semibold).foregroundStyle(tone(window, short: false))
+            }
+            if showReset { Text(resetText(window, brief: mini)) }
+        }
+        .font(SkinText.zh(mini ? 13 : max(14, caption), .medium))
+        .monospacedDigit()
+        .foregroundStyle(label)
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func resetLabel(_ reading: QuotaReading, mini: Bool) -> some View {
         let text: String
         if reading.money != nil {
             let time = clock(reading.fetchedAt)
@@ -281,7 +329,7 @@ struct QuotaTile: View {
             let color = tone(window, short: short)
             ZStack {
                 dial(window, diameter, color)
-                if short && reading.week != nil {
+                if short && reading.hasLongTerm {
                     VStack(spacing: diameter < 125 ? 1.5 : 5 * k) {
                         Text(zh ? "5 小时剩余" : "5h left")
                         HStack(alignment: .firstTextBaseline, spacing: 3 * k) {
@@ -384,6 +432,7 @@ struct QuotaTile: View {
     }
 
     private func periodLabel(_ reading: QuotaReading) -> String {
+        if reading.hasMonthly { return zh ? "月度" : "Monthly" }
         if reading.week != nil { return zh ? "7 天" : "7 days" }
         if reading.daily != nil { return zh ? "1 天" : "1 day" }
         return zh ? "5 小时" : "5 hours"
@@ -443,10 +492,6 @@ struct QuotaTile: View {
         let separator = split ? "\n" : " "
         return zh ? "\(day)\(separator)\(reset)" : "Reset \(day)\(separator)\(time)"
     }
-}
-
-private extension QuotaReading {
-    var primaryWindow: QuotaWindow? { week ?? daily ?? session }
 }
 
 private struct QuotaTicks: Shape {

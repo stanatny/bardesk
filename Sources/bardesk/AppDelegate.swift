@@ -57,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         NSApp.setActivationPolicy(.accessory)   // 菜单栏应用，不显示 Dock 图标
+        NSApp.mainMenu = Self.editingMenu(l10n)
         setupWindow()
         setupStatusItem()
         setupHotkey()
@@ -188,6 +189,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var hostingRoot: NSHostingView<AnyView>?
+
+    /// 菜单栏应用没有默认的「编辑」菜单。将快捷键交给当前第一响应者，
+    /// 让系统安全输入框自行处理粘贴和选择，浮屏不直接读取剪贴板。
+    static func editingMenu(_ table: L10nTable) -> NSMenu {
+        let zh = table.lang == .zhHans
+        let menu = NSMenu()
+        menu.addItem(withTitle: "bardesk", action: nil, keyEquivalent: "").submenu = NSMenu(title: "bardesk")
+        let edit = NSMenu(title: zh ? "编辑" : "Edit")
+        edit.addItem(withTitle: zh ? "粘贴" : "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: zh ? "全选" : "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        menu.addItem(withTitle: edit.title, action: nil, keyEquivalent: "").submenu = edit
+        return menu
+    }
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -743,6 +757,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
+                NSApp.mainMenu = Self.editingMenu(self.l10n)
                 self.picker?.table = self.l10n
                 self.picker?.refreshTitle()
                 self.prefsWindow?.title = self.l10n.t(.prefsWindowTitle)

@@ -140,8 +140,8 @@ struct QuotaSettings: View {
                 .frame(width: 126)
                 Spacer()
                 if draft.span == 1 {
-                    Text(zh ? "双周期" : "Periods")
-                    Picker(zh ? "双周期" : "Periods", selection: $draft.preferences.stackedPeriods) {
+                    Text(zh ? "多周期" : "Periods")
+                    Picker(zh ? "多周期" : "Periods", selection: $draft.preferences.stackedPeriods) {
                         Text(zh ? "合并" : "Combined").tag(false)
                         Text(zh ? "上下排列" : "Stacked").tag(true)
                     }
@@ -149,7 +149,7 @@ struct QuotaSettings: View {
                     .pickerStyle(.segmented)
                     .frame(width: 170)
                 } else if grid.columns > 1 {
-                    Text(zh ? "双周期时，左侧 5 小时，右侧周额度" : "5 hours on the left, weekly on the right")
+                    Text(zh ? "左侧 5 小时，右侧月度或周额度" : "5h on the left, monthly or weekly on the right")
                         .foregroundStyle(.secondary)
                         .font(.callout)
                 }
@@ -171,7 +171,7 @@ struct QuotaSettings: View {
             if grid.columns < draft.span && !sources.isEmpty {
                 Text(zh ? "当前网格只有一列，将按一格显示。" : "This grid has one column, so the widget will use one cell.")
             } else if draft.span == 1 && draft.preferences.stackedPeriods {
-                Text(zh ? "高度不足时，两个周期会合并到同一表盘。" : "Both periods share one dial when height is limited.")
+                Text(zh ? "高度不足时，各周期会合并显示。" : "Periods share one dial when height is limited.")
             }
         }
     }
@@ -283,6 +283,9 @@ struct QuotaSettings: View {
             if sources.isEmpty {
                 Text(zh ? "仅在本屏显示你选择的来源。移除全部来源并保存将停用组件。"
                         : "Selections apply to this display only. Remove all sources and save to turn the widget off.")
+            } else if sources.contains(.kimi) {
+                Text(zh ? "Kimi 的「全部额度」会显示账号提供的 5 小时、月度总额和月度代码。"
+                        : "Select “All periods” for Kimi’s 5-hour, monthly total and monthly code readings when available.")
             }
         }
     }
@@ -302,9 +305,18 @@ struct QuotaSettings: View {
                 get: { draft.preferences.periods[source] ?? .both },
                 set: { draft.preferences.periods[source] = $0 }
             )) {
-                Text(zh ? "5 小时和周额度" : "5 hours + week").tag(QuotaPeriod.both)
-                Text(zh ? "5 小时" : "5 hours").tag(QuotaPeriod.session)
-                Text(zh ? "周额度" : "Weekly").tag(QuotaPeriod.week)
+                if source == .kimi {
+                    Text(zh ? "全部额度" : "All periods").tag(QuotaPeriod.both)
+                    Text(zh ? "5 小时" : "5 hours").tag(QuotaPeriod.session)
+                    Text(zh ? "月度总额和代码" : "Monthly").tag(QuotaPeriod.monthly)
+                    if draft.preferences.periods[source] == .week {
+                        Text(zh ? "周额度优先" : "Prefer weekly").tag(QuotaPeriod.week)
+                    }
+                } else {
+                    Text(zh ? "5 小时和周额度" : "5 hours + week").tag(QuotaPeriod.both)
+                    Text(zh ? "5 小时" : "5 hours").tag(QuotaPeriod.session)
+                    Text(zh ? "周额度" : "Weekly").tag(QuotaPeriod.week)
+                }
             }
             .labelsHidden()
             .frame(width: 144)

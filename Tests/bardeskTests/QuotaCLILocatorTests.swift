@@ -45,6 +45,26 @@ final class QuotaCLILocatorTests {
         #expect(locator.locate(.codex, custom: nil)?.path == preferred.path)
     }
 
+    @Test("自装 Node 目录的 npm 入口可以自动识别，并通过同目录的 Node 启动")
+    func localNodeCodex() throws {
+        let node = try file("local/node/bin/node", "#!/bin/sh\nprintf 'mock-node %s' \"$2\"\n")
+        let cli = node.deletingLastPathComponent().appendingPathComponent("codex")
+        try file("local/node/lib/node_modules/@openai/codex/bin/codex.js", "#!/usr/bin/env node\n")
+        try FileManager.default.createSymbolicLink(
+            atPath: cli.path, withDestinationPath: "../lib/node_modules/@openai/codex/bin/codex.js")
+        let located = try #require(locator.locate(.codex, custom: nil))
+        #expect(located.path == cli.path)
+        let process = try QuotaCLIProcess(located, arguments: ["app-server"], timeout: 3)
+        defer { process.stop() }
+        let result = try process.finish()
+        #expect(result.status == 0)
+        #expect(String(decoding: result.data, as: UTF8.self) == "mock-node app-server")
+
+        let previous = try file(".nvm/versions/node/v22.10.0/bin/codex")
+        #expect(locator.locate(.codex, custom: nil)?.path == previous.path)
+        #expect(locator.locate(.codex, custom: cli)?.path == cli.path)
+    }
+
     @Test("识别 fnm 的 installation 子目录")
     func fnm() throws {
         let cli = try file("Library/Application Support/fnm/node-versions/v24.1.0/installation/bin/codex")

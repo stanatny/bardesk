@@ -1,15 +1,19 @@
 # HANDOFF.md — 当前交接快照
 
-更新于 2026-12-23。正式 Latest 为 v0.2.3。最近公开的 Alpha 为 v0.2.4-alpha.3。
+更新于 2026-12-24。正式 Latest 为 v0.2.3。最近公开的 Alpha 为 v0.2.4-alpha.3。
 
 ## 当前阶段
+
+- **Codex 检测与密钥粘贴，开发版未发布**　已补查用户主目录下的 `local/node/bin`，用 npm 相对软链接和同目录 Node 验证启动，保留原查找顺序。四个密钥输入框已用隔离剪贴板和模拟密钥验证 ⌘V、⌘A 和替换。250 项测试与 Release 构建通过，记录在 `.local/cli-local-node/` 和 `.local/quota-input/`。反馈设备实测仍待确认，见 Q63。
+
+- **Kimi 三项额度，开发版未发布**　按 D-081 调整[额度表盘](docs/AI额度表盘.md)，保留单来源一页及旧周偏好。248 项测试和 Release 构建通过。本机直连已核对三项读数、两套皮肤、一格合并、上下排列和双格布局，另验证窄屏和重置时间不同的情况。真实预览仅保留在忽略目录 `.local/kimi-audit/`，文档示例用合成数据。
 
 - **Alpha.3 已发布**　按 D-080 从 feat/ai-quota-dials 的 `fcaf18d0` 发布 [v0.2.4-alpha.3](https://github.com/stanatny/bardesk/releases/tag/v0.2.4-alpha.3)。[GitHub Actions](https://github.com/stanatny/bardesk/actions/runs/51339630553) 构建和上传成功。242 项测试、公开四文件回收、签名、资源与原生启动通过。公开包未发现旧查询工具或调用路径。main 和正式 Latest v0.2.3 未变。
 - **升级验收**　备用目录提交 `e7c4473c`。本机匿名 API 返回 403，Alpha.2 隔离副本通过真实备用目录下载、安装及重启到 Alpha.3，复查已是最新。保留来源顺序、双格、周期及隐私设置，未新增直连授权。Alpha.2 手动检查另用公开列表回放，受控 403 另测备用目录。正式版 0.2.3 实包检查为已最新。记录在 `.local/channel-024-3/`。
 
 - **Alpha.3 额度接入**　按 D-079，仅保留官方账号登录与密钥验证。旧来源未明确授权直连时保留顺序和显示偏好，等待用户连接。242 项测试通过，含旧配置迁移和同一服务两个模型组的授权隔离。独立设置域复验 Codex 直连及跨进程恢复，并核对中英文设置截图。已校验本地 Release 签名并扫描包内 59 个文件，未发现旧接入名称、调用路径或采集程序。证据在 `.local/quota-direct/`。
 
-- **Alpha.3 直连工具查找修正**　见 D-078 和[接入说明](docs/AI额度表盘.md)。Alpha.2 在隔离 nvm 目录漏检，开发版已能识别。已在独立设置域用本机已登录的 Codex 验证手选、直连读取和跨进程恢复。新设备首次登录及反馈设备的实际安装位置仍待确认，见 Q63。验证记录在 `.local/cli-discovery/`。
+- **Alpha.3 直连工具查找修正**　见 D-078 和[接入说明](docs/AI额度表盘.md)。Alpha.2 在隔离 nvm 目录漏检，开发版已能识别。已在独立设置域用本机已登录的 Codex 验证手选、直连读取和跨进程恢复。新设备首次登录待验证，反馈设备的安装位置已确认，见 Q63。验证记录在 `.local/cli-discovery/`。
 
 - **Alpha.2 公开试用**　[v0.2.4-alpha.2](https://github.com/stanatny/bardesk/releases/tag/v0.2.4-alpha.2) 已按 D-077 从 feat/ai-quota-dials 的 f6ad3373 发布，未合入 main。正式 Latest 保留 v0.2.3。设置见[表盘说明](docs/AI额度表盘.md)。安装包交付只发下载链接。Q62 和 Q63 的实体副屏及新设备登录、系统钥匙串换包授权仍待验证。
 

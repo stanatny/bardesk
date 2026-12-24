@@ -70,8 +70,13 @@ extension QuotaCLI {
             guard let row = usage[key] as? Object, let used = number(row["usedRatio"]), used >= 0 else { return nil }
             return QuotaWindow(percent: max(0, 100 - used * 100), reset: date(row["resetAt"]))
         }
-        let reading = QuotaReading(source: .kimi, fetchedAt: Date(), session: window("limit5h"), week: window("limit7d"))
-        guard reading.session != nil || reading.week != nil else { throw QuotaIssue.invalidResponse }
+        let reading = QuotaReading(
+            source: .kimi, fetchedAt: Date(), session: window("limit5h"), week: window("limit7d"),
+            monthTotal: window("monthTotal"), monthCode: window("monthCode")
+        )
+        guard reading.primaryWindow != nil else {
+            throw QuotaIssue.invalidResponse
+        }
         return reading
     }
 }

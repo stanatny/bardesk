@@ -103,6 +103,8 @@ struct QuotaCLILocator {
                 if let url = find(in: base.appendingPathComponent(version).appendingPathComponent(bin)) { return url }
             }
         }
+        // 自装 Node 的 npm 全局入口。放在最后，保留既有安装的查找顺序。
+        if source == .codex { return find(in: home.appendingPathComponent("local/node/bin")) }
         return nil
     }
 }

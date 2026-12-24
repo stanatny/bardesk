@@ -47,13 +47,15 @@ struct QuotaReading: Equatable, Sendable {
     let fetchedAt: Date
     var session: QuotaWindow? = nil
     var week: QuotaWindow? = nil
+    var monthTotal: QuotaWindow? = nil
+    var monthCode: QuotaWindow? = nil
     var money: QuotaMoney? = nil
     var daily: QuotaWindow? = nil
     var remaining: Int? = nil // OpenRouter 请求次数或 ZeroGPU 剩余秒数
     var limit: Int? = nil
 }
 
-enum QuotaPeriod: String, Codable, CaseIterable { case both, session, week }
+enum QuotaPeriod: String, Codable, CaseIterable { case both, session, week, monthly }
 struct QuotaPreferences: Hashable, Codable {
     var sources: [QuotaSource] = []
     var periods: [QuotaSource: QuotaPeriod] = [:]
@@ -81,7 +83,10 @@ extension QuotaPreferences {
             .compactMap(QuotaSource.init(rawValue:)).filter { seen.insert($0).inserted }
         let raw = (try? values.decode([String: String].self, forKey: .periods)) ?? [:]
         for (name, key) in raw {
-            if let source = QuotaSource(rawValue: name) { periods[source] = QuotaPeriod(rawValue: key) }
+            if let source = QuotaSource(rawValue: name), let period = QuotaPeriod(rawValue: key),
+               period != .monthly || source == .kimi {
+                periods[source] = period
+            }
         }
         stackedPeriods = try values.decodeIfPresent(Bool.self, forKey: .stackedPeriods) ?? false
         let rotation = try values.decodeIfPresent(Int.self, forKey: .rotationSeconds) ?? Self.defaultRotationSeconds
@@ -140,11 +145,23 @@ struct QuotaPage: Equatable {
         var failed = issue != nil || (source.map { errors.contains($0) } ?? false)
         if let source, var item = value {
             switch preferences.periods[source] ?? .both {
-            case .session: item.week = nil
-            case .week: item.session = nil
+            case .session:
+                item.week = nil
+                item.monthTotal = nil
+                item.monthCode = nil
+            case .week:
+                // 旧版只看周额度的 Kimi 用户，在服务停发周窗后自动看到当前可用读数。
+                if source != .kimi || item.week != nil {
+                    item.session = nil
+                    item.monthTotal = nil
+                    item.monthCode = nil
+                }
+            case .monthly:
+                item.session = nil
+                item.week = nil
             case .both: break
             }
-            let resets = [item.session, item.week, item.daily].compactMap { $0?.reset }
+            let resets = [item.session, item.week, item.monthTotal, item.monthCode, item.daily].compactMap { $0?.reset }
             if now.timeIntervalSince(item.fetchedAt) > Double(preferences.refreshMinutes) * 120
                 || resets.contains(where: { $0 <= now }) {
                 failed = true
@@ -157,11 +174,20 @@ struct QuotaPage: Equatable {
 }
 
 extension QuotaReading {
-    /// 同源的两个时间窗口各自保留日期、估算标志及剩余值，切换布局不重查。
-    var separatePeriods: (session: Self, week: Self)? {
-        guard session != nil && week != nil else { return nil }
-        var short = self
-        short.week = nil
+    var hasMonthly: Bool { monthTotal != nil || monthCode != nil }
+    var hasLongTerm: Bool { hasMonthly || week != nil }
+    var primaryWindow: QuotaWindow? { monthTotal ?? monthCode ?? week ?? daily ?? session }
+
+    /// 仅合并服务端明确返回的同一重置时刻。缺失时不能拿另一个月窗的时间代填。
+    var sharedMonthlyReset: Bool {
+        guard let reset = monthTotal?.reset else { return false }
+        return monthCode?.reset == reset
+    }
+
+    /// 同一来源只占一页。月总额和代码分项始终在同一侧，切换布局不重查。
+    var separatePeriods: (session: Self, longTerm: Self)? {
+        guard let session, hasLongTerm else { return nil }
+        let short = Self(source: source, fetchedAt: fetchedAt, session: session)
         var long = self
         long.session = nil
         return (short, long)

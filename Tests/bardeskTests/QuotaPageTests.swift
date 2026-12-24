@@ -38,10 +38,78 @@ struct QuotaPageTests {
             #expect(page(-1).source == .deepseek)
             #expect(page(5).source == .codex)
             let pair = page(1).reading?.separatePeriods
-            #expect(pair?.session.source == .kimi && pair?.week.source == .kimi)
+            #expect(pair?.session.source == .kimi && pair?.longTerm.source == .kimi)
             #expect(pair?.session.session?.percent == 40 && pair?.session.week == nil)
-            #expect(pair?.week.week?.percent == 75 && pair?.week.session == nil)
+            #expect(pair?.longTerm.week?.percent == 75 && pair?.longTerm.session == nil)
         }
+    }
+
+    @Test("Kimi 三项同页，两个同刻重置的月窗保留各自的读数")
+    func kimiMonthlyDials() throws {
+        let now = Date()
+        let reset = now.addingTimeInterval(86400)
+        let sample = QuotaReading(source: .kimi, fetchedAt: now, session: .init(percent: 83),
+                                  monthTotal: .init(percent: 35, reset: reset), monthCode: .init(percent: 64, reset: reset))
+        let prefs = QuotaPreferences(sources: [.codex, .kimi, .deepseek])
+        let page = QuotaPage.make(preferences: prefs, index: 1, readings: [.kimi: sample], now: now)
+        #expect(page.index == 1 && page.count == 3 && page.source == .kimi)
+        #expect(page.reading == sample)
+        #expect(!page.failed)
+        let pair = try #require(page.reading?.separatePeriods)
+        #expect(pair.longTerm.primaryWindow == sample.monthTotal)
+        #expect(pair.longTerm.sharedMonthlyReset)
+        #expect(pair.session == QuotaReading(source: .kimi, fetchedAt: now, session: sample.session))
+        #expect(pair.longTerm == QuotaReading(source: .kimi, fetchedAt: now, monthTotal: sample.monthTotal,
+                                              monthCode: sample.monthCode))
+    }
+
+    @Test("Kimi 仅检查所选周期的过期时间，月度偏好可保存和恢复")
+    func kimiMonthlyFilter() throws {
+        let now = Date()
+        let sample = QuotaReading(source: .kimi, fetchedAt: now, session: .init(percent: 60),
+                                  monthTotal: .init(percent: 42, reset: now.addingTimeInterval(600)),
+                                  monthCode: .init(percent: 17, reset: now.addingTimeInterval(-1)))
+        func page(_ period: QuotaPeriod) throws -> QuotaPage {
+            let prefs = QuotaPreferences(sources: [.kimi], periods: [.kimi: period])
+            let restored = try JSONDecoder().decode(QuotaPreferences.self, from: JSONEncoder().encode(prefs))
+            #expect(restored.periods[.kimi] == period)
+            return .make(preferences: restored, index: 0, readings: [.kimi: sample], now: now)
+        }
+        let short = try page(.session)
+        #expect(short.reading == QuotaReading(source: .kimi, fetchedAt: now, session: sample.session))
+        #expect(!short.failed)
+        let monthly = try page(.monthly)
+        #expect(monthly.reading == sample.separatePeriods?.longTerm)
+        #expect(monthly.reading?.sharedMonthlyReset == false)
+        #expect(monthly.failed)
+        #expect(try page(.both).failed)
+    }
+
+    @Test("月度重置时刻缺失时不合并，单独的代码额度可以作为主读数")
+    func kimiPartialDates() {
+        let now = Date()
+        var sample = QuotaReading(source: .kimi, fetchedAt: now, monthCode: .init(percent: 12))
+        #expect(sample.primaryWindow == sample.monthCode)
+        sample.monthTotal = .init(percent: 39)
+        #expect(!sample.sharedMonthlyReset)
+        sample.monthCode?.reset = now
+        #expect(!sample.sharedMonthlyReset)
+        #expect(sample.primaryWindow?.reset == nil)
+    }
+
+    @Test("Kimi 旧周偏好遇到无周窗的月度套餐时展示全部，恢复周窗后仍只显示周额度")
+    func kimiLegacyWeek() throws {
+        let json = #"{"sources":["kimi"],"periods":{"kimi":"week"}}"#
+        let prefs = try JSONDecoder().decode(QuotaPreferences.self, from: Data(json.utf8))
+        let now = Date()
+        var sample = QuotaReading(source: .kimi, fetchedAt: now, session: .init(percent: 80),
+                                  monthTotal: .init(percent: 40), monthCode: .init(percent: 57))
+        let fallback = QuotaPage.make(preferences: prefs, index: 0, readings: [.kimi: sample], now: now)
+        #expect(fallback.reading == sample)
+        #expect(fallback.preferences.periods[.kimi] == .week)
+        sample.week = .init(percent: 22)
+        let weekly = QuotaPage.make(preferences: fallback.preferences, index: 0, readings: [.kimi: sample], now: now)
+        #expect(weekly.reading == QuotaReading(source: .kimi, fetchedAt: now, week: sample.week))
     }
 
     @Test("过滤到当前页和用户选择的周期，旧数据与过期窗口有提示")
