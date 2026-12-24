@@ -5,7 +5,6 @@ struct WallpaperGalleryView: View {
     @Binding var gallery: WallpaperGallery
     let profile: DisplayProfile
     let regular: Bool
-    let active: Bool
     let showCurrent: () -> Void
     let startRotation: () -> Void
     let apply: () -> Void
@@ -24,7 +23,7 @@ struct WallpaperGalleryView: View {
     var body: some View {
         VStack(spacing: 12) {
             filters
-            if let item = gallery.preview, active {
+            if let item = gallery.preview {
                 ScenePreviewBar(
                     gallery: $gallery, item: item, profile: profile, regular: regular, apply: apply
                 )

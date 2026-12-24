@@ -1,0 +1,114 @@
+import Foundation
+import LocalAuthentication
+import Security
+
+/// 仅保存用户在浮屏中输入的密钥。本机客户端的登录信息由各自的客户端管理。
+enum QuotaKeychain {
+    private static let system = Store(backend: SystemBackend())
+
+    static func read(_ source: QuotaSource) throws -> String? { try system.read(source) }
+    /// 仅允许在用户主动点击验证时触发系统授权提示。
+    static func readForVerification(_ source: QuotaSource) throws -> String? {
+        try system.read(source, allowInteraction: true)
+    }
+    static func contains(_ source: QuotaSource) -> Bool { system.contains(source) }
+    static func save(_ key: String, for source: QuotaSource) throws { try system.save(key, for: source) }
+    static func remove(_ source: QuotaSource) throws { try system.remove(source) }
+
+    typealias Attributes = [String: Any]
+
+    protocol Backend {
+        func copyMatching(_ query: Attributes) -> (OSStatus, Data?)
+        func add(_ attributes: Attributes) -> OSStatus
+        func update(_ query: Attributes, values: Attributes) -> OSStatus
+        func delete(_ query: Attributes) -> OSStatus
+    }
+
+    private struct SystemBackend: Backend {
+        func copyMatching(_ query: Attributes) -> (OSStatus, Data?) {
+            var result: CFTypeRef?
+            let status = SecItemCopyMatching(query as CFDictionary, &result)
+            return (status, result as? Data)
+        }
+
+        func add(_ attributes: Attributes) -> OSStatus {
+            SecItemAdd(attributes as CFDictionary, nil)
+        }
+
+        func update(_ query: Attributes, values: Attributes) -> OSStatus {
+            SecItemUpdate(query as CFDictionary, values as CFDictionary)
+        }
+
+        func delete(_ query: Attributes) -> OSStatus {
+            SecItemDelete(query as CFDictionary)
+        }
+    }
+
+    struct Store {
+        let backend: any Backend
+
+        private func item(_ source: QuotaSource) throws -> Attributes {
+            guard source.needsKey else { throw QuotaIssue.invalidKey }
+            // ad-hoc 签名无共享访问组，使用 macOS 本地钥匙串。服务名跨版本保持一致。
+            return [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: "com.stanatny.bardesk.ai-quota",
+                kSecAttrAccount as String: source.rawValue,
+                kSecAttrSynchronizable as String: false,
+                kSecUseDataProtectionKeychain as String: false
+            ]
+        }
+
+        private func lookup(
+            _ source: QuotaSource, returning attribute: CFString, allowInteraction: Bool = false
+        ) throws -> (OSStatus, Data?) {
+            var query = try item(source)
+            if !allowInteraction {
+                let context = LAContext()
+                context.interactionNotAllowed = true
+                query[kSecUseAuthenticationContext as String] = context
+            }
+            query[kSecMatchLimit as String] = kSecMatchLimitOne
+            query[attribute as String] = true
+            return backend.copyMatching(query)
+        }
+
+        func contains(_ source: QuotaSource) -> Bool {
+            (try? lookup(source, returning: kSecReturnAttributes).0) == errSecSuccess
+        }
+
+        func read(_ source: QuotaSource, allowInteraction: Bool = false) throws -> String? {
+            let (status, data) = try lookup(source, returning: kSecReturnData, allowInteraction: allowInteraction)
+            if status == errSecItemNotFound { return nil }
+            guard status == errSecSuccess, let data, let key = String(data: data, encoding: .utf8)
+            else { throw QuotaIssue.keychain }
+            return try validated(key)
+        }
+
+        private func validated(_ key: String) throws -> String {
+            let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed.utf8.count <= 4096,
+                  trimmed.utf8.allSatisfy({ (0x21...0x7e).contains($0) }) else { throw QuotaIssue.invalidKey }
+            return trimmed
+        }
+
+        func save(_ key: String, for source: QuotaSource) throws {
+            let query = try item(source)
+            let data = Data(try validated(key).utf8)
+            var attributes = query
+            attributes[kSecAttrLabel as String] = "bardesk · \(source.displayName(false))"
+            attributes[kSecValueData as String] = data
+            var status = backend.add(attributes)
+            if status == errSecDuplicateItem {
+                // 原地替换，保留访问控制。失败时不能先删除用户的旧密钥。
+                status = backend.update(query, values: [kSecValueData as String: data])
+            }
+            guard status == errSecSuccess else { throw QuotaIssue.keychain }
+        }
+
+        func remove(_ source: QuotaSource) throws {
+            let status = backend.delete(try item(source))
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw QuotaIssue.keychain }
+        }
+    }
+}

@@ -44,7 +44,7 @@ struct PowerWidgetMergeTests {
         var profile = try decode(#"{"customLayout":true,"enabledWidgets":["clock"],"widgetOrder":["clock","power","cpu","thermalPower"],"widgetSpans":{"power":2}}"#)
         #expect(profile.orderedWidgets(layout: .regular) == [.clock])
         let catalog = profile.editableWidgets(layout: .regular)
-        #expect(catalog.count == 8)
+        #expect(catalog.count == WidgetID.allCases.count)
         #expect(catalog.prefix(3) == [.clock, .thermalPower, .cpu])
         #expect(catalog.filter { $0 == .thermalPower }.count == 1)
         profile.enableWidget(.power, layout: .regular)
@@ -86,13 +86,13 @@ struct PowerWidgetMergeTests {
         #expect(profile.enabledWidgets == [.thermalPower, .clock])
     }
 
-    @Test("预设、默认宽屏和编辑目录只包含八个身份，指标订阅只保留一组功耗")
+    @Test("预设和默认宽屏保持八项，编辑目录可选 AI 额度，指标订阅只保留一组功耗")
     func defaultsCatalogAndSamplingUseUnifiedIdentity() throws {
         let expected: [WidgetID] = [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .thermalPower]
         #expect(LayoutPreset.wide4x2.widgets == expected)
         #expect(DisplayProfile.defaultWidgets(for: .regular) == expected)
-        #expect(WidgetID.allCases == expected)
-        #expect(WidgetRegistry.all.map(\.id) == expected)
+        #expect(WidgetID.allCases == expected + [.aiQuota])
+        #expect(WidgetRegistry.all.map(\.id) == expected + [.aiQuota])
         for preset in LayoutPreset.allCases {
             #expect(Set(preset.widgets).count == preset.widgets.count)
             #expect(!preset.widgets.contains(.power))

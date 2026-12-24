@@ -1247,7 +1247,7 @@ struct DialSkinPage: View {
     }
 
     /// 单元格：标题 / 舞台 / 读数 / 副文案四段，列间渐隐竖线与行间细线绘制在单元格边缘
-    private func dialCell(_ placement: WidgetPlacement) -> some View {
+    private func dialCellMetrics(_ placement: WidgetPlacement) -> some View {
         let descriptor = WidgetRegistry.descriptor(placement.widget)
         let u = unit
         let showCaption = grid.density != .minimal
@@ -1282,6 +1282,17 @@ struct DialSkinPage: View {
         .padding(.horizontal, cellHorizontalPadding)
         .padding(.vertical, isRegular ? u * 0.75 : 0)
         .padding(.top, isRegular ? 0 : u * 0.45)
+    }
+
+    @ViewBuilder
+    private func dialCell(_ placement: WidgetPlacement) -> some View {
+        Group {
+            if placement.widget == .aiQuota {
+                QuotaHost(span: placement.span, unit: unit, regular: isRegular, matrix: false)
+            } else {
+                dialCellMetrics(placement)
+            }
+        }
         .overlay(alignment: .leading) {
             if placement.column > 0 {
                 if isRegular {
@@ -1310,6 +1321,7 @@ struct DialSkinPage: View {
         let memoryScale = diameter / 228.4
         let batteryScale = diameter / 199
         switch id.canonical {
+        case .aiQuota: EmptyView()
         case .clock:
             let e = entry()
             DialClock(
@@ -1417,6 +1429,7 @@ struct DialSkinPage: View {
         let s = metrics.snapshot
         let num = numSize
         switch id.canonical {
+        case .aiQuota: EmptyView()
         case .clock:
             let e = entry()
             Readout(value: String(format: "%02d:%02d", e.hour, e.minute), unit: "", color: Color(red: 0.87, green: 0.94, blue: 1.0), numberSize: num * 1.08, alignment: .center, centerTimeSeparator: true)
@@ -1527,6 +1540,7 @@ struct DialSkinPage: View {
     private func dialCaption(_ id: WidgetID) -> String {
         let s = metrics.snapshot
         switch id.canonical {
+        case .aiQuota: return ""
         case .clock:
             let e = entry()
             return "\(e.monthDay) · \(e.weekday)"
@@ -1662,26 +1676,39 @@ struct SkinTopBar: View, Equatable {
     static func == (lhs: SkinTopBar, rhs: SkinTopBar) -> Bool {
         abs(lhs.baseUnit - rhs.baseUnit) < 0.25 && lhs.trailing == rhs.trailing && lhs.chips == rhs.chips
     }
-    var body: some View {
-        VStack(spacing: baseUnit * 0.4) {
-            HStack(spacing: baseUnit * 0.5) {
-                TriBarMark(height: max(14, baseUnit * 0.85))
-                Text("bardesk")
-                    .font(.system(size: max(18, baseUnit * 1.05), weight: .bold, design: .rounded))
-                    .foregroundColor(Theme.text)
+    private func bar(showDetails: Bool) -> some View {
+        HStack(spacing: baseUnit * 0.5) {
+            TriBarMark(height: max(14, baseUnit * 0.85))
+            Text("bardesk")
+                .font(.system(size: max(18, baseUnit * 1.05), weight: .bold, design: .rounded))
+                .foregroundColor(Theme.text)
+            if showDetails {
                 ForEach(chips, id: \.self) { chip in
                     TopBarChip(text: chip, tint: Color(red: 0.56, green: 0.75, blue: 1.0), baseUnit: baseUnit)
                 }
-                Spacer()
-                HStack(spacing: baseUnit * 0.65) {
+            }
+            Spacer()
+            HStack(spacing: baseUnit * 0.65) {
+                if showDetails {
                     Text(HostHardwareInfo.chipBrand)
                     Rectangle().fill(Theme.text.opacity(0.28)).frame(width: 1, height: max(12, baseUnit * 0.72))
                     Text("\(HostHardwareInfo.memoryGB) GB")
                     Rectangle().fill(Theme.text.opacity(0.28)).frame(width: 1, height: max(12, baseUnit * 0.72))
-                    Text(trailing)
                 }
-                .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
-                .foregroundColor(Theme.textMuted)
+                Text(trailing)
+            }
+            .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
+            .foregroundColor(Theme.textMuted)
+        }
+        .lineLimit(1)
+    }
+
+    var body: some View {
+        VStack(spacing: baseUnit * 0.4) {
+            // 极窄画布优先给网格留足实际宽度，防止顶部标签把两侧的额度挤出屏幕。
+            ViewThatFits(in: .horizontal) {
+                bar(showDetails: true)
+                bar(showDetails: false)
             }
             .padding(.horizontal, baseUnit * 2.0)
 

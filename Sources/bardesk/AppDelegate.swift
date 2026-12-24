@@ -57,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         NSApp.setActivationPolicy(.accessory)   // 菜单栏应用，不显示 Dock 图标
+        NSApp.mainMenu = Self.editingMenu(l10n)
         setupWindow()
         setupStatusItem()
         setupHotkey()
@@ -189,6 +190,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var hostingRoot: NSHostingView<AnyView>?
 
+    /// 菜单栏应用没有默认的「编辑」菜单。将快捷键交给当前第一响应者，
+    /// 让系统安全输入框自行处理粘贴和选择，浮屏不直接读取剪贴板。
+    static func editingMenu(_ table: L10nTable) -> NSMenu {
+        let zh = table.lang == .zhHans
+        let menu = NSMenu()
+        menu.addItem(withTitle: "bardesk", action: nil, keyEquivalent: "").submenu = NSMenu(title: "bardesk")
+        let edit = NSMenu(title: zh ? "编辑" : "Edit")
+        edit.addItem(withTitle: zh ? "粘贴" : "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: zh ? "全选" : "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        menu.addItem(withTitle: edit.title, action: nil, keyEquivalent: "").submenu = edit
+        return menu
+    }
+
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.menu = nil
@@ -211,6 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openStatusMenu(_ button: NSStatusBarButton) {
+        rebuildMenu()
         guard let menu = statusMenu else { return }
         let click: NSPoint?
         switch NSApp.currentEvent?.type {
@@ -356,6 +371,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         layoutItem.submenu = layoutMenu
         layoutItem.isEnabled = binder.target != nil
         menu.addItem(layoutItem)
+
+        if visible, let screen = binder.target, !currentProfile.quota.sources.isEmpty {
+            let size = window?.frame.size ?? currentProfile.canvasSize(of: screen)
+            let mode = currentProfile.resolveLayout(for: size)
+            let grid = GridLayoutEngine.resolve(
+                widgets: currentProfile.effectiveWidgets(layout: mode, hasBattery: binder.hasBattery), layout: mode,
+                columns: currentProfile.gridColumns, rows: currentProfile.gridRows, spans: currentProfile.widgetSpans,
+                canvas: size)
+            if let quota = grid.placements.first(where: { $0.widget == .aiQuota }) {
+                let root = NSMenuItem(title: t.t(.quotaTitle), action: nil, keyEquivalent: "")
+                let submenu = NSMenu()
+                if QuotaSpread.pageCount(sourceCount: currentProfile.quota.sources.count, span: quota.span) > 1 {
+                    for (label, step) in [(L10nKey.quotaPrevious, -1), (.quotaNext, 1)] {
+                        let item = submenu.addItem(withTitle: t.t(label), action: #selector(pageQuota(_:)), keyEquivalent: "")
+                        item.target = self
+                        item.tag = step
+                    }
+                    submenu.addItem(.separator())
+                }
+                submenu.addItem(withTitle: t.t(.quotaRefresh), action: #selector(refreshQuota), keyEquivalent: "").target = self
+                root.submenu = submenu
+                menu.addItem(root)
+            }
+        }
 
         let languageItem = NSMenuItem(title: t.t(.languageLabel), action: nil, keyEquivalent: "")
         let languageMenu = NSMenu()
@@ -718,6 +757,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
+                NSApp.mainMenu = Self.editingMenu(self.l10n)
                 self.picker?.table = self.l10n
                 self.picker?.refreshTitle()
                 self.prefsWindow?.title = self.l10n.t(.prefsWindowTitle)
@@ -1199,6 +1239,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - 动作
 
+    @objc private func pageQuota(_ sender: NSMenuItem) {
+        NotificationCenter.default.post(name: .quotaTurnPage, object: sender.tag)
+    }
+
+    @objc private func refreshQuota() {
+        NotificationCenter.default.post(name: .quotaRefreshRequested, object: nil)
+    }
+
     @objc private func toggleVisible() {
         if visible && binder.target != nil {
             visible = false
@@ -1423,11 +1471,15 @@ struct DashboardRoot: View {
                 customImage: profile.customImage,
                 presetTitle: profile.preset?.title(table)
             )
+            .environment(\.quotaContext, QuotaPreview.context() ?? QuotaContext(
+                display: id, displayUUID: binder.target?.displayUUID, preferences: profile.quota))
+            .environment(\.quotaClickEnabled, binder.unlockedDisplayID == nil)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {
                 if radius > 0 {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                        .allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .top) {

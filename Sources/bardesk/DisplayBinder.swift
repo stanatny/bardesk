@@ -133,6 +133,7 @@ struct DisplayProfile: Codable, Equatable {
     var gridColumns: Int = 0                   // 0 = 自动
     var gridRows: Int = 0                      // 0 = 自动
     var canvas: CanvasConfig = CanvasConfig()
+    var quota = QuotaPreferences()  // 仅保存本屏展示选择，不记录读数或账户凭据
     // v0.2.0 背景引擎（按屏独立保存）
     var backgroundMotion: BackgroundMotion = .subtle   // 默认启用轻量动态（Core Animation）
     var motionSpeed: Double = 1.0            // 流速 0.25...3，1 = 设计基准
@@ -144,7 +145,7 @@ struct DisplayProfile: Codable, Equatable {
     var customImage: CustomImageSource?
 
     private enum CodingKeys: String, CodingKey {
-        case layout, scale, background, skin
+        case layout, scale, background, skin, quota
         case enabledWidgets, customLayout, widgetOrder, forcedWidgets, widgetSpans, preset, gridColumns, gridRows, canvas
         case backgroundMotion, motionSpeed, backgroundDimming, slideshow, videoSource, customImage
         case wallpaperKind, dynamicWallpaper, dynamicSlideshow
@@ -165,6 +166,7 @@ struct DisplayProfile: Codable, Equatable {
         scale = (try? c.decodeIfPresent(Double.self, forKey: .scale)) ?? 1.0
         background = (try? c.decodeIfPresent(String.self, forKey: .background)) ?? "nebula"
         skin = (try? c.decodeIfPresent(String.self, forKey: .skin)).flatMap(Skin.init(rawValue:)) ?? .dial
+        quota = (try? c.decode(QuotaPreferences.self, forKey: .quota)) ?? QuotaPreferences()
         enabledWidgets = Self.decodeWidgetList(try? c.decodeIfPresent([String].self, forKey: .enabledWidgets))
         customLayout = (try? c.decodeIfPresent(Bool.self, forKey: .customLayout)) ?? false
         widgetOrder = Self.decodeWidgetList(try? c.decodeIfPresent([String].self, forKey: .widgetOrder))
@@ -201,6 +203,7 @@ struct DisplayProfile: Codable, Equatable {
         try c.encode(scale, forKey: .scale)
         try c.encode(background, forKey: .background)
         try c.encode(skin, forKey: .skin)
+        try c.encode(quota, forKey: .quota)
         try c.encode(enabledWidgets.map(\.rawValue), forKey: .enabledWidgets)
         try c.encode(customLayout, forKey: .customLayout)
         try c.encode(widgetOrder.map(\.rawValue), forKey: .widgetOrder)
@@ -396,7 +399,7 @@ struct DisplayProfile: Codable, Equatable {
 }
 
 /// 绑定身份：有硬件 UUID 时不退回名称、尺寸或可能复用的数字 ID。
-struct DisplaySelectionIdentity: Equatable {
+struct DisplaySelectionIdentity: Hashable {
     let displayID: CGDirectDisplayID?
     let uuid: String?
 
@@ -463,13 +466,23 @@ final class DisplayProfileStore {
         return defaults.bool(forKey: "display.sharedUUID.\(uuid)") ? "\(key).\(id)" : key
     }
 
+    /// 首次回退到另一块屏，或旧编号首次匹配硬件时，不能替新屏授权读取或展示账户信息。
+    private func copyLayoutWithoutQuota(_ data: Data, to key: String) {
+        guard var profile = try? JSONDecoder().decode(DisplayProfile.self, from: data) else { return }
+        profile.quota = QuotaPreferences()
+        profile.enabledWidgets.removeAll { $0 == .aiQuota }
+        profile.forcedWidgets.remove(.aiQuota)
+        profile.widgetSpans[.aiQuota] = nil
+        if let sanitized = try? JSONEncoder().encode(profile) { defaults.set(sanitized, forKey: key) }
+    }
+
     private func migrateLegacyProfile(for identity: DisplaySelectionIdentity) {
         guard let id = identity.displayID, let uuid = identity.uuid,
               let key = profileKey(for: identity), defaults.data(forKey: key) == nil,
               let legacy = defaults.data(forKey: "display.\(id)"),
               defaults.string(forKey: "display.owner.\(id)") == nil else { return }
         // 记录旧档归属，防止另一块屏拿到同一个编号后误用。保留旧数据以便回退版本。
-        defaults.set(legacy, forKey: key)
+        copyLayoutWithoutQuota(legacy, to: key)
         defaults.set(uuid, forKey: "display.owner.\(id)")
     }
 
@@ -540,7 +553,7 @@ final class DisplayProfileStore {
         migrateLegacyProfile(for: identity)
         if inheritIfNew, defaults.data(forKey: key) == nil,
            let previousKey = profileKey(for: previous), let data = defaults.data(forKey: previousKey) {
-            defaults.set(data, forKey: key)
+            copyLayoutWithoutQuota(data, to: key)
         }
         if let id = identity.displayID, let uuid = identity.uuid,
            defaults.data(forKey: "display.\(id)") == nil {

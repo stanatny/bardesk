@@ -10,6 +10,7 @@ enum WidgetID: String, CaseIterable, Codable, Identifiable, Hashable {
     case disk
     case gpu
     case battery
+    case aiQuota
     case thermalPower   // 温控与功耗的统一组件
     case power          // 旧功耗走势 ID；运行时归并到 thermalPower
     case thermal        // 旧配置兼容 ID；运行时归并到 thermalPower
@@ -17,7 +18,7 @@ enum WidgetID: String, CaseIterable, Codable, Identifiable, Hashable {
     var id: String { rawValue }
 
     /// 旧温控和功耗组件保留解码能力，但不再作为可选目录项重复出现。
-    static let allCases: [WidgetID] = [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .thermalPower]
+    static let allCases: [WidgetID] = [.clock, .cpu, .memory, .network, .disk, .gpu, .battery, .thermalPower, .aiQuota]
 
     var canonical: WidgetID { self == .thermal || self == .power ? .thermalPower : self }
 
@@ -85,6 +86,8 @@ enum WidgetRegistry {
         WidgetDescriptor(id: .thermalPower, title: .thermalPowerTitle, summary: .thermalPowerSummary,
                          codeDial: "THERMALS", codeMatrix: "TDP", metrics: [.thermal, .power, .fan], defaultSpan: 1,
                          compactTitle: .thermalPowerShortTitle, codeDialCompact: "TDP"),
+        WidgetDescriptor(id: .aiQuota, title: .quotaTitle, summary: .quotaSummary,
+                         codeDial: "AI", codeMatrix: "AI", metrics: [], defaultSpan: 2),
     ]
 
     static let byID: [WidgetID: WidgetDescriptor] = {

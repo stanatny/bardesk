@@ -10,10 +10,22 @@ final class PrefsState: ObservableObject {
         case widgets
         case canvas
         var id: String { rawValue }
+
+        var titleKey: L10nKey {
+            switch self {
+            case .general: .tabGeneral
+            case .widgets: .tabWidgets
+            case .canvas: .tabCanvas
+            }
+        }
     }
 
+    // 仅挂载当前页，图库草稿和筛选条件随设置窗口保留。
+    let canvas = CanvasTabState()
     @Published var tab: Tab
     @Published var hotkeyError: String?
+    @Published var showQuotaSettings = false
+    var proposedQuotaSpan: Int?
 
     init(initialTab: Tab = .general) {
         tab = initialTab
@@ -89,27 +101,37 @@ struct PreferencesView: View {
 
     var body: some View {
         let table = L10nTable(lang: settings.resolvedLanguage)
-        TabView(selection: $state.tab) {
-            GeneralTab(binder: binder, settings: settings, state: state, onShowUpdate: onShowUpdate)
-                .tabItem { Label(table.t(.tabGeneral), systemImage: "gearshape") }
-                .tag(PrefsState.Tab.general)
-            WidgetsTab(binder: binder, state: state, hasBattery: binder.hasBattery)
-                .tabItem { Label(table.t(.tabWidgets), systemImage: "square.grid.3x3.square") }
-                .tag(PrefsState.Tab.widgets)
-            Group {
+        VStack(spacing: 0) {
+            Picker(table.t(.prefsWindowTitle), selection: $state.tab) {
+                ForEach(PrefsState.Tab.allCases) { tab in
+                    Text(table.t(tab.titleKey)).tag(tab)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            .frame(maxWidth: table.lang == .en ? 480 : 360)
+            .padding(.vertical, 14)
+
+            Divider()
+
+            switch state.tab {
+            case .general:
+                GeneralTab(binder: binder, settings: settings, state: state, onShowUpdate: onShowUpdate)
+            case .widgets:
+                WidgetsTab(binder: binder, state: state, hasBattery: binder.hasBattery)
+            case .canvas:
                 if binder.target == nil {
                     ContentUnavailableView(table.t(.screenUnavailable), systemImage: "display")
                 } else {
                     CanvasBackgroundTab(
                         binder: binder,
-                        active: state.tab == .canvas,
+                        ui: state.canvas,
                         onUnlock: onUnlock,
                         onLock: { editing.onLock?() }
                     )
                 }
             }
-            .tabItem { Label(table.t(.tabCanvas), systemImage: "rectangle.inset.filled") }
-            .tag(PrefsState.Tab.canvas)
         }
         .environment(\.l10n, table)
         .frame(minWidth: 640, idealWidth: 720, minHeight: 640, idealHeight: 860)
@@ -157,6 +179,19 @@ private struct WidgetsTab: View {
             if binder.target != nil { widgetControls }
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $state.showQuotaSettings, onDismiss: { state.proposedQuotaSpan = nil }) {
+            if let screen = binder.target {
+                QuotaSettings(binder: binder, screen: screen, profile: profile, proposedSpan: state.proposedQuotaSpan)
+            }
+        }
+        .onChange(of: binder.target?.selectionIdentity) { _, _ in
+            state.showQuotaSettings = false
+        }
+    }
+
+    private func configureQuota(span: Int? = nil) {
+        state.proposedQuotaSpan = span
+        state.showQuotaSettings = true
     }
 
     private var widgetControls: some View {
@@ -206,8 +241,16 @@ private struct WidgetsTab: View {
                             spanAvailable: grid.columns > 1,
                             canMoveUp: index.map { $0 > 0 } ?? false,
                             canMoveDown: index.map { $0 < enabledOrder.count - 1 } ?? false,
-                            onToggle: { setEnabled(id, $0) },
+                            onConfigure: id == .aiQuota ? { configureQuota() } : nil,
+                            onToggle: { enabled in
+                                if id == .aiQuota && enabled { configureQuota() }
+                                else { setEnabled(id, enabled) }
+                            },
                             onSpan: { span in
+                                if id == .aiQuota {
+                                    configureQuota(span: span)
+                                    return
+                                }
                                 profiles.update(for: targetID) {
                                     $0.useCustomLayout(layout: layout)
                                     $0.widgetSpans[id] = span == 2 ? 2 : 1
@@ -371,6 +414,7 @@ private struct WidgetRow: View {
     let spanAvailable: Bool
     let canMoveUp: Bool
     let canMoveDown: Bool
+    let onConfigure: (() -> Void)?
     let onToggle: (Bool) -> Void
     let onSpan: (Int) -> Void
     let onMoveUp: () -> Void
@@ -388,6 +432,7 @@ private struct WidgetRow: View {
         .disk: Color(red: 1.000, green: 0.831, blue: 0.612),
         .battery: Color(red: 0.737, green: 0.957, blue: 0.522),
         .power: Color(red: 1.000, green: 0.831, blue: 0.471),
+        .aiQuota: Color(red: 0.525, green: 0.788, blue: 1.000),
     ]
 
     var body: some View {
@@ -405,6 +450,11 @@ private struct WidgetRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
+            if let onConfigure {
+                Button(l10n.lang == .zhHans ? "配置…" : "Configure…", action: onConfigure)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
             VStack(spacing: 0) {
                 Button { onMoveUp() } label: { Image(systemName: "chevron.up").font(.system(size: 10, weight: .bold)) }
                     .buttonStyle(.borderless)
@@ -565,6 +615,9 @@ private struct GeneralTab: View {
 /// 「背景与屏幕」页的纯界面状态
 @MainActor
 final class CanvasTabState: ObservableObject {
+    // 返回同一屏幕时保留浏览位置，切屏或外部切换壁纸类型时才重新同步。
+    var displayID: CGDirectDisplayID?
+    var appliedKind: WallpaperKind?
     /// 是否正在选择自定义背景文件（图片或视频由所选文件的类型决定）
     @Published var pickingCustomMedia = false
     @Published var gallery = WallpaperGallery(kind: .still, current: "")
@@ -578,13 +631,12 @@ final class CanvasTabState: ObservableObject {
 /// 目标屏与适配档按显示器独立记忆；解锁拖动期间画布数值以窗口实际位置为准，重新锁定后才可编辑。
 private struct CanvasBackgroundTab: View {
     @ObservedObject var binder: DisplayBinder
-    let active: Bool
+    @ObservedObject var ui: CanvasTabState
     let onUnlock: () -> Void
     let onLock: () -> Void
     @ObservedObject private var profiles = ProfileStoreModel.shared
     @ObservedObject private var environment = MotionEnvironment.shared
     @ObservedObject private var engineStatus = BackgroundEngineStatus.shared
-    @StateObject private var ui = CanvasTabState()
 
     @Environment(\.l10n) private var l10n
 
@@ -638,7 +690,7 @@ private struct CanvasBackgroundTab: View {
             .disabled(ui.gallery.draft != nil)
 
             WallpaperGalleryView(
-                gallery: $ui.gallery, profile: profile, regular: regularCanvas, active: active,
+                gallery: $ui.gallery, profile: profile, regular: regularCanvas,
                 showCurrent: { browse(profile.wallpaperKind) },
                 startRotation: {
                     profiles.update(for: targetID) { $0.toggleAutoSwitch(ui.gallery.kind) }
@@ -662,8 +714,14 @@ private struct CanvasBackgroundTab: View {
                     }
                 }
             )
-            .onChange(of: targetID, initial: true) { _, _ in browse(profile.wallpaperKind) }
-            .onChange(of: profile.wallpaperKind) { _, kind in
+            .onChange(of: targetID, initial: true) { _, id in
+                guard ui.displayID != id else { return }
+                ui.displayID = id
+                browse(profile.wallpaperKind)
+            }
+            .onChange(of: profile.wallpaperKind, initial: true) { _, kind in
+                guard ui.appliedKind != kind else { return }
+                ui.appliedKind = kind
                 if ui.gallery.kind != kind { browse(kind) }
             }
             if ui.gallery.kind == .dynamic && profile.wallpaperKind == .dynamic { motionControls }
