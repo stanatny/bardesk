@@ -33,6 +33,11 @@ enum QuotaPreview {
         case "short", "session": prefs.periods[source] = .session
         case "week": prefs.periods[source] = .week
         case "monthly": prefs.periods[source] = .monthly
+        case "estimatedHigh" where source == .zhipu || source == .zai:
+            if var reading = value {
+                changeWindows(&reading, percent: 99)
+                value = reading
+            }
         case "creditsWeek" where source == .codex:
             value = .init(source: source, fetchedAt: now.addingTimeInterval(-300),
                           week: .init(percent: 0, reset: now.addingTimeInterval(62 * 3600)),

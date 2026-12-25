@@ -82,18 +82,23 @@ struct QuotaTile: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 5) {
                 Text(page.source?.title ?? l10n.t(.quotaTitle)).font(SkinText.zh(15, .bold))
-                if !split, !p.subtitle.isEmpty { Text(p.subtitle).foregroundStyle(label) }
+                if !split { sourceLabel(p, label: label) }
                 Spacer(minLength: 0)
-                if !split { shortStatus(page, zh: p.zh) }
+                if !split && !p.isEstimate { shortStatus(page, zh: p.zh) }
                 if showIndex, page.count > 1 { Text("\(page.index + 1)/\(page.count)").foregroundStyle(label) }
             }
             if split {
                 HStack(spacing: 4) {
-                    if !p.subtitle.isEmpty { Text(p.subtitle).foregroundStyle(label) }
-                    shortStatus(page, zh: p.zh)
+                    sourceLabel(p, label: label)
+                    if !p.isEstimate { shortStatus(page, zh: p.zh) }
                 }
             }
         }
+    }
+
+    @ViewBuilder private func sourceLabel(_ p: QuotaPresentation, label: Color) -> some View {
+        let caption = p.estimateCaption ?? p.subtitle
+        if !caption.isEmpty { Text(caption).foregroundStyle(label).help(p.captionHelp) }
     }
 
     @ViewBuilder private func shortStatus(_ page: QuotaPage, zh: Bool) -> some View {
@@ -226,11 +231,13 @@ private struct QuotaDial: View {
             let compact = isCompact(geo.size)
             VStack(spacing: compact ? 2 : spacing) {
                 HStack(spacing: 4) {
-                    if !p.subtitle.isEmpty, compact || page.reading?.separatePeriods != nil {
+                    if let caption = p.estimateCaption {
+                        Text(caption).minimumScaleFactor(0.65).help(p.captionHelp)
+                    } else if !p.subtitle.isEmpty, compact || page.reading?.separatePeriods != nil {
                         Text(p.subtitle).minimumScaleFactor(0.55)
                     }
                     Spacer(minLength: 0)
-                    refreshState
+                    if !p.isEstimate { refreshState }
                 }
                 .font(SkinText.zh(12, .medium))
                 .foregroundStyle(label)
@@ -305,10 +312,13 @@ private struct QuotaDial: View {
     private func header(compact: Bool, width: CGFloat) -> some View {
         let small = compact || width < 210
         let wrapped = width < 210
-        let showSubtitle = companion == nil && !p.subtitle.isEmpty
+        let estimate = p.estimateCaption
+        let showGroup = !p.subtitle.isEmpty
             && (compact || (span == 1 && page.reading?.separatePeriods != nil))
             && (page.reading == nil || (!page.failed && !page.loading))
-        let subtitle = Text(p.subtitle).font(SkinText.zh(small ? 12 : 14, .medium))
+        let showSubtitle = companion == nil && (estimate != nil || showGroup)
+        let subtitle = Text(estimate ?? p.subtitle)
+            .font(SkinText.zh(small ? 12 : 14, .medium)).help(p.captionHelp)
         // 窄格把来源分组和刷新状态放在第二行，保留完整标题和页码。
         return VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -316,7 +326,7 @@ private struct QuotaDial: View {
                     .foregroundStyle(Theme.text)
                 if showSubtitle && !wrapped { subtitle }
                 Spacer(minLength: 0)
-                if companion == nil && !wrapped { refreshState }
+                if companion == nil && !wrapped && estimate == nil { refreshState }
                 if page.count > 1 {
                     Text("\(page.index + 1)/\(page.count)").font(SkinText.caption(small ? 12 : 14)).layoutPriority(1)
                 }
@@ -532,7 +542,7 @@ private struct QuotaDial: View {
                             .font(.system(size: 23 * k, weight: .medium))
                     }
                     brand((reading.source.title.count <= 6 ? 32 : 26) * k, width: d * 0.69)
-                    if !p.subtitle.isEmpty {
+                    if !p.subtitle.isEmpty && !p.isEstimate {
                         Text(p.subtitle).font(SkinText.zh(17 * k, .semibold)).frame(width: d * 0.68)
                     }
                     if reading.remaining != nil {

@@ -42,8 +42,49 @@ struct QuotaPresentationTests {
         #expect(state(.network, retry: true).placeholder.detail == "稍后自动重试")
         #expect(state(.signIn).placeholder.detail == nil)
         #expect(state(.waitingForClaude).placeholder.title == "等待首次更新")
-        #expect(state(nil).percent(.init(percent: 0.6, approximate: true)) == "≈<1")
+        #expect(state(nil).percent(.init(percent: 0.6, approximate: true)) == "<1")
         #expect(state(nil).percent(.init(percent: 99.9)) == ">99")
+    }
+
+    @Test("GLM 同页双周期只在来源栏提示估算，刷新和失败时保留提示")
+    func estimatesInHeader() {
+        let now = Date()
+        let window = QuotaWindow(percent: 99, approximate: true)
+        let reading = QuotaReading(source: .zhipu, fetchedAt: now, session: window, week: window)
+        func view(zh: Bool, loading: Bool = false, failed: Bool = false, retry: Bool = false) -> QuotaPresentation {
+            let page = QuotaPage.make(preferences: .init(sources: [.zhipu]), index: 0, readings: [.zhipu: reading],
+                                      issues: failed ? [.zhipu: .network] : [:], loading: loading,
+                                      retryAt: retry ? now.addingTimeInterval(15) : nil, now: now)
+            return .init(page: page, zh: zh)
+        }
+        #expect(view(zh: true).estimateCaption == "中国站 · 估算")
+        #expect(view(zh: false).estimateCaption == "CN · Est.")
+        #expect(view(zh: true).percent(window) == "99")
+        #expect(view(zh: false).percent(window) == "99")
+        #expect(view(zh: true).percent(.init(percent: 99.9, approximate: true)) == ">99")
+        #expect(view(zh: true, loading: true).estimateCaption == "估算 · 刷新中")
+        #expect(view(zh: false, failed: true).estimateCaption == "Est. · Stale")
+        #expect(view(zh: true, failed: true, retry: true).estimateCaption == "估算 · 旧数据 · 自动重试")
+    }
+
+    @Test("混合来源只标估算读数，筛选单周期后以可见数据为准")
+    func mixedPrecision() {
+        let exact = QuotaWindow(percent: 42)
+        let estimate = QuotaWindow(percent: 98, approximate: true)
+        let reading = QuotaReading(source: .zai, fetchedAt: Date(), session: estimate, week: exact)
+        var prefs = QuotaPreferences(sources: [.zai])
+        func view(zh: Bool = true) -> QuotaPresentation {
+            .init(page: .make(preferences: prefs, index: 0, readings: [.zai: reading]), zh: zh)
+        }
+        #expect(view().estimateCaption == nil)
+        #expect(view().percent(exact) == "42")
+        #expect(view().percent(estimate) == "约 98")
+        #expect(view(zh: false).percent(estimate) == "Est. 98")
+        prefs.periods[.zai] = .week
+        #expect(view().estimateCaption == nil)
+        prefs.periods[.zai] = .session
+        #expect(view(zh: false).estimateCaption == "GLM Global · Est.")
+        #expect(view().percent(estimate) == "98")
     }
 
     @Test("TraeX 登录脚本必须显式使用独立的账号目录")

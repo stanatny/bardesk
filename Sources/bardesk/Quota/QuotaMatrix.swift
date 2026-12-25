@@ -84,7 +84,7 @@ private struct QuotaMatrixSingle: View {
     var body: some View {
         GeometryReader { geometry in
             let layout = QuotaMatrixLayout(size: geometry.size, unit: unit, regular: regular, inset: !paired, tagHeader: paired,
-                                           hasSubtitle: !presentation.subtitle.isEmpty && !page.loading && !page.failed,
+                                           hasSubtitle: presentation.isEstimate || (!presentation.subtitle.isEmpty && !page.loading && !page.failed),
                                            hasCredits: reserveCredits || page.reading?.codexCredits != nil)
             VStack(alignment: .leading, spacing: layout.gap) {
                 if paired { localHeader(layout) }
@@ -109,14 +109,16 @@ private struct QuotaMatrixSingle: View {
 
     private func localHeader(_ layout: QuotaMatrixLayout) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(presentation.subtitle.isEmpty ? " " : presentation.subtitle)
-                .help(presentation.subtitle)
+            let caption = presentation.estimateCaption ?? presentation.subtitle
+            Text(caption.isEmpty ? " " : caption).help(presentation.captionHelp)
             Spacer(minLength: 1)
-            if page.loading {
-                Text(zh ? "刷新中" : "Refreshing")
-            } else if page.failed && page.reading != nil {
-                Text(page.retryAt == nil ? (zh ? "旧数据" : "Stale") : (zh ? "旧数据 · 自动重试" : "Stale · auto retry"))
-                    .help(updated(page.reading?.fetchedAt))
+            if !presentation.isEstimate {
+                if page.loading {
+                    Text(zh ? "刷新中" : "Refreshing")
+                } else if page.failed && page.reading != nil {
+                    Text(page.retryAt == nil ? (zh ? "旧数据" : "Stale") : (zh ? "旧数据 · 自动重试" : "Stale · auto retry"))
+                        .help(updated(page.reading?.fetchedAt))
+                }
             }
         }
         .font(SkinText.zh(layout.captionSize, .medium))
@@ -144,7 +146,11 @@ private struct QuotaMatrixSingle: View {
                 Text(zh ? "AI 额度" : "AI QUOTA")
                     .font(SkinText.zh(layout.headerSize, .bold))
                     .layoutPriority(1)
-                if page.loading && page.reading != nil {
+                if let caption = presentation.estimateCaption {
+                    if !wrap {
+                        Text(caption).foregroundStyle(label).minimumScaleFactor(0.65).help(presentation.captionHelp)
+                    }
+                } else if page.loading && page.reading != nil {
                     Text(zh ? "刷新中" : "Refreshing").foregroundStyle(label)
                 } else if page.failed && page.reading != nil {
                     Text(page.retryAt == nil ? (zh ? "旧数据" : "Stale") : (zh ? "旧数据 · 自动重试" : "Stale · auto retry"))
@@ -163,7 +169,9 @@ private struct QuotaMatrixSingle: View {
             }
             .font(SkinText.zh(layout.captionSize, .medium))
             if wrap {
-                Text(presentation.subtitle).font(SkinText.zh(layout.captionSize, .medium)).foregroundStyle(label)
+                Text(presentation.estimateCaption ?? presentation.subtitle)
+                    .font(SkinText.zh(layout.captionSize, .medium)).foregroundStyle(label)
+                    .help(presentation.captionHelp)
             }
         }
     }

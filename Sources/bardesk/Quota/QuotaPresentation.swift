@@ -36,6 +36,30 @@ struct QuotaPresentation {
         return (zh ? "\(stamp) 更新" : "Updated \(stamp)", stamp)
     }
 
+    // 同一来源当前显示的周期全部是估算时，只在该来源的标题处说明一次。
+    var isEstimate: Bool {
+        guard let r = page.reading, r.primaryWindow?.approximate == true else { return false }
+        return [r.session, r.week, r.monthCode, r.monthTotal, r.daily, r.cycle]
+            .allSatisfy { $0?.approximate != false }
+    }
+
+    var estimateCaption: String? {
+        guard isEstimate else { return nil }
+        let mark = zh ? "估算" : "Est."
+        if page.loading { return zh ? "估算 · 刷新中" : "Est. · Refreshing" }
+        if page.failed {
+            if page.retryAt != nil { return zh ? "估算 · 旧数据 · 自动重试" : "Est. · Stale · Auto retry" }
+            return zh ? "估算 · 旧数据" : "Est. · Stale"
+        }
+        return subtitle.isEmpty ? mark : subtitle + " · " + mark
+    }
+
+    var captionHelp: String {
+        let caption = estimateCaption ?? subtitle
+        guard page.failed, let lastRead else { return caption }
+        return [subtitle, lastRead.label].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     var subtitle: String {
         guard let source = page.source else { return "" }
         switch source {
@@ -132,13 +156,14 @@ struct QuotaPresentation {
         return zh ? "5 小时剩余" : "5h left"
     }
 
-    func percent(_ window: QuotaWindow, prefix: Bool = true) -> String {
+    func percent(_ window: QuotaWindow) -> String {
         let value = window.percent
-        let formatted: String
-        if value > 0 && value < 1 { formatted = "<1" }
-        else if value > 99 && value < 100 { formatted = ">99" }
-        else { formatted = String(format: "%.0f", value) }
-        return (prefix && window.approximate ? "≈" : "") + formatted
+        if value > 0 && value < 1 { return "<1" }
+        if value > 99 && value < 100 { return ">99" }
+        let formatted = String(format: "%.0f", value)
+        // 精确值和估算值混排时只标记对应读数，边界值保留单一的不等号。
+        guard window.approximate, !isEstimate else { return formatted }
+        return (zh ? "约 " : "Est. ") + formatted
     }
 
     func amount(_ value: Decimal) -> String {
