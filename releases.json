@@ -28,30 +28,30 @@
     ]
   },
   {
-    "tag_name": "v0.2.6-alpha.1",
+    "tag_name": "v0.2.6-alpha.2",
     "draft": false,
     "prerelease": true,
-    "body": "This Alpha improves English and Simplified Chinese layouts on wide, strip and portrait displays.\n\n- Switch languages while the screen picker is open. Dates, status messages and display dimensions follow the selected language.\n- Read long quota units, network rates and thermal readings in narrow cells. Short rows prioritize readings, and charts leave room for neighboring rows at larger scales.\n- Preview wallpapers at the aspect ratio of the active display or custom canvas. Still images keep their focal points in view. Dynamic scenes adjust framing on tall and ultra-wide screens.\n\nTo try this build from v0.2.5, open Settings → General → Software Update, turn on Include Alpha releases and check for updates. Stable installations leave this option off by default.\n\nRequires Apple Silicon and macOS 14 or later. This build is ad-hoc signed and has not been notarized by Apple.\n",
+    "body": "This Alpha makes AI quota readings easier to read on narrow displays in English and Simplified Chinese.\n\n- Tell Kimi's monthly code quota and monthly total apart, even in a 12-column layout.\n- See full usage counts and reset times in both skins. When space is tight, the reset time moves below the percentage.\n- Keep the title and page number visible when a provider has a long name or a refresh is in progress.\n\nOn portrait screens, the Matrix clock moves the version badge to its own line when the date and weekday need more room.\n\nIf you use v0.2.5, open Settings → General → Software Update, turn on Include Alpha releases and check for updates. Alpha.1 users can check directly unless they have turned this option off.\n\nRequires Apple Silicon and macOS 14 or later. This build is ad-hoc signed and has not been notarized by Apple.\n",
     "assets": [
       {
-        "name": "bardesk-0.2.6-alpha.1-macOS-arm64.dmg",
-        "size": 29000192,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.1/bardesk-0.2.6-alpha.1-macOS-arm64.dmg"
+        "name": "bardesk-0.2.6-alpha.2-macOS-arm64.dmg",
+        "size": 29001216,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.2/bardesk-0.2.6-alpha.2-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.6-alpha.1-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.6-alpha.2-macOS-arm64.dmg.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.1/bardesk-0.2.6-alpha.1-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.2/bardesk-0.2.6-alpha.2-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.6-alpha.1-macOS-arm64.zip",
-        "size": 27331577,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.1/bardesk-0.2.6-alpha.1-macOS-arm64.zip"
+        "name": "bardesk-0.2.6-alpha.2-macOS-arm64.zip",
+        "size": 27333555,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.2/bardesk-0.2.6-alpha.2-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.6-alpha.1-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.6-alpha.2-macOS-arm64.zip.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.1/bardesk-0.2.6-alpha.1-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.2/bardesk-0.2.6-alpha.2-macOS-arm64.zip.sha256"
       }
     ]
   }
