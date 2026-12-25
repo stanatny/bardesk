@@ -28,30 +28,30 @@
     ]
   },
   {
-    "tag_name": "v0.2.6-alpha.3",
+    "tag_name": "v0.2.6-alpha.4",
     "draft": false,
     "prerelease": true,
-    "body": "**One-time manual install required when coming from v0.2.5 or v0.2.6-alpha.2 and earlier.** The old updater will reject the new signature. Quit bardesk, download the DMG below, replace bardesk in Applications, and open the installed copy. Keep your settings and saved keys.\n\n- bardesk now uses a consistent signing certificate across releases. macOS may ask once more for each key saved by bardesk. After verifying the app and the item, choose Always Allow to keep that permission for future builds signed with this identity. External clients such as Codex CLI manage their own credentials.\n- Updates verify the signing certificate and application identity, then recheck both apps immediately before replacement.\n- Codex shows remaining credits below the quota when available. Hide amounts also hides credits. No extra requests are needed.\n\nRequires Apple Silicon and macOS 14 or later. This build is self-signed and has not been notarized by Apple. If macOS blocks the first launch, verify the download before using System Settings → Privacy & Security → Open Anyway for bardesk.\n",
+    "body": "**Already on v0.2.6-alpha.3?** Keep “Include Alpha releases” enabled, check for updates and install from bardesk. This release uses the same signing certificate.\n\n- Click the left half of AI Quotas for the previous page and the right half for the next. Both directions wrap around. On a two-cell widget each click turns the whole page.\n- Paging uses cached data. You can still turn pages with auto-paging off. Unlock the dashboard to drag it without turning pages.\n\n**Moving from v0.2.5 or v0.2.6-alpha.2 and earlier?** The old updater cannot accept the new signing identity. Quit bardesk, download the DMG, replace bardesk in Applications and open the installed copy. Keep your settings and keys. macOS may ask for access again when switching identities.\n\nRequires Apple Silicon and macOS 14 or later. This build is self-signed and has not been notarized by Apple.\n",
     "assets": [
       {
-        "name": "bardesk-0.2.6-alpha.3-macOS-arm64.dmg",
-        "size": 29035008,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.3/bardesk-0.2.6-alpha.3-macOS-arm64.dmg"
+        "name": "bardesk-0.2.6-alpha.4-macOS-arm64.dmg",
+        "size": 29037056,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.4/bardesk-0.2.6-alpha.4-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.6-alpha.3-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.6-alpha.4-macOS-arm64.dmg.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.3/bardesk-0.2.6-alpha.3-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.4/bardesk-0.2.6-alpha.4-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.6-alpha.3-macOS-arm64.zip",
-        "size": 27364518,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.3/bardesk-0.2.6-alpha.3-macOS-arm64.zip"
+        "name": "bardesk-0.2.6-alpha.4-macOS-arm64.zip",
+        "size": 27366947,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.4/bardesk-0.2.6-alpha.4-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.6-alpha.3-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.6-alpha.4-macOS-arm64.zip.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.3/bardesk-0.2.6-alpha.3-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.4/bardesk-0.2.6-alpha.4-macOS-arm64.zip.sha256"
       }
     ]
   }
