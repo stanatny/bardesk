@@ -37,6 +37,7 @@ struct QuotaCLITests {
             {"rateLimits":{"primary":{"windowDurationMins":10080,"usedPercent":33}}}
             """))
         #expect(week.session == nil && week.week?.percent == 67)
+        #expect(week.codexCredits == nil)
         #expect(throws: QuotaIssue.invalidResponse) {
             try QuotaCLI.decodeCodex(object("""
                 {"rateLimits":{"limitId":"other","primary":{"windowDurationMins":300,"usedPercent":33}}}
@@ -47,6 +48,71 @@ struct QuotaCLITests {
                 {"rateLimits":{"primary":{"windowDurationMins":300,"usedPercent":false}}}
                 """))
         }
+    }
+
+    @Test("Codex 积分保持原始精度，与订阅窗口、其他额度桶和重置券分开")
+    func codexCredits() throws {
+        let reading = try QuotaCLI.decodeCodex(object("""
+            {"rateLimitsByLimitId":{"codex":{
+              "primary":{"windowDurationMins":300,"usedPercent":20},
+              "secondary":{"windowDurationMins":10080,"usedPercent":100},
+              "credits":{"hasCredits":true,"unlimited":false,"balance":"12345.1234567890"}
+            },"other":{"credits":{"balance":"99"}}},"rateLimitResetCredits":{"availableCount":5}}
+            """))
+        #expect(reading.codexCredits == Decimal(string: "12345.1234567890"))
+        #expect(reading.session?.percent == 80)
+        #expect(reading.week?.percent == 0)
+        #expect(reading.money == nil && reading.remaining == nil)
+        #expect(reading.separatePeriods?.session.codexCredits == nil)
+        #expect(reading.separatePeriods?.longTerm.codexCredits == reading.codexCredits)
+    }
+
+    @Test("Codex 周窗口兼容数字与零积分，异常或无限余额不影响周期读数")
+    func codexOptionalCredits() throws {
+        func read(_ balance: Any, unlimited: Bool = false) throws -> QuotaReading {
+            let limits: QuotaCLI.Object = [
+                "primary": ["windowDurationMins": 10080, "usedPercent": 65],
+                "credits": ["balance": balance, "unlimited": unlimited]
+            ]
+            return try QuotaCLI.decodeCodex(["rateLimits": limits])
+        }
+        #expect(try read(123.75).codexCredits == Decimal(string: "123.75"))
+        #expect(try read(0).codexCredits == 0)
+        #expect(try read("0.00").codexCredits == 0)
+        #expect(try read("120", unlimited: true).codexCredits == nil)
+        let invalid: [Any] = [NSNull(), false, true, -1, "-0.01", "", "12pts", "NaN", Double.nan, Double.infinity]
+        for raw in invalid {
+            let reading = try read(raw)
+            #expect(reading.week?.percent == 35)
+            #expect(reading.session == nil && reading.codexCredits == nil)
+        }
+        #expect(throws: QuotaIssue.invalidResponse) {
+            try QuotaCLI.decodeCodex(["rateLimits": ["credits": ["balance": "120"]]])
+        }
+    }
+
+    @Test("Codex 剩余积分随周期显示，支持中英文、精度和金额隐私")
+    func codexCreditsPresentation() {
+        func display(_ amount: Decimal?, zh: Bool = true, hidden: Bool = false,
+                     source: QuotaSource = .codex, hasWindow: Bool = true) -> (label: String, value: String)? {
+            var preferences = QuotaPreferences()
+            preferences.sources = [source]
+            preferences.hideMoney = hidden
+            let reading = QuotaReading(source: source, fetchedAt: Date(),
+                                       week: hasWindow ? QuotaWindow(percent: 0) : nil, codexCredits: amount)
+            let page = QuotaPage.make(preferences: preferences, index: 0, readings: [source: reading])
+            return QuotaPresentation(page: page, zh: zh).credits
+        }
+        let credits = display(Decimal(string: "12345.678"))
+        #expect(credits?.label == "剩余积分")
+        #expect(credits?.value == "12,345.68")
+        #expect(display(0, zh: false)?.label == "Credits left")
+        #expect(display(0)?.value == "0")
+        #expect(display(Decimal(string: "0.001"))?.value == "<0.01")
+        #expect(display(42, hidden: true)?.value == "••••")
+        #expect(display(nil)?.value == nil)
+        #expect(display(42, source: .kimi)?.value == nil)
+        #expect(display(42, hasWindow: false)?.value == nil)
     }
 
     @Test("Kimi 仅允许本机本次子进程的端口，拒绝 URL 注入")

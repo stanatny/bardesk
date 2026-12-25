@@ -396,6 +396,7 @@ final class ReleaseUpdater: NSObject, ObservableObject {
             process.arguments = [
                 script.path, prepared.target.path, prepared.stagedApp.path, prepared.backup.path, prepared.staging.path,
                 String(ProcessInfo.processInfo.processIdentifier), logFile.path, reopenMode, injectedFault,
+                prepared.targetRequirement, prepared.stagedRequirement,
             ]
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = FileHandle.nullDevice

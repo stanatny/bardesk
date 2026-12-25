@@ -1,8 +1,8 @@
 #!/bin/bash
-# 构建并打包可分发的 zip：dist/bardesk-<版本>-macOS-arm64.zip（ad-hoc 签名，无需 Apple 证书）
+# 构建并打包可分发的 zip：dist/bardesk-<版本>-macOS-arm64.zip（固定签名）
 set -euo pipefail
 cd "$(dirname "$0")/.."
-./scripts/make-app.sh >/dev/null
+./scripts/release-app.sh "$@"
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" build/bardesk.app/Contents/Info.plist)
 mkdir -p dist
 ZIP="dist/bardesk-${VERSION}-macOS-arm64.zip"

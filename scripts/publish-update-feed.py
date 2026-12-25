@@ -11,11 +11,13 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
 
+sys.dont_write_bytecode = True
+from release_identity import expected_identity, version_key
+
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "stanatny/bardesk"
 FEED_BRANCH = "update-feed"
-VERSION = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-alpha\.(0|[1-9]\d*))?")
 
 
 def require(condition, message):
@@ -32,15 +34,6 @@ def command(*arguments, cwd=ROOT):
 
 def gh(path):
     return json.loads(command("gh", "api", path))
-
-
-def version_key(tag, alpha=None):
-    match = VERSION.fullmatch(tag)
-    require(match is not None, "Expected a vMAJOR.MINOR.PATCH[-alpha.N] tag")
-    is_alpha = match[4] is not None
-    if alpha is not None:
-        require(is_alpha == alpha, "Release tag is in the wrong update channel")
-    return tuple(int(match[i]) for i in (1, 2, 3)) + ((0, int(match[4])) if is_alpha else (1, 0))
 
 
 def inside_local(path):
@@ -97,8 +90,13 @@ def verify_report(path, record):
     app = report.get("app", {})
     require(app.get("version") == version and app.get("buildVersion") == version,
             "Verification report's application versions do not match")
-    require(app.get("bundleID") == "com.stanatny.bardesk" and app.get("architecture") == "arm64" and app.get("signature") == "adhoc",
-            "Verification report's application identity, architecture or signature is invalid")
+    require(app.get("bundleID") == "com.stanatny.bardesk" and app.get("architecture") == "arm64",
+            "Verification report's application identity or architecture is invalid")
+    identity = expected_identity(version)
+    require(all(app.get(key) == value for key, value in identity.items()),
+            "Verification report has the wrong release signing identity")
+    if identity["signature"] == "self-signed":
+        require(report.get("dmgApp") == app, "DMG and ZIP signing evidence does not match")
     expected = report.get("expectedSourceCommit", "")
     require(re.fullmatch(r"[0-9a-f]{8,40}", expected), "Verification report lacks a valid source revision")
     commit = tag_commit(record["tag_name"])
@@ -192,7 +190,7 @@ def main():
     parser.add_argument("--alpha", required=True, help="Verified Alpha tag, including v prefix")
     parser.add_argument("--alpha-verification", required=True, type=Path, help="Successful verify-release-assets.py report")
     parser.add_argument("--stable", help="Stable tag; defaults to GitHub Latest and must match it")
-    parser.add_argument("--stable-verification", type=Path, help="Required when the stable version is not already in the verified feed")
+    parser.add_argument("--stable-verification", type=Path, help="Required for fixed signing identities or a new stable version")
     parser.add_argument("--output", type=Path, help="Candidate releases.json path inside project .local")
     parser.add_argument("--worktree", type=Path, default=ROOT / ".local/update-feed-worktree")
     parser.add_argument("--publish", action="store_true", help="Commit and push the validated candidate; default only writes local candidate files")
@@ -214,6 +212,9 @@ def main():
         if args.stable_verification:
             stable_proof = verify_report(args.stable_verification, stable)
         else:
+            # 旧目录只保留大小和 URL，不能证明资产的签名。固定证书的正式版必须对照验包报告。
+            require(expected_identity(stable_tag.removeprefix("v"))["signature"] == "adhoc",
+                    "A fixed-identity stable release requires --stable-verification")
             existing = next((record for record in previous if record.get("tag_name") == stable_tag and record.get("draft") is False and record.get("prerelease") is False), None)
             require(existing is not None and same_assets(existing, feed_record(stable)), "A new stable entry requires --stable-verification")
             stable_proof = {"version": stable_tag.removeprefix("v"), "proof": "unchanged assets in previously verified published feed"}

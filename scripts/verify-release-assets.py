@@ -11,7 +11,11 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+from release_identity import expected_identity
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,6 +106,28 @@ def macho_evidence(executable):
     return {"loadCommands": commands, "sections": sections}
 
 
+def verify_signature(app, version):
+    identity = expected_identity(version)
+    run("/usr/bin/codesign", "--verify", "--deep", "--strict", str(app))
+    signature = run("/usr/bin/codesign", "-dv", "--verbose=4", "-r-", str(app))
+    lines = signature.splitlines()
+    require("Identifier=com.stanatny.bardesk" in lines, "Unexpected signing identifier")
+    if identity["signature"] == "adhoc":
+        require("Signature=adhoc" in lines, "Expected historical ad-hoc signature")
+    else:
+        require("Signature=adhoc" not in lines, "Fixed-identity releases cannot be ad-hoc signed")
+        with tempfile.TemporaryDirectory(dir=ROOT / ".local") as tmp:
+            run("/usr/bin/codesign", "-d", f"--extract-certificates={tmp}/leaf-", str(app))
+            leaf = (Path(tmp) / "leaf-0").read_bytes()
+        require(hashlib.sha256(leaf).hexdigest() == identity["certificateSHA256"],
+                "Signing certificate differs from the pinned release certificate")
+        # 默认身份要求必须同时限定应用和证书，不能再随构建变化。SHA-1 仅用于比对系统输出格式。
+        fingerprint = hashlib.sha1(leaf, usedforsecurity=False).hexdigest()
+        requirement = f'designated => identifier "com.stanatny.bardesk" and certificate leaf = H"{fingerprint}"'
+        require(requirement in lines, "Unexpected designated requirement for the release certificate")
+    return identity, signature
+
+
 def verify_app(app, version, revision):
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     expected = {
@@ -112,10 +138,7 @@ def verify_app(app, version, revision):
         require(info.get(key) == value, f"{app.name}: {key}={info.get(key)!r}, expected {value!r}")
     require(info.get("CFBundleExecutable") == "bardesk", "Unexpected CFBundleExecutable")
     require(info.get("CFBundleIconFile") in {"AppIcon", "AppIcon.icns"}, "Unexpected CFBundleIconFile")
-    run("codesign", "--verify", "--deep", "--strict", str(app))
-    signature = run("codesign", "-dv", "--verbose=4", str(app))
-    require("Signature=adhoc" in signature, "Expected ad-hoc signature")
-    require("Identifier=com.stanatny.bardesk\n" in signature, "Unexpected signing identifier")
+    identity, signature = verify_signature(app, version)
     executable = app / "Contents/MacOS/bardesk"
     architecture = run("lipo", "-archs", str(executable)).strip()
     require(architecture == "arm64", f"Unexpected architecture: {architecture}")
@@ -129,7 +152,7 @@ def verify_app(app, version, revision):
     metadata = {
         "version": version, "buildVersion": info["CFBundleVersion"], "revision": revision,
         "bundleID": info["CFBundleIdentifier"], "architecture": architecture,
-        "signature": "adhoc", "executableSHA256": sha256(executable),
+        **identity, "executableSHA256": sha256(executable),
         "executableBytes": executable.stat().st_size, "iconSHA256": sha256(icon),
         "whaleTextures": {str(p.relative_to(app)): sha256(p) for p in whales},
     }
@@ -202,7 +225,7 @@ def verify(args, out):
         "normalizedExecutable": {"path": "normalized/bardesk-unsigned", "bytes": unsigned.stat().st_size, "sha256": sha256(unsigned)},
         "resourceManifest": {"path": "resource-manifest.json", "entries": len(resources), "sha256": sha256(out / "resource-manifest.json")},
         "comparisonEvidence": {"sections": "normalized/macho-sections.json", "loadCommands": "normalized/load-commands.txt"},
-        "checks": ["four exact release assets", "asset SHA256 and checksum filenames", "ZIP and DMG icon decoding", "version fields", "source revision", "bundle identifier", "strict ad-hoc signature", "arm64", "whale texture", "Applications symlink", "DMG/ZIP signed executable and resource equality", "unsigned comparison copy; recovered app unchanged"],
+        "checks": ["four exact release assets", "asset SHA256 and checksum filenames", "ZIP and DMG icon decoding", "version fields", "source revision", "bundle identifier", "strict " + zip_metadata["signature"] + " signature", "arm64", "whale texture", "Applications symlink", "DMG/ZIP signed executable and resource equality", "unsigned comparison copy; recovered app unchanged"],
     }
 
 

@@ -99,6 +99,8 @@ struct QuotaReading: Equatable, Sendable {
     var remaining: Int? = nil // 剩余请求、积分或秒数
     var limit: Int? = nil
     var planAmounts: QuotaPlanAmounts? = nil
+    // Codex 补充积分独立于订阅窗口，没有货币单位，也不随周额度重置。
+    var codexCredits: Decimal? = nil
 }
 
 enum QuotaPeriod: String, Codable, CaseIterable { case both, session, week, monthly }

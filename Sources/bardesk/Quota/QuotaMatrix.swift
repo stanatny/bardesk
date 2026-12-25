@@ -17,8 +17,10 @@ struct QuotaMatrix: View {
                 VStack(alignment: .leading, spacing: layout.gap) {
                     pairedHeader(companion, layout: layout)
                     HStack(alignment: .top, spacing: layout.gap * 2) {
-                        QuotaMatrixSingle(page: page, span: 1, unit: unit, regular: regular, paired: true)
-                        QuotaMatrixSingle(page: companion, span: 1, unit: unit, regular: regular, paired: true)
+                        QuotaMatrixSingle(page: page, span: 1, unit: unit, regular: regular, paired: true,
+                                          reserveCredits: companion.reading?.codexCredits != nil)
+                        QuotaMatrixSingle(page: companion, span: 1, unit: unit, regular: regular, paired: true,
+                                          reserveCredits: page.reading?.codexCredits != nil)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -67,6 +69,7 @@ private struct QuotaMatrixSingle: View {
     let unit: CGFloat
     let regular: Bool
     var paired = false
+    var reserveCredits = false
 
     @Environment(\.l10n) private var l10n
     private var zh: Bool { l10n.lang == .zhHans }
@@ -81,7 +84,8 @@ private struct QuotaMatrixSingle: View {
     var body: some View {
         GeometryReader { geometry in
             let layout = QuotaMatrixLayout(size: geometry.size, unit: unit, regular: regular, inset: !paired, tagHeader: paired,
-                                           hasSubtitle: !presentation.subtitle.isEmpty && !page.loading && !page.failed)
+                                           hasSubtitle: !presentation.subtitle.isEmpty && !page.loading && !page.failed,
+                                           hasCredits: reserveCredits || page.reading?.codexCredits != nil)
             VStack(alignment: .leading, spacing: layout.gap) {
                 if paired { localHeader(layout) }
                 else { header(layout) }
@@ -299,8 +303,13 @@ private struct QuotaMatrixSingle: View {
             .frame(height: layout.stageHeight, alignment: .topLeading)
             percentageValue(main.window, size: layout.numberSize)
                 .frame(height: layout.readoutHeight, alignment: .bottomLeading)
-            columnFooter(reading, main: main, allowDetails: allowDetails, layout: layout)
-                .frame(height: layout.footerHeight, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: 3) {
+                columnFooter(reading, main: main, allowDetails: allowDetails, layout: layout)
+                if allowDetails {
+                    QuotaCreditsLine(presentation: presentation, matrix: true, size: layout.captionSize)
+                }
+            }
+            .frame(height: layout.footerHeight, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -451,7 +460,8 @@ private struct QuotaMatrixSingle: View {
     }
 
     private func stacked(_ reading: QuotaReading, rows: [QuotaMatrixPeriod], layout: QuotaMatrixLayout) -> some View {
-        let height = max(30, (layout.contentHeight - layout.nameSize * 1.25 - 8) / CGFloat(max(rows.count, 1)))
+        let creditsHeight = presentation.credits == nil ? 0 : layout.captionSize * 1.4 + 6
+        let height = max(30, (layout.contentHeight - creditsHeight - layout.nameSize * 1.25 - 8) / CGFloat(max(rows.count, 1)))
         return VStack(alignment: .leading, spacing: 6) {
             name(reading.source.title, layout: layout)
             ForEach(rows) { row in
@@ -473,6 +483,7 @@ private struct QuotaMatrixSingle: View {
                 .frame(maxWidth: .infinity, minHeight: height - 6, alignment: .leading)
             }
             if let amounts = reading.planAmounts { foot(presentation.plan(amounts), layout: layout) }
+            QuotaCreditsLine(presentation: presentation, matrix: true, size: layout.captionSize)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -513,6 +524,7 @@ private struct QuotaMatrixSingle: View {
                         .font(SkinText.zh(layout.captionSize, .medium)).foregroundStyle(label)
                         .lineLimit(2)
                 }
+                QuotaCreditsLine(presentation: presentation, matrix: true, size: layout.captionSize)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -657,7 +669,8 @@ private struct QuotaMatrixLayout {
     let compact: Bool
     let wrapSubtitle: Bool
 
-    init(size: CGSize, unit: CGFloat, regular: Bool, inset: Bool = true, tagHeader: Bool = false, hasSubtitle: Bool = false) {
+    init(size: CGSize, unit: CGFloat, regular: Bool, inset: Bool = true, tagHeader: Bool = false,
+         hasSubtitle: Bool = false, hasCredits: Bool = false) {
         padding = inset ? min(unit * (regular ? 1.05 : 1.1), max(6, size.width * 0.09)) : 0
         width = max(1, size.width - 2 * padding)
         gap = max(3, min(unit * (regular ? 0.42 : 0.52), size.height * 0.028))
@@ -667,7 +680,7 @@ private struct QuotaMatrixLayout {
         nameSize = max(18, min(30, width * 0.14))
         numberSize = max(24, min(unit * (regular ? 2.65 : 3.45), size.height * 0.21))
         readoutHeight = numberSize * 1.12
-        footerHeight = ceil(captionSize * 2.6)
+        footerHeight = ceil(captionSize * 2.6) + (hasCredits ? 6 : 0)
         wrapSubtitle = !tagHeader && hasSubtitle && width < 180
         let headerHeight = tagHeader ? captionSize * 1.2 : 2 + headerGap + headerSize * 1.2
             + (wrapSubtitle ? headerGap + ceil(captionSize * 1.3) : 0)

@@ -94,7 +94,7 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 ### 首次启动：隐私与安全性放行
 
-当前采用 **ad-hoc 签名**，没有 Developer ID 证书和 Apple 公证。如果 macOS 拦截首次打开：
+v0.2.5 使用临时签名。自 v0.2.6-alpha.3 起使用固定自签名证书，仍无 Developer ID 和 Apple 公证。如果 macOS 拦截首次打开：
 
 1. 先尝试打开一次 `bardesk.app`。
 2. 到 **系统设置 → 隐私与安全性**，向下找到 bardesk 的提示，点击 **仍要打开**。
@@ -103,6 +103,8 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 英文系统对应 **System Settings → Privacy & Security → Open Anyway**。这是允许这份下载的应用运行；系统会保存该应用的例外，后续可正常打开。步骤见 [Apple 官方说明](https://support.apple.com/en-us/102445)。
 
 ## 在应用内更新
+
+**从旧签名切换到 v0.2.6-alpha.3 或后续发行版时，请先退出应用，再手动安装一次。** 旧更新器会拒绝签名变化。请保留已有设置和密钥。确认应用来源及钥匙串条目后，可逐项选择「始终允许」。外部 CLI 的授权由客户端自行管理。
 
 v0.2.4 正式版和 v0.2.4 Alpha 用户可通过「检查更新」直接升级到 v0.2.5。
 
@@ -131,8 +133,8 @@ git clone https://github.com/stanatny/bardesk.git
 cd bardesk
 ./scripts/make-app.sh        # build/bardesk.app
 ./scripts/install.sh         # 安装到 /Applications 并启动
-./scripts/package.sh         # 生成分发 ZIP 和校验文件
-./scripts/package-dmg.sh     # 生成分发 DMG 和校验文件
+./scripts/package.sh         # 发行机专用，使用固定签名
+./scripts/package-dmg.sh --reuse     # 生成分发 DMG 和校验文件
 ./scripts/test.sh            # Swift Testing 测试
 ```
 

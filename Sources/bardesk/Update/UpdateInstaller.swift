@@ -87,6 +87,8 @@ enum UpdateInstaller {
         let stagedApp: URL
         let backup: URL
         let staging: URL
+        let targetRequirement: String
+        let stagedRequirement: String
     }
 
     /// 同步执行一个外部命令，返回退出码与合并后的输出
@@ -147,22 +149,6 @@ enum UpdateInstaller {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    /// 包的身份信息（来自 `codesign -d --verbose=2`），用来确认更新包与本机运行的是同一套签名身份
-    struct SigningIdentity: Equatable {
-        let identifier: String?
-        let teamIdentifier: String?
-        let signature: String?
-
-        static func read(from app: URL) -> SigningIdentity {
-            let output = run("/usr/bin/codesign", ["-d", "--verbose=2", app.path]).output
-            func value(_ key: String) -> String? {
-                guard let range = output.range(of: key + "=") else { return nil }
-                return String(output[range.upperBound...].prefix { $0 != Character("\n") })
-            }
-            return SigningIdentity(identifier: value("Identifier"), teamIdentifier: value("TeamIdentifier"), signature: value("Signature"))
-        }
-    }
-
     /// 读 .app 的 Info.plist 字段
     static func plistValue(_ key: String, in app: URL) -> String? {
         guard let data = try? Data(contentsOf: app.appending(path: "Contents/Info.plist")),
@@ -214,7 +200,7 @@ enum UpdateInstaller {
         guard let unpacked else {
             throw fail(.invalidBundle, "no .app found in archive")
         }
-        guard plistValue("CFBundleIdentifier", in: unpacked) == "com.stanatny.bardesk" else {
+        guard plistValue("CFBundleIdentifier", in: unpacked) == UpdateSignature.bundleID else {
             throw fail(.invalidBundle, "bundle identifier mismatch")
         }
         guard let bundleVersion = plistValue("CFBundleShortVersionString", in: unpacked), SemVer(bundleVersion) == SemVer(version) else {
@@ -223,16 +209,16 @@ enum UpdateInstaller {
         guard run("/usr/bin/codesign", ["--verify", "--deep", "--strict", unpacked.path]).status == 0 else {
             throw fail(.signatureInvalid, "codesign --verify failed")
         }
-        let current = SigningIdentity.read(from: app)
-        let incoming = SigningIdentity.read(from: unpacked)
-        guard current == incoming else {
-            throw fail(.signatureInvalid, "signing identity differs: \(incoming) vs \(current)")
+        guard let current = UpdateSignature.current(), let incoming = UpdateSignature.read(from: unpacked),
+              incoming.identity == current.identity else {
+            throw fail(.signatureInvalid, "missing, invalid or mismatched signing identity")
         }
 
         // 搬到目标 app 的上级目录里：最后一步 rename 在同一个卷上，是原子的
         let staging = app.deletingLastPathComponent().appending(path: ".bardesk-update-\(UUID().uuidString)")
         do {
-            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
         } catch {
             throw fail(.notWritable, "cannot create staging directory: \(error.localizedDescription)")
         }
@@ -245,7 +231,9 @@ enum UpdateInstaller {
         }
         try? FileManager.default.removeItem(at: workDirectory)
         Log.info("update prepared version=\(version) quarantined(running=\(hasQuarantineFlag(app)) staged=\(hasQuarantineFlag(stagedApp)))")
-        return Prepared(target: app, stagedApp: stagedApp, backup: staging.appending(path: "previous.app"), staging: staging)
+        return Prepared(target: app, stagedApp: stagedApp, backup: staging.appending(path: "previous.app"),
+                        staging: staging, targetRequirement: current.installRequirement,
+                        stagedRequirement: incoming.installRequirement)
     }
 
     // MARK: - 替换脚本
@@ -256,9 +244,10 @@ enum UpdateInstaller {
         let script = """
         #!/bin/sh
         # bardesk 更新替换脚本：由应用在校验通过后启动，独立于应用进程运行。
-        # 用法: replace.sh <目标 app> <暂存的新 app> <备份路径> <暂存目录> <旧进程 PID> <日志文件> <重启方式 open|exec> <故障注入>
+        # 用法: replace.sh <目标 app> <暂存的新 app> <备份路径> <暂存目录> <旧进程 PID> <日志文件> <重启方式 open|exec> <故障注入> <旧版签名要求> <新版签名要求>
         set -u
         TARGET="$1"; NEW="$2"; BACKUP="$3"; STAGING="$4"; OLD_PID="$5"; LOG="$6"; REOPEN="$7"; FAULT="$8"
+        CURRENT_REQ="$9"; NEW_REQ="${10}"
         log() { printf '%s %s\\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOG"; }
         # 故障注入只用于演练；回滚后重新启动的旧版不应再次自动安装，所以去掉这两个演练开关
         if [ -n "${FAULT:-}" ]; then
@@ -289,6 +278,14 @@ enum UpdateInstaller {
             exit 4
         fi
 
+        # 进程退出前可能已被另一安装器更新。复核新旧包再做替换，两者都必须与验收时一致。
+        if ! /usr/bin/codesign --verify --deep --strict -R="$CURRENT_REQ" "$TARGET" ||
+           ! /usr/bin/codesign --verify --deep --strict -R="$NEW_REQ" "$NEW"; then
+            log "abort: installed or staged signature changed"
+            rm -rf "$STAGING"
+            exit 5
+        fi
+
         if ! mv "$TARGET" "$BACKUP"; then
             log "abort: cannot move the running app aside"
             rm -rf "$STAGING"
@@ -314,7 +311,7 @@ enum UpdateInstaller {
                 reopen
                 exit 3
             fi
-            # 更新包已通过 SHA-256 与代码签名校验；去掉下载隔离标记，ad-hoc 签名的新版才不会被 Gatekeeper 拦在启动之外
+            # 更新包已通过 SHA-256、严格验签和同一签名身份校验，沿用未公证版本的替换流程
             /usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null || true
             rm -rf "$BACKUP" "$STAGING"
             log "update installed"

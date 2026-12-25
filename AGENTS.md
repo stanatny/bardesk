@@ -80,7 +80,7 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 - D-053 / D-055 的未发布候选以用户认可的时钟可见外径为图形基准，GPU、存储、温控及网络状态圆对齐外径与中心；CPU 开放扇形按 D-056 额外放大 8% 作视觉补偿，不再要求外圈严格等宽；内存、电池和网络曲线保留造型比例与小尺寸可读空间。温控功耗默认一格，用户显式两格继续生效；圆内保留 30 秒走势，不恢复上下两块布局。已认可的时间冒号保持 cap-height 居中、独立留白与清晰圆点。单硕已按 D-057 验收并授权发布 v0.2.1-alpha.4；按预演、公开回收和真实升级门禁执行，仍不合并运行代码到 main。
 - v0.2.1-alpha.4 的 D-054 更新规则允许 Alpha 接收版本严格更高的 Alpha 或正式版，正式版仍只接收更高正式版；按有效候选的最高 SemVer 选择，不降级到较旧正式版。Alpha 升正式版窗口必须明确说明安装后切到正式通道，安装仍须确认。已发布 v0.2.1-alpha.1–3 的二进制不追溯改变，旧通道规则作为版本历史保留。
 - D-094 调整 D-054 的通道选择。正式版默认关闭「接收 Alpha 版本」，未设置的 Alpha 安装沿用原行为。用户明确选择后跨重启和升级保持。手动与自动检查、主目录与备用目录使用相同偏好及严格升序规则。
-- 当前签名策略是 ad-hoc（见 `docs/RELEASING.md`），所以更新的真实性依赖 HTTPS 与 GitHub 账号安全；签名身份比对只到 identifier、team identifier 与签名类型。改成 Developer ID 后要收紧到 team identifier。
+- D-097 起，发行包共用固定自签名证书。升级校验完整叶证书、应用标识和身份要求，临时签名只用于开发或历史版本验证。
 - 演练更新流程必须运行打包后的 `.app`，带独立的 `BARDESK_DEFAULTS_SUITE`、`BARDESK_SCREEN` 与 `BARDESK_UPDATE_REOPEN=exec`（让重启后的版本继承调试环境，不碰用户真实设置，也不常驻）。入口 `./scripts/update-drill.sh`，核对 `python3 scripts/verify-update-drill.py build/update-drill`。
 
 ## 网络计数注意事项
@@ -94,8 +94,8 @@ macOS 常驻应用，面向 1920×480 长条副屏（ZeroMOD）。目标平台�
 
 - D-059（单硕 2026-12-14，`om_x100b7ec2fe47cca0b37f3944fc00b18`）授权从 main `4213487` 新建 `feat/screen-controls-alpha`，合并 Screens / Reselect 入口、调整断屏与重连行为、提高选屏面板层级，并提供默认关闭的开机启动入口。完成后直接提交、推送并发布 `v0.2.2-alpha.1` Pre-release，无需另一次截图确认，不合并 main；正式 Latest 保持 v0.2.1。登录项只在用户动作时注册或注销，等待系统批准时保留请求状态并提供系统设置入口。原生注入清单回归不代替实体多屏拔插验收。
 - D-058（单硕 2026-12-11，`om_x100b7e8d47a71cacb4f432d9fb583c5`）已授权将通过 Alpha.4 验收的代码合入 `main` 并发布新正式版 `v0.2.1`。此前 Alpha 阶段不合并 `main` 的限制仅作为历史阶段规则保留；现有 `v0.2.0` 与 Alpha tag、资产不得覆盖。正式候选先标 Pre-release、非 Latest，公开实包回收与启动通过后再推广，并核对旧正式版和 Alpha.4 的真实升级。
-- 规则唯一事实源是 `docs/RELEASING.md`：版本号从 git tag 读取；`make-app.sh` 缺 AppIcon.icns 必须失败；zip 用 `ditto`；签名固定 ad-hoc；DMG 布局在 `packaging/dmg/`，不依赖 Finder 自动化。
+- 规则唯一事实源是 `docs/RELEASING.md`：版本号从 git tag 读取；`make-app.sh` 缺 AppIcon.icns 必须失败；zip 用 `ditto`；发行签名按 D-097 核对固定指纹；DMG 布局在 `packaging/dmg/`，不依赖 Finder 自动化。
 - CI 固定用 `macos-latest` + `astral-sh/setup-uv` + `uvx --from dmgbuild`；不要改回 `macos-14` 或 `pip3 install`。
 - 发版前必须按 RELEASING.md 第 6 节预演并回收校验；发版只由维护者打 tag 触发，Agent 不得自行打 tag 发版，除非用户明确要求。
 - D-040 的当次交付顺序：先在原飞书话题内联展示四组真实效果图，等待单硕明确确认；确认后按既有发版预演规则发布下一个 Alpha，交付 Releases 下载链接。视觉确认前不打新 tag、不建 Release；当次不发送文件或安装包附件。确认后的条件授权不包含合并 `main`。
-- 测试用的 Alpha 是预发布版本（`v<正式版本号>-alpha.<序号>`，规则见 `docs/RELEASING.md` 第 1.1 节）：打在开发分支上，Release 必须带 Pre-release 标记。当前旧工作流不会自动标记预发布，手动触发也会发布。按 RELEASING.md 1.1 节先建立公开 Pre-release 条目，再让 CI 补齐附件；不能让 Alpha 临时成为稳定版，也不能把手动触发当只构建预检。
+- Alpha 必须是非 Latest 的 Pre-release。第 6 节要求从本地签名副本发布，不能让旧工作流发布或覆盖附件。

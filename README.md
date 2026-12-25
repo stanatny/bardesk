@@ -94,7 +94,7 @@ Download the stable build above. Open the DMG and drag `bardesk.app` into **Appl
 
 ### First launch: Privacy & Security
 
-bardesk currently uses **ad-hoc signing**, without a Developer ID certificate or notarization. If macOS blocks first launch:
+v0.2.5 uses ad-hoc signing. Starting with v0.2.6-alpha.3, releases share a self-signed certificate. These builds have no Developer ID or Apple notarization. If macOS blocks first launch:
 
 1. Try opening `bardesk.app` once.
 2. Open **System Settings → Privacy & Security**, scroll to Security, and choose **Open Anyway** beside bardesk.
@@ -105,6 +105,8 @@ This allows this downloaded app to run. Apple describes the [Open Anyway procedu
 中文路径：先打开应用一次，再到 **系统设置 → 隐私与安全性 → 仍要打开**，按提示验证并确认 **打开**。
 
 ## Update from inside bardesk
+
+**Install manually once when moving from an ad-hoc release to v0.2.6-alpha.3 or later.** The old updater rejects a signing change. Quit bardesk and replace it in Applications. Keep your settings and saved keys. If prompted, verify the app and Keychain item before choosing Always Allow. External CLIs manage their own credentials.
 
 Use **Check for update** in v0.2.4 or a v0.2.4 Alpha build to install v0.2.5.
 
@@ -133,8 +135,8 @@ git clone https://github.com/stanatny/bardesk.git
 cd bardesk
 ./scripts/make-app.sh        # build/bardesk.app
 ./scripts/install.sh         # install in /Applications and launch
-./scripts/package.sh         # distribution ZIP and checksum
-./scripts/package-dmg.sh     # distribution DMG and checksum
+./scripts/package.sh         # publisher only, fixed signature
+./scripts/package-dmg.sh --reuse     # distribution DMG and checksum
 ./scripts/test.sh            # Swift Testing suite
 ```
 

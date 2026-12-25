@@ -32,3 +32,9 @@ build/
 
 # 分发产物
 dist/
+
+# 发布凭据仅保存在发行机
+*.p12
+*.pfx
+*.key
+*.keychain-db

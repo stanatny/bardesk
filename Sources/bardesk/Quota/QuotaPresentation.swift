@@ -13,6 +13,17 @@ struct QuotaPresentation {
         return matrix ? MatrixPalette.batteryColor(percent) : DialV2Palette.battery(percent)
     }
 
+    /// 积分独立于周期额度，不附货币符号或重置时间。隐藏金额时不向视图传递原值。
+    var credits: (label: String, value: String)? {
+        guard page.source == .codex, let reading = page.reading, reading.primaryWindow != nil,
+              let balance = reading.codexCredits else { return nil }
+        let label = zh ? "剩余积分" : "Credits left"
+        if page.preferences.hideMoney { return (label, "••••") }
+        if balance > 0, balance < Decimal(1) / 100 { return (label, "<0.01") }
+        let value = balance.formatted(.number.locale(Locale(identifier: "en_US")).precision(.fractionLength(0...2)))
+        return (label, value)
+    }
+
     var subtitle: String {
         guard let source = page.source else { return "" }
         switch source {
@@ -98,7 +109,7 @@ struct QuotaPresentation {
         }
         if reading.monthTotal != nil { return zh ? "月度总额剩余" : "Monthly total left" }
         if reading.monthCode != nil { return zh ? "月度代码剩余" : "Monthly code left" }
-        if reading.week != nil { return zh ? "周额度剩余" : "Weekly left" }
+        if reading.week != nil { return zh ? "周额度剩余" : "Weekly quota left" }
         if reading.daily != nil {
             if reading.remaining != nil {
                 let unit = reading.source.countUnit(zh)

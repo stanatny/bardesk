@@ -18,14 +18,14 @@
 
 - **版本号**：`v<下一个正式版本号>-alpha.<序号>`，序号从 1 起递增，例如 `v0.2.0-alpha.1`、`v0.2.0-alpha.2`。这是 SemVer 2.0.0 的预发布版本，大小关系是 `0.2.0-alpha.2 < 0.2.0-alpha.10 < 0.2.0`。
 - **三处一致照样适用**：tag、`CFBundleShortVersionString`、产物文件名都带 `-alpha.<序号>`，例如 `bardesk-0.2.0-alpha.1-macOS-arm64.dmg`。
-- **打在开发分支上**（现在是 `fix/portrait-layout`），不合入 `main`。正式版仍然只从 `main` 打 tag。
-- **Release 从首次公开起就必须是 Pre-release。** 当前工作流仍使用普通 `gh release create`，本机令牌没有 `workflow` 权限。兼容路径：本地预演通过并推送 annotated tag 后，在 CI 构建期间立即用 `gh release create <tag> --verify-tag --prerelease --latest=false --target fix/portrait-layout --notes-file <构建中说明>` 建立公开预发布条目；旧 CI 创建同名公开 Release 会失败，随后走既有附件上传分支。附件齐全且回收校验通过后，用 `gh release edit <tag> --prerelease --latest=false --notes-file <对应版本的英文说明文件>` 设置最终英文说明。交付链接只在验证完成后发出，核对 `/releases/latest` 仍指向稳定版。不依赖同名草稿的 CLI 行为。
+- Alpha 标签在开发分支上创建，不合入 `main`。正式版从 `main` 发布。
+- **Alpha 从首次公开起就是 Pre-release**。自 v0.2.6-alpha.3 起使用下方第 6 节的本地签名与草稿发布流程。
 - 已发布的 v0.2.0 与 Alpha.1–4 只检查 `/releases/latest` 中的正式版，Alpha 之间仍需手动安装；真实 Alpha.4 升级至 v0.2.0 的记录属于旧客户端行为。v0.2.1 Alpha 系列采用第 5.2 节的新通道规则。
 - 新通道客户端会在公开 Alpha Release 的 ZIP 与同名校验和上传齐全后发现它，`--latest=false` 不会阻止 Alpha 通道检查。当前兼容发布流程应先完成本地预演，再上传候选资产；回收验收前不交付下载链接，但不能把「尚未交付链接」视为客户端不可见。正式候选使用无 Alpha 后缀的 tag 并暂标 Pre-release，按第 1.2 节处理。
-- **发 Alpha 的步骤**：确认开发分支构建与测试通过 → 本地预演 `./scripts/package.sh && ./scripts/package-dmg.sh` → `git tag -a v0.2.0-alpha.N -m "bardesk v0.2.0-alpha.N — <一句话>" && git push origin v0.2.0-alpha.N` → 立即建立 Pre-release 条目（上述兼容路径）→ 等 Actions → 按第 6 节第 5 步回收校验，并确认 Pre-release 标记。
+- 旧客户端可能仍会提示新版本，但无法跨签名自动安装。发布说明首段应提示手动安装。
 - **发出去过的 Alpha 不重用序号**：修好后发下一个序号；要撤回就按第 6 节删除 Release 与 tag。构建失败、没有产生 Release 的 tag 可以删除后重打同一个序号。
 - **Release 页面的说明用英文**：Alpha 使用当次的 `.github/release-notes-<版本>.md`（本轮为 `.1` 原始基线、`.2` 更新器修复基线、`.3` 合并组件目标包与 `.4` 本轮布局及更新优化）；正式版使用当次维护的英文说明，本次为 `.github/release-notes-v0.2.0.md`。当前 CI 会先生成提交说明，回收验收后写入最终版本。
-- **打 tag 之前先在本地预演**（第 6 节第 2 步），并从预演包里启动一次。工作流的改动生效之后，还可以用手动触发（`workflow_dispatch`）在 runner 上做一次只构建不发布的预检；**生效之前不要手动触发**，旧的流程会直接拿分支名去建 Release（2026-12-10 误触发过一次，已及时取消，发布那一步没有执行）。
+- 发布前使用本地精确标签预演并从回收副本启动。禁止手动触发旧工作流。
 
 ### 1.2 正式版本与推广为 Latest
 
@@ -60,7 +60,7 @@ D-049 最初要求同源码双包；D-050 改为第二包包含组件合并；�
 - **AppIcon.icns 必须存在**。`make-app.sh` 先在构建出的资源包里找，找不到用 `Sources/bardesk/Resources/AppIcon.icns` 兜底，仍缺则直接失败——不允许再出现"无图标的 CI 包"。
 - ZIP 与 DMG 生成后都运行 `verify-package-icons.py`，失败时不生成新的校验和。检查实际分发包里的 `CFBundleIconFile` 和可解码的 ICNS；DMG 还检查 `.VolumeIcon.icns` 与卷根目录的 custom-icon Finder 标记。可直接传 `.app` 做本地核对。已有挂载只复用、不卸载；脚本自行挂载的卷在结束时卸载。
 - zip 用 `ditto -c -k --sequesterRsrc --keepParent`，不要用 `zip -r`（会丢 bundle 结构与签名）。
-- 签名固定为 ad-hoc（`codesign --sign -`），不使用任何证书；这是有意的，见第 5 节。
+- `make-app.sh` 供开发构建。发行包必须使用 `release-app.sh` 及同一份已验签应用，详见第 4 节。
 - 版本号只从 git tag 读取；未打 tag 的构建沿用最近一个 tag 的版本号（一个 tag 都没有时是 `0.0.0`），仅限本地使用。不回退到写死的旧版本号：那样更新器会把开发构建当成可以「升级」到更老的正式版。
 
 ## 3. DMG 窗口
@@ -77,13 +77,13 @@ D-049 最初要求同源码双包；D-050 改为第二包包含组件合并；�
 
 2026-12-10 已回收核对 `v0.2.0-alpha.2` 发布实包：应用图标、卷图标及 Finder 标记均完整，系统可正常解码；外层 DMG 文件显示系统图标。`dmgbuild` 的 `icon` / `badge_icon` 均针对挂载卷，见 [dmgbuild 设置文档](https://dmgbuild.readthedocs.io/en/stable/settings/)。
 
-## 4. 自动发版流程（GitHub Actions）
+## 4. 固定签名发布（D-097）
 
-工作流：`.github/workflows/release.yml`，触发条件：推送 `v*` tag（或手动 `workflow_dispatch`）。
+从 v0.2.6-alpha.3 开始，发布机使用同一张自签名代码签名证书和原应用标识。仓库只有叶证书 DER 的 SHA-256 指纹 `packaging/release-cert.sha256`。私钥、证书归档和口令不得放入仓库、日志、发行包或远端构建环境。保留独立的加密备份。证书丢失或到期时，先设计身份迁移，禁止静默重建。
 
-步骤：checkout → `swift --version` → `astral-sh/setup-uv@v5` 安装 uv → `uvx --from dmgbuild dmgbuild --version` 预热 → `./scripts/package.sh` + `./scripts/package-dmg.sh` → `gh release create` 上传 `dist/*.zip *.dmg *.sha256`（tag 已存在 Release 时改为 upload --clobber）。
+`scripts/release-app.sh` 接受本机签名工具的绝对路径（`BARDESK_RELEASE_SIGNER`），默认使用发行机预置工具。工具只接收本次构建的应用绝对路径。签名后核对证书、默认身份要求、版本和源码修订。缺少身份时停止发布。未配置证书时，开发者可用 `scripts/make-app.sh` 本地试用。
 
-**当前工作流不会自动标记预发布，手动触发也会执行发布。** 本机令牌没有 `workflow` 权限，暂不修改该文件；Alpha 按第 1.1 节、正式版按第 1.2 节先建立非 Latest 的 Pre-release 条目，再让工作流补齐附件。正式版回收验收后才推广，不用手动触发当只构建预检。
+旧工作流 `.github/workflows/release.yml` 仍会尝试发布并覆盖同名附件。发布提交按 [GitHub 跳过自动任务的规则](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs) 标记 `[skip ci]`，本地跑全套测试与验包。脚本还会拒绝在旧工作流中生成发行资产。禁止重跑旧发布任务。以下仅保留原工作流环境记录。
 
 已踩过并已固化的 runner 约束（不要改回去）：
 - runner 用 `macos-latest`。`macos-14` 已不可用（报 "configuration 'macos-14-arm64-us-default' is not supported"）。
@@ -134,12 +134,12 @@ Alpha 升正式版时，结果窗口明确提示目标是正式版及后续通�
 
 ## 6. 发版步骤（维护者）
 
-1. 确认候选提交构建、回归和真实启动通过，菜单栏与仪表盘显示正常；正式候选经明确授权合入 `main`。预演从解包副本启动，不为发版覆盖维护者日常安装。
-2. 本地预演：`./scripts/package.sh && ./scripts/package-dmg.sh`，挂载 DMG 检查图标与 Applications 快捷方式存在。
-3. 从 `main` 创建并推送带注释的正式 tag：`git tag -a vX.Y.Z -m "bardesk vX.Y.Z — <一句话>" && git push --atomic origin HEAD:refs/heads/main refs/tags/vX.Y.Z`；立即按第 1.2 节建立临时 Pre-release。核对远端 main 及标签解引用后的提交和预演源码一致。Alpha 另按第 1.1 节处理。
-4. 等待 Actions：`gh run watch <id> --exit-status`，然后 `gh release view vX.Y.Z`。
-5. 回收校验：`gh release download vX.Y.Z` → `shasum -a 256 -c *.sha256` → `hdiutil attach` 检查 `bardesk.app/Contents/Resources/AppIcon.icns`、`Contents/Info.plist` 版本号、`codesign -dv` 为 ad-hoc。
-6. 推广前任一失败都停止成为 Latest，修正后重新验收。全部通过后按第 1.2 节推广正式版，并从上一可更新正式版验证升级；按第 5.4、5.5 节验证 Alpha 转正、正式版默认排除 Alpha 和主动开启后的选版。真实 Alpha.4 升级至 v0.2.0 仅保留为旧客户端的历史证据。已正式发出的 tag 不重用，后续修复递增版本。
+1. 完成测试，在干净的隔离副本对候选提交打本地注释标签。要求精确版本，禁止覆盖已发布标签。
+2. 运行 `./scripts/package.sh && ./scripts/package-dmg.sh --reuse`。用 `verify-release-assets.py` 核对同一次构建的两包和校验文件。隔离启动，验证新旧身份切换、异证书拒绝、同证书升级及配置保留。
+3. 核对远端后原子推送开发分支与 Alpha 标签。正式版按 D-093 用 main。确认标签解引用后的提交等于验包修订，旧工作流没有并发发布任务。
+4. 用 `gh release create --verify-tag --draft --prerelease --latest=false` 配合标签、英文说明及四份附件创建草稿。检查资产名、内容、摘要和通道，核对无误才公开为非 Latest 预发布。
+5. 重新下载公开附件，复核签名、版本、架构、程序、资源与应用启动，校验匿名下载。正式候选按第 1.2 节推广，Alpha 保留 Pre-release。按第 6.1 节更新并验证备用目录。
+6. 旧临时签名用户需要退出应用后手动覆盖安装一次。原密钥可能逐条要求再次授权。新签名链比较叶证书、应用标识、Team ID 和身份要求，替换前复核两份应用的具体构建。CLI 自管的账号不受此授权覆盖。
 
 现行正式版为 [v0.2.5](发布记录-v0.2.5.md)。main 和正式标签一起推送至 [cde9e5d6](https://github.com/stanatny/bardesk/commit/cde9e5d627e21437c199fbe3bb8c8309f1f42882)。两条旧版在线升级、默认关闭 Alpha 和备用目录均已验收。
 

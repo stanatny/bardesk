@@ -66,6 +66,7 @@ struct QuotaTile: View {
                 }
                 if reading.remaining != nil { Text(p.counts(reading)).lineLimit(2) }
                 if let amounts = reading.planAmounts { Text(p.plan(amounts)).lineLimit(2) }
+                QuotaCreditsLine(presentation: p, matrix: matrix, size: 12)
             } else {
                 Text(p.placeholder.title).lineLimit(2)
                 if let detail = p.placeholder.detail { Text(detail).foregroundStyle(label).lineLimit(2) }
@@ -126,6 +127,24 @@ struct QuotaTile: View {
     }
 }
 
+/// 只展示账户积分，不复用有上限的百分比表盘。整行一起缩放，避免小数被截断。
+struct QuotaCreditsLine: View {
+    let presentation: QuotaPresentation
+    let matrix: Bool
+    let size: CGFloat
+
+    var body: some View {
+        if let credits = presentation.credits {
+            let label = Text(credits.label).font(SkinText.zh(size, .medium))
+                .foregroundColor(matrix ? MatrixPalette.axis : DialV2Palette.label)
+            let value = Text(credits.value).font(SkinText.zh(size + 2, .semibold)).monospacedDigit()
+                .foregroundColor(matrix ? MatrixPalette.clockWhite : Theme.text)
+            (label + Text("  ") + value)
+                .lineLimit(1).minimumScaleFactor(0.65)
+        }
+    }
+}
+
 /// 界面语言显式传给左右两侧，避免未挂载的子视图读到默认语言。
 private struct QuotaDial: View {
     let page: QuotaPage
@@ -141,6 +160,10 @@ private struct QuotaDial: View {
     private var digits: CGFloat { unit * (regular ? 2.45 : 3.05) }
     private var spacing: CGFloat { unit * (regular ? 0.32 : 0.35) }
 
+    // 并排时两列共用同一条百分比基线，另一列只留空间，不重复显示积分。
+    private var creditsHeight: CGFloat { 20 }
+    private var creditsSpace: CGFloat { creditsHeight + spacing }
+
     var body: some View {
         GeometryReader { geo in
             let compact = isCompact(geo.size)
@@ -149,8 +172,10 @@ private struct QuotaDial: View {
                 if let companion {
                     // 两侧各持有自己的语义与隐私设置，不能把右侧读数塞入左页的绘制上下文。
                     HStack(alignment: .top, spacing: spacing) {
-                        QuotaDial(page: page, span: 1, unit: unit, regular: regular, zh: zh).pairedPanel()
-                        QuotaDial(page: companion, span: 1, unit: unit, regular: regular, zh: zh).pairedPanel()
+                        QuotaDial(page: page, span: 1, unit: unit, regular: regular, zh: zh)
+                            .pairedPanel(reserveCredits: companion.reading?.codexCredits != nil)
+                        QuotaDial(page: companion, span: 1, unit: unit, regular: regular, zh: zh)
+                            .pairedPanel(reserveCredits: page.reading?.codexCredits != nil)
                     }
                 } else {
                     sourceContent(compact: compact, width: geo.size.width)
@@ -172,7 +197,7 @@ private struct QuotaDial: View {
     }
 
     /// 双来源共享组件标题，各自的分组、加载与旧数据状态在本列展示。
-    private func pairedPanel() -> some View {
+    private func pairedPanel(reserveCredits: Bool) -> some View {
         GeometryReader { geo in
             let compact = isCompact(geo.size)
             VStack(spacing: compact ? 2 : spacing) {
@@ -187,6 +212,7 @@ private struct QuotaDial: View {
                 .foregroundStyle(label)
                 .frame(height: 16)
                 sourceContent(compact: compact, width: geo.size.width)
+                    .padding(.bottom, !compact && reserveCredits ? creditsSpace : 0)
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .accessibilityElement(children: .combine)
@@ -201,12 +227,14 @@ private struct QuotaDial: View {
                     if compact { shortRows(reading, updatedFooter: true) }
                     else { column(reading, updatedFooter: true) }
                     QuotaResetDial(countdown: countdown, digits: digits, spacing: spacing)
+                        .padding(.bottom, !compact && reading.codexCredits != nil ? creditsSpace : 0)
                 }
             } else if compact {
                 shortRows(reading)
             } else if let pair = reading.separatePeriods, span == 2 && width >= 286 {
                 HStack(spacing: 0) {
                     column(pair.session)
+                        .padding(.bottom, reading.codexCredits == nil ? 0 : creditsSpace)
                     column(pair.longTerm, calendar: true)
                 }
             } else if let pair = reading.separatePeriods, page.preferences.stackedPeriods,
@@ -215,6 +243,7 @@ private struct QuotaDial: View {
                     mini(pair.session, calendar: false)
                     Rectangle().fill(label.opacity(0.22)).frame(height: 1)
                     mini(pair.longTerm, calendar: true)
+                    QuotaCreditsLine(presentation: p, matrix: false, size: 14)
                 }
             } else if let money = reading.money, !page.preferences.hideMoney, span == 2,
                       let paid = money.paid, let granted = money.granted, width >= 324 {
@@ -347,6 +376,10 @@ private struct QuotaDial: View {
             Text(reading.planAmounts.map(p.plan) ?? (updatedFooter ? updated(reading.fetchedAt) : p.footer(reading)))
                 .font(SkinText.zh(14, .medium)).monospacedDigit().foregroundStyle(label)
                 .frame(maxWidth: .infinity)
+            if reading.codexCredits != nil {
+                QuotaCreditsLine(presentation: p, matrix: false, size: 14)
+                    .frame(height: creditsHeight)
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -434,6 +467,7 @@ private struct QuotaDial: View {
             details(reading, brief: true)
             if let plan = reading.planAmounts { Text(p.plan(plan)) }
             Text(updatedFooter ? updated(reading.fetchedAt) : p.footer(reading))
+            QuotaCreditsLine(presentation: p, matrix: false, size: 12)
         }.font(SkinText.zh(13, .medium)).foregroundStyle(label).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

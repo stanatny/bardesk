@@ -114,7 +114,23 @@ enum QuotaCLI {
             }
         }
         guard reading.session != nil || reading.week != nil else { throw QuotaIssue.invalidResponse }
+        reading.codexCredits = codexCredits(limits["credits"] as? Object)
         return reading
+    }
+
+    // 积分是可选读数。字段缺失或格式异常时保留有效的周期额度，不能把未知余额补成零。
+    private static func codexCredits(_ credits: Object?) -> Decimal? {
+        guard let credits, credits["unlimited"] as? Bool != true else { return nil }
+        let value: Decimal?
+        if let text = credits["balance"] as? String {
+            value = try? QuotaAPI.amount(text)
+        } else if let n = credits["balance"] as? NSNumber, number(n) != nil {
+            value = Decimal(string: n.stringValue, locale: Locale(identifier: "en_US_POSIX"))
+        } else {
+            return nil
+        }
+        guard let value, value.isFinite, value >= 0 else { return nil }
+        return value
     }
 
     private static func antigravity(_ executable: URL) throws -> [QuotaSource: QuotaReading] {
