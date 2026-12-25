@@ -875,13 +875,15 @@ struct MatrixSkinPage: View {
             .foregroundColor(Color(red: 0.82, green: 0.84, blue: 0.78))
         let chip = TopBarChip(text: versionChip, tint: Color(red: 0.70, green: 0.76, blue: 0.68), baseUnit: h * 0.85)
         let clockBlock = VStack(alignment: .leading, spacing: h * 0.45) {
-            if narrow {
-                VStack(alignment: .leading, spacing: h * 0.45) {
-                    date
-                    chip
+            // 长版本号可能挤掉日期和星期。按实际文字宽度决定是否将徽标移到下一行。
+            ViewThatFits(in: .horizontal) {
+                if !narrow {
+                    HStack(alignment: .firstTextBaseline, spacing: h * 0.7) {
+                        date.fixedSize(horizontal: true, vertical: false)
+                        chip
+                    }
                 }
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: h * 0.7) {
+                VStack(alignment: .leading, spacing: h * 0.45) {
                     date
                     chip
                 }
