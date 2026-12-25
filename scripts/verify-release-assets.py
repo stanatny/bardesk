@@ -118,12 +118,14 @@ def verify_signature(app, version):
         require("Signature=adhoc" not in lines, "Fixed-identity releases cannot be ad-hoc signed")
         with tempfile.TemporaryDirectory(dir=ROOT / ".local") as tmp:
             run("/usr/bin/codesign", "-d", f"--extract-certificates={tmp}/leaf-", str(app))
+            require(sorted(p.name for p in Path(tmp).glob("leaf-*")) == ["leaf-0"],
+                    "Expected a single self-signed release certificate")
             leaf = (Path(tmp) / "leaf-0").read_bytes()
         require(hashlib.sha256(leaf).hexdigest() == identity["certificateSHA256"],
                 "Signing certificate differs from the pinned release certificate")
-        # 默认身份要求必须同时限定应用和证书，不能再随构建变化。SHA-1 仅用于比对系统输出格式。
+        # 发行证书自身是单证书链的根，系统默认要求使用 root。SHA-1 仅用于比对系统输出格式。
         fingerprint = hashlib.sha1(leaf, usedforsecurity=False).hexdigest()
-        requirement = f'designated => identifier "com.stanatny.bardesk" and certificate leaf = H"{fingerprint}"'
+        requirement = f'designated => identifier "com.stanatny.bardesk" and certificate root = H"{fingerprint}"'
         require(requirement in lines, "Unexpected designated requirement for the release certificate")
     return identity, signature
 
