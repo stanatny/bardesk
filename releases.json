@@ -28,30 +28,30 @@
     ]
   },
   {
-    "tag_name": "v0.2.6-alpha.6",
+    "tag_name": "v0.2.6-alpha.7",
     "draft": false,
     "prerelease": true,
-    "body": "**Alpha updates are now opt-in on every installation.** Even if you run an Alpha, bardesk offers only newer stable versions unless you explicitly enable **Include Alpha releases**. You can still upgrade from an Alpha to the stable release of the same version. When enabled, the highest eligible stable or Alpha version wins.\n\n- Change the option in **Settings → General → Software Update** or in the update window. Manual and automatic checks use the same preference. Changing it immediately filters the last successful results.\n- Your saved choice carries over. If Alpha.5 checked the box automatically and you want to keep receiving Alphas, turn it off and back on once to save your choice.\n- AI Quotas now requests Keychain access once per connected source if the helper cannot read its saved key silently. The helper is unchanged from Alpha.5. If prompted, check the source and the requesting app (bardeskQuota) before choosing **Always Allow**. You may see one prompt for each previously saved key.\n- If you decline, automatic checks will not keep prompting. To try again, open the source in Settings, leave the key field blank and click **Test connection**. Look for a quota reading to confirm access.\n\n**Upgrading from v0.2.5 or v0.2.6-alpha.2 and earlier?** Quit bardesk and replace the app in Applications using the DMG. Those versions cannot accept the current signing identity in the updater.\n\nRequires Apple Silicon and macOS 14 or later. This build is self-signed and has not been notarized by Apple.\n",
+    "body": "**AI Quotas can now recover from a blocked Keychain entry.** The updated helper can display the macOS permission prompt in your login session. Before replacing a key, it checks that it can read the old entry. After saving, it checks that background refreshes can read the new key.\n\n- If an existing source needs access, open its settings, leave the key field blank and click **Test connection**. Check the source and the requesting app (bardeskQuota) before allowing access. You may need to authorize each source once.\n- If access still fails, enter your key and click **Verify and save key**. If the provider accepts the key but Keychain blocks the save or readback, choose **Verify and save separately**. All displays switch to the new entry only after verification. The original entry stays in Keychain.\n- A provider waiting for authorization no longer holds up Codex or other providers. Codex credits and quota windows refresh together every 15 minutes by default, even when the weekly allowance is exhausted. The credits line shows the last successful check when space allows.\n\nTo upgrade from Alpha.6, enable **Include Alpha releases** and check for updates. From v0.2.5 or v0.2.6-alpha.2 and earlier, quit bardesk and replace the app in Applications using the DMG to switch signing identities.\n\nRequires Apple Silicon and macOS 14 or later. This build is self-signed and has not been notarized by Apple.\n",
     "assets": [
       {
-        "name": "bardesk-0.2.6-alpha.6-macOS-arm64.dmg",
-        "size": 29229056,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.6/bardesk-0.2.6-alpha.6-macOS-arm64.dmg"
+        "name": "bardesk-0.2.6-alpha.7-macOS-arm64.dmg",
+        "size": 29257216,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.7/bardesk-0.2.6-alpha.7-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.6-alpha.6-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.6-alpha.7-macOS-arm64.dmg.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.6/bardesk-0.2.6-alpha.6-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.7/bardesk-0.2.6-alpha.7-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.6-alpha.6-macOS-arm64.zip",
-        "size": 27562430,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.6/bardesk-0.2.6-alpha.6-macOS-arm64.zip"
+        "name": "bardesk-0.2.6-alpha.7-macOS-arm64.zip",
+        "size": 27590681,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.7/bardesk-0.2.6-alpha.7-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.6-alpha.6-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.6-alpha.7-macOS-arm64.zip.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.6/bardesk-0.2.6-alpha.6-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.7/bardesk-0.2.6-alpha.7-macOS-arm64.zip.sha256"
       }
     ]
   }
