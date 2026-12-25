@@ -306,7 +306,8 @@ private struct QuotaMatrixSingle: View {
             VStack(alignment: .leading, spacing: 3) {
                 columnFooter(reading, main: main, allowDetails: allowDetails, layout: layout)
                 if allowDetails {
-                    QuotaCreditsLine(presentation: presentation, matrix: true, size: layout.captionSize)
+                    QuotaCreditsLine(presentation: presentation, matrix: true, size: layout.captionSize,
+                                     showsUpdate: loneCountdown == nil)
                 }
             }
             .frame(height: layout.footerHeight, alignment: .topLeading)

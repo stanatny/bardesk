@@ -37,6 +37,105 @@ struct QuotaReauthorizationTests {
         #expect(draft.preferences.access(.zhipu) == .direct)
     }
 
+    @Test("验证新密钥成功但保存受阻时保留输入，可单独测试原密钥且不覆盖")
+    func existingKeyAndPendingInput() async {
+        let draft = makeDraft()
+        let setup = QuotaSetup(source: .zhipu)
+        await setup.inspect { _ in true }
+        setup.key = "test-input"
+        await setup.verify(draft, query: { source, candidate, _ in
+            #expect(candidate == "test-input")
+            return [source: .init(source: source, fetchedAt: Date())]
+        }, save: { _, _ in throw QuotaIssue.keychain })
+        #expect(setup.saved && !setup.verified && setup.key == "test-input")
+        #expect(setup.keyFailure == .save && draft.pending == [.zhipu])
+        await setup.verify(draft, usingStoredKey: true, query: { _, candidate, _ in
+            #expect(candidate == nil)
+            throw QuotaIssue.keychain
+        }, save: { _, _ in Issue.record("Unexpected write") })
+        #expect(setup.keyFailure == .read && setup.key == "test-input")
+        await setup.verify(draft, usingStoredKey: true, query: { source, candidate, _ in
+            #expect(candidate == nil)
+            return [source: .init(source: source, fetchedAt: Date())]
+        }, save: { _, _ in Issue.record("Unexpected write") })
+        #expect(setup.verified && setup.keyFailure == nil && setup.key == "test-input")
+        #expect(draft.pending.isEmpty)
+        await setup.remove(draft, erase: { _ in throw QuotaIssue.keychain })
+        #expect(setup.keyFailure == .remove && setup.saved && !setup.verified)
+        setup.key = ""
+        #expect(setup.keyFailure == nil)
+    }
+
+    @Test("只对已确认的旧条目保存错误提供另存，手动另存前重新核验，成功才启用")
+    func requestNewEntry() async throws {
+        let draft = makeDraft()
+        let setup = QuotaSetup(source: .zhipu)
+        await setup.inspect { _ in true }
+        setup.key = "test-input"
+        let query: @Sendable (QuotaSource, String?, URL?) async throws -> [QuotaSource: QuotaReading] = {
+            source, candidate, _ in
+            #expect(candidate == "test-input")
+            return [source: .init(source: source, fetchedAt: Date())]
+        }
+        await setup.verify(draft, query: query, save: { _, _ in throw QuotaIssue.keychain })
+        #expect(!setup.canSaveSeparately)
+        await setup.saveSeparately(draft, query: query, save: { _, _ in Issue.record("Unexpected fallback") })
+        await setup.verify(draft, query: query, save: { _, _ in throw QuotaCredentials.SaveFailure.canReplace })
+        #expect(setup.canSaveSeparately && !setup.verified && draft.pending == [.zhipu])
+        await setup.saveSeparately(draft, query: { _, _, _ in throw QuotaIssue.invalidKey },
+                                   save: { _, _ in Issue.record("Unverified input") })
+        #expect(!setup.canSaveSeparately && !setup.verified && setup.key == "test-input")
+        await setup.verify(draft, query: query, save: { _, _ in throw QuotaCredentials.SaveFailure.canReplace })
+        await setup.saveSeparately(draft, query: query, save: { key, source in
+            #expect(key == "test-input" && source == .zhipu)
+        })
+        #expect(setup.verified && setup.key.isEmpty && !setup.canSaveSeparately && draft.pending.isEmpty)
+    }
+
+    @Test("另存回读成功后才切换，重启后保持，不影响其他来源或记录密钥")
+    func replacementRoute() async throws {
+        let name = "bardesk.tests.route." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        for replacement in [false, true] {
+            do {
+                try await QuotaCredentials.save("sample", for: .deepseek, asReplacement: replacement,
+                                                defaults: defaults) { _ in .failure(.keychain) }
+                Issue.record("Unexpected success")
+            } catch {
+                #expect((error is QuotaCredentials.SaveFailure) == !replacement)
+            }
+            #expect(QuotaCredentials.slot(for: .deepseek, defaults: defaults) == .original)
+        }
+        try await QuotaCredentials.save("sample", for: .deepseek, asReplacement: true, defaults: defaults) {
+            #expect($0.slot == .replacement)
+            return .done
+        }
+        let restarted = try #require(UserDefaults(suiteName: name))
+        #expect(QuotaCredentials.slot(for: .deepseek, defaults: restarted) == .replacement)
+        #expect(QuotaCredentials.slot(for: .zhipu, defaults: restarted) == .original)
+        try await QuotaCredentials.save("other", for: .deepseek, defaults: restarted) {
+            #expect($0.slot == .replacement)
+            return .done
+        }
+        let saved = try #require(restarted.persistentDomain(forName: name))
+        #expect(saved.count == 1 && saved.values.first as? Bool == true)
+    }
+
+    @Test("输入错误和保存失败使用不同提示，不能为缺少条目的来源发起已存密钥查询")
+    func missingOrRejectedKey() async {
+        let draft = makeDraft()
+        let setup = QuotaSetup(source: .zhipu)
+        await setup.inspect { _ in false }
+        setup.key = "test-invalid"
+        await setup.verify(draft, usingStoredKey: true, query: { _, _, _ in
+            Issue.record("Unexpected lookup")
+            return [:]
+        })
+        await setup.verify(draft, query: { _, _, _ in throw QuotaIssue.invalidKey })
+        #expect(setup.issue == .invalidKey && setup.keyFailure == nil && !setup.verified)
+    }
+
     @Test("只有明确不存在才要求输入密钥，主动测试也可能确认条目已移除")
     func missingKey() async {
         let draft = makeDraft()

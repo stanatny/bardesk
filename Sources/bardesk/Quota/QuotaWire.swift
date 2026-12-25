@@ -9,7 +9,7 @@ protocol QuotaServiceProtocol {
 
 enum QuotaWire {
     static let service = "com.stanatny.bardesk.QuotaService"
-    static let version = 1
+    static let version = 2
     static let byteLimit = 32 * 1024
 
     // 只能将完整十六进制指纹插入系统的代码签名要求。
@@ -30,6 +30,7 @@ enum QuotaWire {
     struct Request: Codable {
         let source: QuotaSource
         let action: Action
+        var slot: QuotaKeychain.Slot = .original
 
         enum Action: Codable {
             case inspect, refresh, verify, save(String), remove
@@ -40,12 +41,13 @@ enum QuotaWire {
             fetch: (QuotaSource, String) async throws -> QuotaReading = QuotaAPI.read
         ) async -> Reply {
             guard source.needsKey else { return .failure(.unsupported) }
+            let store = QuotaKeychain.Store(backend: store.backend, slot: slot)
             do {
                 switch action {
                 case .inspect:
                     return .present(try QuotaKeychain.perform(silently: true) { try store.contains(source) })
                 case .save(let key):
-                    try QuotaKeychain.perform(silently: false) { try store.save(key, for: source) }
+                    try store.save(key, for: source)
                     return .done
                 case .remove:
                     try QuotaKeychain.perform(silently: false) { try store.remove(source) }

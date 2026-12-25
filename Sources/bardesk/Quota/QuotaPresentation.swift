@@ -24,6 +24,18 @@ struct QuotaPresentation {
         return (label, value)
     }
 
+    /// 只取成功读数的时间，失败重试和翻页不能让缓存看起来更新过。
+    var lastRead: (label: String, stamp: String)? {
+        guard let date = page.reading?.fetchedAt else { return nil }
+        let calendar = Calendar.autoupdatingCurrent
+        var stamp = time(date)
+        if !calendar.isDate(date, inSameDayAs: page.now) {
+            let day = calendar.dateComponents([.month, .day], from: date)
+            stamp = String(format: "%02d/%02d ", day.month ?? 0, day.day ?? 0) + stamp
+        }
+        return (zh ? "\(stamp) 更新" : "Updated \(stamp)", stamp)
+    }
+
     var subtitle: String {
         guard let source = page.source else { return "" }
         switch source {

@@ -4,6 +4,9 @@ import Security
 
 /// 仅保存用户在浮屏中输入的密钥。本机客户端的登录信息由各自的客户端管理。
 enum QuotaKeychain {
+    // 只允许固定的两个存储位置，调用方不能指定其他应用的服务或账户。
+    enum Slot: String, Codable, Sendable { case original, replacement }
+
     static let system = Store(backend: SystemBackend())
 
     // 文件钥匙串的 UI 开关影响整个进程。串行化所有读写，只在同步调用期间关闭，
@@ -13,7 +16,10 @@ enum QuotaKeychain {
     static func perform<T>(silently: Bool, _ body: () throws -> T) throws -> T {
         lock.lock()
         defer { lock.unlock() }
-        guard silently else { return try body() }
+        return silently ? try withoutInteraction(body) : try body()
+    }
+
+    private static func withoutInteraction<T>(_ body: () throws -> T) throws -> T {
         var allowed = DarwinBoolean(false)
         guard SecKeychainGetUserInteractionAllowed(&allowed) == errSecSuccess else { throw QuotaIssue.keychain }
         if !allowed.boolValue { return try body() }
@@ -53,13 +59,15 @@ enum QuotaKeychain {
 
     struct Store {
         let backend: any Backend
+        var slot: Slot = .original
 
         private func item(_ source: QuotaSource) throws -> Attributes {
             guard source.needsKey else { throw QuotaIssue.invalidKey }
-            // 沿用旧版本的本地服务和账户，切换查询组件时不复制或重建密钥。
+            // 主动另存时使用独立条目，不复制旧条目，也不改动它的访问控制。
+            let service = "com.stanatny.bardesk.ai-quota"
             return [
                 kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: "com.stanatny.bardesk.ai-quota",
+                kSecAttrService as String: slot == .original ? service : service + ".replacement",
                 kSecAttrAccount as String: source.rawValue,
                 kSecAttrSynchronizable as String: false,
                 kSecUseDataProtectionKeychain as String: false
@@ -103,18 +111,36 @@ enum QuotaKeychain {
             return trimmed
         }
 
-        func save(_ key: String, for source: QuotaSource) throws {
+        private func write(_ key: String, for source: QuotaSource) throws {
             let query = try item(source)
-            let data = Data(try validated(key).utf8)
+            let data = Data(key.utf8)
             var attributes = query
             attributes[kSecAttrLabel as String] = "bardesk · \(source.displayName(false))"
+            if slot == .replacement {
+                attributes[kSecAttrLabel as String] = "bardesk · \(source.displayName(false)) (replacement)"
+            }
             attributes[kSecValueData as String] = data
             var status = backend.add(attributes)
             if status == errSecDuplicateItem {
-                // 原地替换，保留访问控制。失败时不能先删除用户的旧密钥。
+                // 系统可能允许覆盖一个当前无权读取的条目。先确认后台能读，避免损坏旧密钥。
+                try QuotaKeychain.withoutInteraction {
+                    let (access, previous) = try lookup(source, returning: kSecReturnData)
+                    guard access == errSecSuccess, previous != nil else { throw QuotaIssue.keychain }
+                }
                 status = backend.update(query, values: [kSecValueData as String: data])
             }
             guard status == errSecSuccess else { throw QuotaIssue.keychain }
+        }
+
+        // 在同一把锁内按后台刷新规则回读。系统允许写入不等于下一次能静默取出。
+        func save(_ key: String, for source: QuotaSource) throws {
+            try QuotaKeychain.perform(silently: false) {
+                let expected = try validated(key)
+                try write(expected, for: source)
+                try QuotaKeychain.withoutInteraction {
+                    guard try read(source) == expected else { throw QuotaIssue.keychain }
+                }
+            }
         }
 
         func remove(_ source: QuotaSource) throws {

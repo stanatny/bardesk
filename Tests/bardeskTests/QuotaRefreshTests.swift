@@ -60,13 +60,15 @@ struct QuotaRefreshTests {
 
     @Test("切换一百次、隐藏再显示、改顺序、改间隔和重建视图均不提前查询")
     func switching() async throws {
-        let cache = QuotaRefreshCache()
+        let clock = Clock()
+        clock.advance(to: Date())
+        let cache = QuotaRefreshCache(completedAt: { clock.now() })
         let probe = Probe()
         let read: QuotaRouter.Read = { try await probe.read($0) }
         let store = QuotaStore(cache: cache, reader: read)
         let input = QuotaStore.Request(context: context([.codex, .kimi]), active: true)
         store.configure(input)
-        try await waitUntil { !store.page(for: input).loading }
+        try await waitUntil { cache.snapshot(input.context).batch.readings.count == 2 }
         let deadline = cache.snapshot(input.context).next
         for _ in 0..<100 { store.turn(1) }
         store.pause()
@@ -83,9 +85,81 @@ struct QuotaRefreshTests {
         rebuilt.tick(at: earlier.addingTimeInterval(-0.01))
         #expect(!rebuilt.page(for: other).loading)
         #expect(await probe.calls.count == 2)
+        clock.advance(to: earlier)
         rebuilt.tick(at: earlier)
-        try await waitUntil { !rebuilt.page(for: other).loading }
+        try await waitUntil {
+            !rebuilt.page(for: other).loading && cache.snapshot(other.context).next == earlier.addingTimeInterval(60)
+        }
         #expect(await probe.calls.count == 4)
+    }
+
+    @Test("密钥来源等待授权时，周额度用尽的 Codex 仍独立显示积分、按时更新并接受手动刷新")
+    func codexRefreshWhileKeyPending() async throws {
+        let clock = Clock()
+        let start = Date()
+        clock.advance(to: start)
+        let cache = QuotaRefreshCache(completedAt: { clock.now() })
+        let key = Probe()
+        let codex = Probe()
+        await key.hold(true)
+        let store = QuotaStore(cache: cache, reader: { sources in
+            if sources == [.deepseek] { return try await key.read(sources) }
+            #expect(sources == [.codex])
+            _ = try await codex.read(sources)
+            let credits = Decimal(100 - (await codex.calls.count))
+            return [.codex: .init(source: .codex, fetchedAt: clock.now(), week: .init(percent: 0), codexCredits: credits)]
+        })
+        let input = QuotaStore.Request(context: context([.codex, .deepseek], minutes: 15), active: true, span: 2)
+        store.configure(input)
+        defer { store.pause() }
+        try await waitUntil { await key.calls.count == 1 }
+        try await waitUntil { store.page(for: input).reading?.codexCredits == 99 }
+        #expect(store.page(for: input).reading?.week?.percent == 0)
+        #expect(store.spread(for: input).second?.loading == true)
+
+        clock.advance(to: start.addingTimeInterval(899))
+        store.tick(at: clock.now())
+        #expect(!store.page(for: input).loading)
+        #expect(await codex.calls.count == 1)
+        clock.advance(to: start.addingTimeInterval(900))
+        store.tick(at: clock.now())
+        try await waitUntil { store.page(for: input).reading?.codexCredits == 98 }
+        #expect(store.page(for: input).reading?.fetchedAt == clock.now())
+
+        store.refresh(at: clock.now())
+        store.refresh(at: clock.now())
+        try await waitUntil { store.page(for: input).reading?.codexCredits == 97 }
+        #expect(await codex.calls.count == 3)
+        #expect(await key.calls.count == 1)
+        await key.hold(false)
+        try await waitUntil { store.spread(for: input).second?.reading != nil }
+        #expect(store.page(for: input).reading?.codexCredits == 97)
+    }
+
+    @Test("换密钥时保留新验证的读数，继续接收其他服务正在进行的手动刷新")
+    func credentialChangeDuringManualRefresh() async throws {
+        let cache = QuotaRefreshCache()
+        let ctx = context([.codex, .deepseek])
+        let old = QuotaReading(source: .codex, fetchedAt: Date(), week: .init(percent: 0))
+        let fresh = QuotaReading(source: .deepseek, fetchedAt: Date(), money: .init(currency: "CNY", total: 7))
+        cache.invalidate(.codex, verified: [.codex: old], display: ctx.identity, preferences: ctx.preferences)
+        cache.invalidate(.deepseek, verified: [.deepseek: fresh], display: ctx.identity, preferences: ctx.preferences)
+        let probe = Probe()
+        await probe.hold(true)
+        let store = QuotaStore(cache: cache, reader: { try await probe.read($0) })
+        let input = QuotaStore.Request(context: ctx, active: true, span: 2)
+        store.configure(input)
+        defer { store.pause() }
+        store.refresh()
+        try await waitUntil { await probe.calls.count == 2 }
+        cache.invalidate(.deepseek, verified: [.deepseek: fresh], display: ctx.identity, preferences: ctx.preferences)
+        store.credentialChanged(.deepseek)
+        #expect(store.page(for: input).loading)
+        #expect(store.spread(for: input).second?.loading == false)
+        await probe.hold(false)
+        try await waitUntil { store.page(for: input).reading?.week?.percent == 82 }
+        #expect(store.spread(for: input).second?.reading == fresh)
+        #expect(await probe.calls.count == 2)
     }
 
     @Test("在途重建合并查询，新增来源只补查自己，手动刷新可提前查询")
@@ -294,7 +368,9 @@ struct QuotaRefreshTests {
         let input = QuotaStore.Request(context: ctx, active: true)
         store.configure(input)
         defer { store.pause() }
-        try await waitUntil { store.page(for: input).issue == .signIn }
+        try await waitUntil {
+            store.page(for: input).issue == .signIn && cache.snapshot(input.context).batch.readings[.codex] != nil
+        }
         await probe.hold(true)
         store.tick(at: cache.snapshot(input.context).next)
         #expect(store.page(for: input).issue == .signIn)

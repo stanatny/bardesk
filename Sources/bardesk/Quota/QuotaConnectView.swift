@@ -30,6 +30,22 @@ struct QuotaConnectView: View {
     }
     private var keyName: String { source == .huggingface ? "Access Token" : "API Key" }
 
+    private var verifiedMessage: String {
+        if source.needsKey && setup.hasInput {
+            return zh ? "已用原密钥读到额度，输入的密钥未保存" : "Saved key verified. New input not saved."
+        }
+        return zh ? "已读到额度，返回后保存设置" : "Verified. Save your settings next."
+    }
+
+    private func failureMessage(_ issue: QuotaIssue) -> String {
+        switch setup.keyFailure {
+        case .save: return zh ? "额度查询成功，但无法确认钥匙串能保存并读取新密钥。" : "Quota verified, but the key couldn’t be saved and read back."
+        case .read: return zh ? "无法读取已存密钥。请确认钥匙串已解锁并允许访问。" : "Can’t read the saved key. Unlock Keychain and allow access."
+        case .remove: return zh ? "未能从钥匙串删除密钥。" : "Couldn’t delete the key from Keychain."
+        case nil: return issue.message(zh)
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             Form {
@@ -43,9 +59,11 @@ struct QuotaConnectView: View {
                                 ProgressView().controlSize(.small)
                                 Text(zh ? "正在处理…" : "Working…")
                             } else if let issue = setup.issue {
-                                Label(issue.message(zh), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                Label(failureMessage(issue), systemImage: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.orange)
+                                    .fixedSize(horizontal: false, vertical: true)
                             } else if setup.verified {
-                                Label(zh ? "已读到额度，返回后保存设置" : "Verified. Save your settings next.", systemImage: "checkmark.circle.fill")
+                                Label(verifiedMessage, systemImage: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
                             } else if setup.removed {
                                 Text(zh ? "已从本机钥匙串中移除" : "Removed from Keychain")
@@ -62,7 +80,20 @@ struct QuotaConnectView: View {
                                 Task { await setup.verify(draft) }
                             }
                             .buttonStyle(.borderedProminent)
+                            .fixedSize()
                             .disabled(!setup.canTest)
+                        }
+                        if setup.canSaveSeparately {
+                            HStack {
+                                Text(zh ? "另存后，所有屏幕将使用新条目。原条目会保留。"
+                                        : "All displays will use the new entry. The old entry will be kept.")
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer()
+                                Button(zh ? "验证并另存为新条目" : "Verify and save separately") {
+                                    Task { await setup.saveSeparately(draft) }
+                                }
+                                .fixedSize()
+                            }
                         }
                     }
                 }
@@ -228,18 +259,28 @@ struct QuotaConnectView: View {
             }
             SecureField(keyName, text: $setup.key, prompt: Text(keyPrompt))
                 .textFieldStyle(.roundedBorder)
-            if setup.saved {
+            if setup.saved || (setup.canTryStoredKey && setup.hasInput) {
                 HStack {
-                    Label(zh ? "已存入本机钥匙串" : "Stored in Keychain", systemImage: "key.fill")
+                    if setup.saved {
+                        Label(zh ? "钥匙串中已有密钥" : "Key on file", systemImage: "key.fill")
+                    }
                     Spacer()
-                    Button(zh ? "删除密钥…" : "Delete key…", role: .destructive) { setup.confirmRemoval = true }
+                    if setup.hasInput {
+                        Button(zh ? "测试已存密钥" : "Test saved key") {
+                            Task { await setup.verify(draft, usingStoredKey: true) }
+                        }
+                        .help(zh ? "只使用钥匙串里的密钥，保留当前输入" : "Use only the saved key and keep your input.")
+                    }
+                    if setup.saved {
+                        Button(zh ? "删除密钥…" : "Delete key…", role: .destructive) { setup.confirmRemoval = true }
+                    }
                 }
             }
         } header: {
             connectionHeader(keyName, icon: "key")
         } footer: {
-            Text(zh ? "密钥仅发送给 \(source.title)。验证成功后立即存入本机钥匙串，供各屏幕共用。取消布局修改或移除来源会保留密钥。"
-                    : "Only \(source.title) receives the key. Verification saves it immediately in Keychain for all displays. Cancelling layout changes or removing a source keeps the key.")
+            Text(zh ? "密钥仅发送给 \(source.title)。验证并保存后，各屏幕共用本机钥匙串中的密钥。移除来源不会删除密钥。"
+                    : "Only \(source.title) receives the key. Saved keys are shared across displays on this Mac. Removing a source keeps its key.")
         }
     }
 }

@@ -127,20 +127,44 @@ struct QuotaTile: View {
     }
 }
 
-/// 只展示账户积分，不复用有上限的百分比表盘。整行一起缩放，避免小数被截断。
+/// 优先展示完整余额。窄格先精简更新时间，再退到只显示余额，仍可通过悬停或朗读核对时间。
 struct QuotaCreditsLine: View {
     let presentation: QuotaPresentation
     let matrix: Bool
     let size: CGFloat
+    var showsUpdate = true
 
     var body: some View {
-        if let credits = presentation.credits {
-            let label = Text(credits.label).font(SkinText.zh(size, .medium))
-                .foregroundColor(matrix ? MatrixPalette.axis : DialV2Palette.label)
+        if let credits = presentation.credits, let update = presentation.lastRead {
+            let secondary = matrix ? MatrixPalette.axis : DialV2Palette.label
+            let label = Text(credits.label).font(SkinText.zh(size, .medium)).foregroundColor(secondary)
             let value = Text(credits.value).font(SkinText.zh(size + 2, .semibold)).monospacedDigit()
                 .foregroundColor(matrix ? MatrixPalette.clockWhite : Theme.text)
-            (label + Text("  ") + value)
-                .lineLimit(1).minimumScaleFactor(0.65)
+            let balance = label + Text("  ") + value
+            let spoken = presentation.page.preferences.hideMoney ? (presentation.zh ? "已隐藏" : "Hidden") : credits.value
+            ViewThatFits(in: .horizontal) {
+                if showsUpdate {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        balance
+                        Text(update.label)
+                    }
+                    .fixedSize()
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(presentation.zh ? "积分" : "Credits")
+                        value
+                        Image(systemName: "arrow.clockwise")
+                        Text(update.stamp)
+                    }
+                    .fixedSize()
+                }
+                balance.minimumScaleFactor(0.65)
+            }
+            .font(SkinText.zh(size - 1, .medium)).monospacedDigit()
+            .foregroundStyle(secondary)
+            .lineLimit(1)
+            .help(update.label)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(credits.label + " " + spoken + (showsUpdate ? ", " + update.label : ""))
         }
     }
 }
@@ -377,7 +401,7 @@ private struct QuotaDial: View {
                 .font(SkinText.zh(14, .medium)).monospacedDigit().foregroundStyle(label)
                 .frame(maxWidth: .infinity)
             if reading.codexCredits != nil {
-                QuotaCreditsLine(presentation: p, matrix: false, size: 14)
+                QuotaCreditsLine(presentation: p, matrix: false, size: 14, showsUpdate: !updatedFooter)
                     .frame(height: creditsHeight)
             }
         }
@@ -467,7 +491,7 @@ private struct QuotaDial: View {
             details(reading, brief: true)
             if let plan = reading.planAmounts { Text(p.plan(plan)) }
             Text(updatedFooter ? updated(reading.fetchedAt) : p.footer(reading))
-            QuotaCreditsLine(presentation: p, matrix: false, size: 12)
+            QuotaCreditsLine(presentation: p, matrix: false, size: 12, showsUpdate: !updatedFooter)
         }.font(SkinText.zh(13, .medium)).foregroundStyle(label).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

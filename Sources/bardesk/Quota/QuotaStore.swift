@@ -171,7 +171,6 @@ final class QuotaStore: ObservableObject {
     private var nextRefresh = Date.distantPast
     private var nextRotation = Date.distantFuture
     private var generation = UUID()
-    private var loading = false
     private var loadingSources: Set<QuotaSource> = []
     private var index = 0
     private(set) var direction: QuotaTurnDirection = .forward
@@ -219,7 +218,6 @@ final class QuotaStore: ObservableObject {
         if input.context.identity != old?.identity || prefs.sources != old?.preferences.sources
             || prefs.connections != old?.preferences.connections {
             generation = UUID()
-            loading = false
             loadingSources = []
             index = 0
         } else if let previous, previous.span != input.span {
@@ -232,23 +230,23 @@ final class QuotaStore: ObservableObject {
         applySnapshot(input.context)
         guard input.active, !prefs.sources.isEmpty else { return }
         scheduleRotation()
-        if now >= nextRefresh { refresh(force: false, at: now) }
+        refresh(force: false, at: now)
         scheduleTick()
     }
 
-    private func applySnapshot(_ context: QuotaContext) {
-        let snapshot = cache.snapshot(context)
+    private func applySnapshot(_ context: QuotaContext, at date: Date = Date()) {
+        let snapshot = cache.snapshot(context, excluding: loadingSources)
         readings = snapshot.batch.readings
         failures = snapshot.batch.issues
         nextRefresh = snapshot.next
-        now = Date()
+        now = date
     }
 
     // 以最近的翻页或刷新时间为准。手动翻页后从该时刻重新计时，不等待下一个轮询周期。
     private func scheduleTick() {
         ticker?.invalidate()
         guard request?.active == true else { return }
-        let refresh = loading || !canRead() ? Date.distantFuture : nextRefresh
+        let refresh = canRead() ? nextRefresh : Date.distantFuture
         let deadline = min(nextRotation, refresh, now.addingTimeInterval(30))
         ticker = Timer.scheduledTimer(withTimeInterval: max(0.05, deadline.timeIntervalSinceNow),
                                       repeats: false) { [weak self] _ in
@@ -263,7 +261,8 @@ final class QuotaStore: ObservableObject {
     }
 
     private func scheduleRotation() {
-        guard let request, request.canAdvance, !(loading && readings.isEmpty && failures.isEmpty),
+        guard let request, request.canAdvance,
+              loadingSources.isEmpty || !readings.isEmpty || !failures.isEmpty,
               QuotaPreferences.rotationOptions.contains(request.context.preferences.rotationSeconds) else {
             nextRotation = .distantFuture
             return
@@ -294,41 +293,43 @@ final class QuotaStore: ObservableObject {
         guard let context = request?.context,
               context.preferences.sources.contains(where: { $0.sharesConnection(with: source) }) else { return }
         generation = UUID()
-        loading = false
         loadingSources = []
         applySnapshot(context)
         if nextRotation == .distantFuture { scheduleRotation() }
-        if now >= nextRefresh { refresh(force: false, at: now) }
+        refresh(force: false, at: now)
         scheduleTick()
     }
 
     // 只有用户选择「立即刷新」可跳过间隔，已在查询的来源仍共用同一个任务。
     func refresh(force: Bool = true, at date: Date = Date()) {
-        guard let request, request.active, !loading, canRead(),
-              !request.context.preferences.sources.isEmpty else { return }
-        let sources = cache.loadingSources(request.context, at: date, force: force)
-        guard !sources.isEmpty else { return }
-        let initial = readings.isEmpty && failures.isEmpty
-        if initial { nextRotation = .distantFuture }
-        loading = true
-        loadingSources = sources
-        generation = UUID()
-        now = date
+        guard let request, request.active, canRead() else { return }
+        let sources = cache.loadingSources(request.context, at: date, force: force).subtracting(loadingSources)
+        guard !sources.isEmpty else {
+            // 另一个组件可能已经替本屏完成刷新，更新本地计时，避免按旧期限反复唤醒。
+            if date >= nextRefresh { applySnapshot(request.context, at: date) }
+            return
+        }
+        if readings.isEmpty && failures.isEmpty { nextRotation = .distantFuture }
+        loadingSources.formUnion(sources)
+        applySnapshot(request.context, at: date)
         let id = generation
-        Task { [weak self, cache, reader] in
-            guard self?.generation == id else { return }
-            guard self?.request?.active == true, self?.canRead() == true else {
-                self?.loading = false
-                self?.loadingSources = []
-                return
+
+        // 按服务独立写回和计时。钥匙串等待授权时，其他服务仍可按期更新或手动刷新。
+        let ordered = request.context.preferences.sources.filter(sources.contains)
+        for group in Dictionary(grouping: ordered, by: \.provider).values {
+            Task { [weak self, cache, reader] in
+                guard self?.generation == id else { return }
+                if self?.request?.active == true, self?.canRead() == true {
+                    var subset = request.context
+                    subset.preferences.sources = group
+                    await cache.fetch(subset, at: date, force: force, read: reader)
+                }
+                guard let self, id == self.generation, let context = self.request?.context else { return }
+                self.loadingSources.subtract(group)
+                self.applySnapshot(context)
+                if self.nextRotation == .distantFuture { self.scheduleRotation() }
+                self.scheduleTick()
             }
-            await cache.fetch(request.context, at: date, force: force, read: reader)
-            guard let self, id == self.generation, let context = self.request?.context else { return }
-            self.loading = false
-            self.loadingSources = []
-            self.applySnapshot(context)
-            if initial { self.scheduleRotation() }
-            self.scheduleTick()
         }
     }
 }

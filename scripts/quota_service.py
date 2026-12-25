@@ -56,8 +56,16 @@ def verify(bundle, pin=None, client=None):
     if not os.access(bundle / "Contents/MacOS/bardeskQuota", os.X_OK):
         raise ValueError("Quota service is not executable")
     info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+    # 仅已发行的首版组件使用独立会话。新组件需要宿主的图形安全会话显示系统授权。
+    legacy = pin is not None and pin == expected_hash(FIRST)
+    config = info.get("XPCService")
+    expected = {"ServiceType": "Application"}
+    if not legacy:
+        expected["JoinExistingSession"] = True
+    if config != expected or (not legacy and config["JoinExistingSession"] is not True):
+        raise ValueError("Unexpected quota service session configuration")
     if (info.get("CFBundleIdentifier") != IDENTIFIER or info.get("CFBundleExecutable") != "bardeskQuota"
-            or info.get("CFBundlePackageType") != "XPC!" or info.get("XPCService") != {"ServiceType": "Application"}
+            or info.get("CFBundlePackageType") != "XPC!"
             or (client is not None and info.get("BardeskClientCertificate") != client)):
         raise ValueError("Unexpected quota service identity or client requirement")
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "--deep", bundle], check=True)
@@ -85,7 +93,7 @@ def build(bundle):
     subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", "--options", "runtime", bundle], check=True)
 
 
-def candidate():
+def candidate(version):
     # 只生成待审核候选，绝不由构建脚本自动改写仓库内的冻结记录。
     cache = ROOT / ".local/quota-service"
     cache.mkdir(parents=True, exist_ok=True)
@@ -99,7 +107,7 @@ def candidate():
         else:
             frozen.parent.mkdir(exist_ok=True)
             bundle.rename(frozen)
-        print(FIRST, digest)
+        print(f"{version} {digest}" if version else digest)
 
 
 def install(app):
@@ -124,8 +132,13 @@ if __name__ == "__main__":
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--candidate", action="store_true")
     action.add_argument("--install", type=Path, metavar="APP")
+    parser.add_argument("--for-version", metavar="VERSION", help="First version shipping this candidate")
     args = parser.parse_args()
     if args.candidate:
-        candidate()
+        if args.for_version:
+            version_key("v" + args.for_version)
+        candidate(args.for_version)
     else:
+        if args.for_version:
+            parser.error("--for-version requires --candidate")
         install(args.install.resolve())

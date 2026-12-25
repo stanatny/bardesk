@@ -61,6 +61,10 @@ final class QuotaSetup: ObservableObject {
     @Published private(set) var executable: URL?
     @Published private(set) var custom: URL?
     @Published var confirmRemoval = false
+    // 已有条目的存在状态与本次读写结果独立，避免把保存失败误报为需要测试连接。
+    enum KeyFailure { case read, save, remove }
+    @Published private(set) var keyFailure: KeyFailure?
+    @Published private(set) var canSaveSeparately = false
     @Published var issue: QuotaIssue?
     @Published var verified = false
     @Published var removed = false
@@ -82,6 +86,8 @@ final class QuotaSetup: ObservableObject {
 
     private func clearResult() {
         issue = nil
+        keyFailure = nil
+        canSaveSeparately = false
         verified = false
         removed = false
         launched = false
@@ -164,15 +170,26 @@ final class QuotaSetup: ObservableObject {
         } catch { issue = error as? QuotaIssue ?? .loginFailed }
     }
 
+    // 只有已验证的服务明确报告旧条目读写失败，才为本次输入提供主动另存。
+    func saveSeparately(_ draft: QuotaDraft,
+                        query: @escaping @Sendable (QuotaSource, String?, URL?) async throws
+                            -> [QuotaSource: QuotaReading] = { try await QuotaRouter.query($0, candidate: $1, verifying: true, cli: $2) },
+                        save: @Sendable (String, QuotaSource) async throws -> Void = {
+                            try await QuotaCredentials.save($0, for: $1, asReplacement: true)
+                        }) async {
+        guard canSaveSeparately, hasInput, source.needsKey else { return }
+        await verify(draft, query: query, save: save)
+    }
+
     /// 只有用户明确点击验证且所选服务返回有效读数后，才写入用户输入的新密钥。
-    func verify(_ draft: QuotaDraft,
+    func verify(_ draft: QuotaDraft, usingStoredKey: Bool = false,
                 query: @escaping @Sendable (QuotaSource, String?, URL?) async throws
                     -> [QuotaSource: QuotaReading] = { try await QuotaRouter.query($0, candidate: $1, verifying: true, cli: $2) },
                 save: @Sendable (String, QuotaSource) async throws -> Void = { try await QuotaCredentials.save($0, for: $1) }) async {
-        guard !busy else { return }
+        guard !busy, !usingStoredKey || (source.needsKey && canTryStoredKey) else { return }
         clearResult()
         let source = source
-        let candidate = source.needsKey && hasInput ? key.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        let candidate = source.needsKey && !usingStoredKey && hasInput ? key.trimmingCharacters(in: .whitespacesAndNewlines) : nil
         busy = true
         defer { busy = false }
         do {
@@ -186,7 +203,16 @@ final class QuotaSetup: ObservableObject {
                 locator.save(custom, for: source)
             }
             if let candidate {
-                try await save(candidate, source)
+                do {
+                    try await save(candidate, source)
+                } catch QuotaCredentials.SaveFailure.canReplace {
+                    keyFailure = .save
+                    canSaveSeparately = true
+                    throw QuotaIssue.keychain
+                } catch {
+                    keyFailure = .save
+                    throw error
+                }
                 key = ""
             }
             if source.needsKey { keyState = .saved }
@@ -195,13 +221,17 @@ final class QuotaSetup: ObservableObject {
             connectionChanged(verified: result, draft: draft)
         } catch {
             issue = error as? QuotaIssue ?? .unavailable
-            if source.needsKey && candidate == nil && issue == .missingKey { keyState = .missing }
+            if source.needsKey && candidate == nil {
+                if issue == .missingKey { keyState = .missing }
+                if issue == .keychain { keyFailure = .read }
+            }
         }
     }
 
     func remove(_ draft: QuotaDraft,
                 erase: @Sendable (QuotaSource) async throws -> Void = { try await QuotaCredentials.remove($0) }) async {
         guard !busy, source.needsKey, saved else { return }
+        clearResult()
         busy = true
         defer { busy = false }
         let source = source
@@ -212,6 +242,9 @@ final class QuotaSetup: ObservableObject {
             removed = true
             if draft.preferences.access(source) == .direct { draft.connected(source, via: .unconfigured) }
             connectionChanged()
-        } catch { issue = .keychain }
+        } catch {
+            keyFailure = .remove
+            issue = .keychain
+        }
     }
 }

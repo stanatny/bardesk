@@ -11,6 +11,8 @@ struct QuotaKeychainTests {
         typealias Attributes = QuotaKeychain.Attributes
         var last: Attributes = [:]
         var result: (OSStatus, Data?) = (errSecItemNotFound, nil)
+        var added: Attributes = [:]
+        var readOverride: (OSStatus, Data?)?
         var addStatus = errSecSuccess
         var changeStatus = errSecSuccess
         var updates: [Attributes] = []
@@ -18,15 +20,18 @@ struct QuotaKeychainTests {
 
         func copyMatching(_ query: Attributes) -> (OSStatus, Data?) {
             last = query
-            return result
+            return readOverride ?? result
         }
         func add(_ attributes: Attributes) -> OSStatus {
             last = attributes
+            added = attributes
+            if addStatus == errSecSuccess { result = (errSecSuccess, attributes[kSecValueData as String] as? Data) }
             return addStatus
         }
         func update(_ query: Attributes, values: Attributes) -> OSStatus {
             last = query
             updates.append(values)
+            if changeStatus == errSecSuccess { result = (errSecSuccess, values[kSecValueData as String] as? Data) }
             return changeStatus
         }
         func delete(_ query: Attributes) -> OSStatus {
@@ -46,7 +51,7 @@ struct QuotaKeychainTests {
         #expect(fake.last[kSecAttrAccount as String] as? String == source.rawValue)
         #expect(fake.last[kSecAttrSynchronizable as String] as? Bool == false)
         #expect(fake.last[kSecUseDataProtectionKeychain as String] as? Bool == false)
-        #expect(fake.last[kSecValueData as String] as? Data == Data("demo".utf8))
+        #expect(fake.added[kSecValueData as String] as? Data == Data("demo".utf8))
         fake.changeStatus = errSecItemNotFound
         try store.remove(source)
         #expect(fake.last[kSecAttrAccount as String] as? String == source.rawValue)
@@ -60,6 +65,7 @@ struct QuotaKeychainTests {
         let fake = Fake()
         let store = QuotaKeychain.Store(backend: fake)
         fake.addStatus = errSecDuplicateItem
+        fake.result = (errSecSuccess, Data("old".utf8))
         try store.save("replacement", for: .zhipu)
         #expect(fake.updates.count == 1)
         #expect(fake.updates.first?.count == 1)
@@ -71,6 +77,36 @@ struct QuotaKeychainTests {
         #expect(throws: QuotaIssue.self) { try store.save("other", for: .zhipu) }
         #expect(fake.updates.count == 2)
         #expect(fake.deletes == 0)
+    }
+
+    @Test("即使系统允许更新，读不到原条目也不能覆盖或删除")
+    func unreadableOriginal() throws {
+        let fake = Fake()
+        fake.result = (errSecAuthFailed, nil)
+        fake.addStatus = errSecDuplicateItem
+        let store = QuotaKeychain.Store(backend: fake)
+        #expect(throws: QuotaIssue.keychain) { try store.save("new-input", for: .deepseek) }
+        #expect(fake.updates.isEmpty && fake.deletes == 0)
+        #expect((fake.last[kSecUseAuthenticationContext as String] as? LAContext)?.interactionNotAllowed == true)
+    }
+
+    @Test("另存只访问独立条目，回读错误或返回旧值时不报告成功")
+    func requireReadback() async throws {
+        let fake = Fake()
+        let store = QuotaKeychain.Store(backend: fake)
+        let request = QuotaWire.Request(source: .huggingface, action: .save("sample"), slot: .replacement)
+        let decoded = try JSONDecoder().decode(QuotaWire.Request.self, from: JSONEncoder().encode(request))
+        for status in [errSecAuthFailed, errSecSuccess] {
+            fake.readOverride = (status, Data("old".utf8))
+            let reply = await decoded.execute(store: store)
+            guard case .failure(.keychain) = reply else { Issue.record("Unexpected save success"); return }
+            #expect(fake.last[kSecAttrService as String] as? String == "com.stanatny.bardesk.ai-quota.replacement")
+            #expect(fake.last[kSecAttrAccount as String] as? String == "huggingface")
+            #expect((fake.last[kSecUseAuthenticationContext as String] as? LAContext)?.interactionNotAllowed == true)
+            #expect(fake.deletes == 0)
+        }
+        fake.readOverride = nil
+        guard case .done = await decoded.execute(store: store) else { Issue.record("Missing receipt"); return }
     }
 
     @Test("后台读取不请求交互，检查是否存在只取元数据，主动验证可请求系统授权")

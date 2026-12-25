@@ -7,6 +7,10 @@
     <key>CFBundlePackageType</key><string>XPC!</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>BardeskClientCertificate</key><string>619cd55b6fd17a281dc5cf3cb7c16de8ef572724</string>
-    <key>XPCService</key><dict><key>ServiceType</key><string>Application</string></dict>
+    <key>XPCService</key>
+    <dict>
+        <key>ServiceType</key><string>Application</string>
+        <key>JoinExistingSession</key><true/>
+    </dict>
 </dict>
 </plist>

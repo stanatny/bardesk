@@ -59,7 +59,8 @@ final class QuotaRefreshCache {
         return Set(keys.filter { pending[$0] != nil || providers.contains($0.source.provider) }.map(\.source))
     }
 
-    func snapshot(_ context: QuotaContext) -> (batch: QuotaBatch, next: Date) {
+    // 在途来源保留旧读数，但下一次唤醒只考虑当前还可以发起查询的来源。
+    func snapshot(_ context: QuotaContext, excluding loading: Set<QuotaSource> = []) -> (batch: QuotaBatch, next: Date) {
         var batch = QuotaBatch()
         var next = Date.distantFuture
         for source in context.preferences.sources {
@@ -70,7 +71,9 @@ final class QuotaRefreshCache {
             let key = Key(display: context.identity, source: source)
             batch.readings[source] = entries[key]?.reading
             batch.issues[source] = entries[key]?.issue
-            next = min(next, deadline(key, preferences: context.preferences))
+            if !loading.contains(source) {
+                next = min(next, deadline(key, preferences: context.preferences))
+            }
         }
         return (batch, next)
     }
