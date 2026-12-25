@@ -8,9 +8,9 @@ An always-on-top system dashboard for your Mac. Put it on an ultra-wide strip mo
 
 Requires an **Apple Silicon Mac with macOS 14 or later**. Developed by **Stan Shan**.
 
-Screenshots below show the native app with sample metrics.
+Screenshots show the native **v0.2.6-alpha.1** interface in English with sample data. The stable download above is v0.2.5.
 
-![Dial Desk with Canal Lights and seven widgets](docs/assets/v0.2.2/dashboard-still-en.png)
+![Dial Desk with Canal Lights and seven widgets](docs/assets/v0.2.6-alpha.1/dashboard-still-en.png)
 
 ## Stable highlights
 
@@ -23,7 +23,7 @@ Screenshots below show the native app with sample metrics.
 - **English and 简体中文.** Switch immediately from Language. A dedicated About window shows the app version, build and developer.
 - **Silent updates.** Eligible new releases appear as a menu-bar indicator, without system notifications. Downloads are verified before replacement, with rollback if installation fails.
 
-![Dot Matrix with a centered battery indicator and sample metrics](docs/assets/v0.2.2/matrix-en.png)
+![Dot Matrix with a centered battery indicator and sample metrics](docs/assets/v0.2.6-alpha.1/matrix-en.png)
 
 ## Layouts and widgets
 
@@ -33,13 +33,13 @@ The layout adapts to the display's aspect ratio. Regular displays use a large cl
 
 Portrait displays use a narrow grid and keep the main readings within each cell:
 
-![Portrait layout at 720×1040](docs/assets/v0.2.2/portrait-en.png)
+![Portrait layout at 720×1040](docs/assets/v0.2.6-alpha.1/portrait-en.png)
 
 Sensor availability depends on the Mac. Battery is hidden automatically on desktops unless explicitly enabled; unavailable readings appear as `—`. The network widget shows connection status and, when the driver provides byte counters, live upload and download rates.
 
 The purple trend tracks the last 30 seconds of system power, with the newest reading on the right. The battery icons below show external power without charging, charging, battery power and a completed charge, from left to right.
 
-![Four battery states with sample readings](docs/assets/v0.2.2/battery-en.png)
+![Four battery states with sample readings](docs/assets/v0.2.6-alpha.1/battery-en.png)
 
 ### AI Quotas
 
@@ -55,7 +55,7 @@ Open **Settings → Background & Screen**. Browse ten still images per page, fil
 
 | Still wallpapers · Canal Lights | Dynamic wallpapers · Koi Pond |
 | --- | --- |
-| ![Canal Lights on page two](docs/assets/v0.2.2/still-en.png) | ![Koi Pond preview](docs/assets/v0.2.2/dynamic-en.png) |
+| ![Canal Lights on page two](docs/assets/v0.2.6-alpha.1/still-en.png) | ![Koi Pond preview](docs/assets/v0.2.6-alpha.1/dynamic-en.png) |
 
 - **Preview.** Click a thumbnail to preview it inside Settings. Choose **Set wallpaper** to apply it. For immediate switching, select a dynamic or still wallpaper from the **Background** menu.
 - **Rotate.** Use **Edit rotation** to pick across pages. Save your choices, then select sequential or shuffle order and a switching interval. Each wallpaper type has its own list. Still images can crossfade over 0–10 seconds.
