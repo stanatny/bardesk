@@ -36,6 +36,7 @@ final class ProceduralWallpaperMetalView: MTKView {
   /// 深海加载鲸鱼，古城加载窗灯分布，其余场景绑定透明占位纹理。
   private var sceneDetail: MTLTexture?
   private var emptyDetail: MTLTexture?
+  private var tallMaterial = false
   private var materialScene: DynamicWallpaper?
   private var scene: DynamicWallpaper = .aurora
   private var speed: Float = 1
@@ -131,7 +132,7 @@ final class ProceduralWallpaperMetalView: MTKView {
     applyPausedState()
   }
 
-  /// 雨窗用完整城市素材适配窄幅取景，其余有纹理的场景沿用长条材质。
+  /// 根据画幅选择材质。日冕与鲸鱼等需要精确定位的细节沿用各自的坐标系。
   private func loadMaterial(_ scene: DynamicWallpaper) {
     sceneDetail = nil
     if scene == .dune {
@@ -155,7 +156,8 @@ final class ProceduralWallpaperMetalView: MTKView {
       needsFrozenFrame = true
       return
     }
-    let regular = scene == .drive
+    let regular = DynamicWallpaperMaterial.useTallSource(scene, viewport: bounds.size)
+    tallMaterial = regular
     guard let device,
       let image = BackdropImageStore.image(
         theme: theme, viewport: CGSize(width: 1920, height: regular ? 1088 : 480),
@@ -290,9 +292,11 @@ final class ProceduralWallpaperMetalView: MTKView {
     let scale = window?.backingScaleFactor ?? 1
     let backing = CGSize(width: bounds.width * scale, height: bounds.height * scale)
     guard backing.width > 1, backing.height > 1 else { return }
-    let factor = min(preview ? 1 : 0.5, 1280 / backing.width)
-    let next = CGSize(
-      width: (backing.width * factor).rounded(), height: (backing.height * factor).rounded())
+    if DynamicWallpaperMaterial.texture(for: scene) != nil,
+       tallMaterial != DynamicWallpaperMaterial.useTallSource(scene, viewport: bounds.size) {
+      loadMaterial(scene)
+    }
+    let next = WallpaperFraming.drawableSize(backing: backing, preview: preview)
     if drawableSize != next {
       drawableSize = next
       needsFrozenFrame = true
@@ -416,7 +420,9 @@ final class ProceduralWallpaperMetalView: MTKView {
                                                 + 0.020 * (turbulence - 0.45));
         float2 materialUV = center + float2(cos(targetAngle),sin(targetAngle)) * targetRadius / float2(materialAspect,1.0);
         float3 moving = sampleMaterial(image,materialUV);
-        float3 color = mix(base,moving,plasma);
+        // 扭转后的采样接近边缘时退回原画，避免把边缘像素拖成射线。
+        float2 border = min(materialUV, 1.0 - materialUV);
+        float3 color = mix(base,moving,plasma * smoothstep(0.0,0.06,min(border.x,border.y)));
         float heat = (0.88 + 0.16 * turbulence + 0.10 * sin(angle * 7.0 - t * 0.56));
         color *= 1.0 + plasma * (heat - 1.0);
         // 原图右侧耀斑局部压亮，保留丝状纹理而不把网络/存储读数洗白。
@@ -431,7 +437,7 @@ final class ProceduralWallpaperMetalView: MTKView {
     float3 spaceDetails(float3 color, float2 uv, float aspect, float t) {
         float2 screen = float2(uv.x,1.0 - uv.y);
         float2 planetCenter = float2(0.315 + 0.004 * sin(t * 0.045),0.190 + 0.006 * sin(t * 0.07));
-        float2 planet = (screen - planetCenter) * float2(aspect,1.0) / 0.077;
+        float2 planet = (screen - planetCenter) * float2(aspect,1.0) / min(0.077,0.15*aspect);
         float radius = length(planet);
         if (radius < 1.04) {
             float edge = 1.0 - smoothstep(0.98,1.02,radius);
@@ -514,13 +520,16 @@ final class ProceduralWallpaperMetalView: MTKView {
     float3 marineLife(float3 color, texture2d<float> whale, float2 uv, float aspect, float t) {
         float2 screen = float2(uv.x,1.0 - uv.y);
         float schoolPhase = fract(t / 185.0 + 0.36);
-        float2 school = float2(-0.20 + schoolPhase * 1.40,0.735);
-        if (abs(screen.y - school.y) < 0.075 && abs(screen.x - school.x) < 0.22) {
+        // 用归一化后的短边控制鱼群宽度，整群出画再回绕。
+        float schoolScale = min(1.0,aspect*1.35);
+        float margin = max(0.20,0.28*schoolScale/aspect);
+        float2 school = float2(mix(-margin,1.0+margin,schoolPhase),0.735);
+        if (abs(screen.y - school.y) < 0.075 && abs(screen.x - school.x)*aspect < 0.28*schoolScale) {
             for (int i = 0; i < 7; i++) {
                 float f = float(i);
-                float2 center = float2(school.x * aspect + (f - 3.0) * 0.075,
+                float2 center = float2(school.x * aspect + (f - 3.0) * 0.075 * schoolScale,
                                        school.y + 0.018 * sin(f * 1.9) + 0.008 * sin(t * 1.1 + f));
-                float size = 0.72 + 0.28 * hash21(float2(f,4.1));
+                float size = schoolScale * (0.72 + 0.28 * hash21(float2(f,4.1)));
                 float2 local = (screen * float2(aspect,1.0) - center) / size;
                 local.y += 0.0025 * sin(t * 4.2 + f * 1.7 + local.x * 42.0);
                 float mask = fishMask(local,0.0020 / size);
@@ -530,9 +539,11 @@ final class ProceduralWallpaperMetalView: MTKView {
         // 约四秒一次尾部推进，胸鳍错相划水；降低前进速度，让游泳姿态成为主要动作。
         float stroke = t * 1.50;
         float whalePhase = fract(t / 320.0 + 0.46);
-        float2 center = float2(-0.22 + whalePhase * 1.44,0.305 + 0.004 * sin(stroke - 0.30));
+        float whaleWidth = min(0.84,aspect*0.76);
+        float padding = max(0.22,0.56*whaleWidth/aspect);
+        float2 center = float2(mix(-padding,1.0+padding,whalePhase),0.305 + 0.004 * sin(stroke - 0.30));
         float assetAspect = float(whale.get_width()) / max(1.0,float(whale.get_height()));
-        float2 spriteSize = float2(0.84,0.84 / assetAspect);
+        float2 spriteSize = float2(whaleWidth,whaleWidth / assetAspect);
         float2 at = (screen - center) * float2(aspect,1.0) / spriteSize + 0.5;
         at = swimmingWhaleUV(at,assetAspect,stroke);
         if (all(at >= 0.0) && all(at <= 1.0)) {
@@ -561,9 +572,9 @@ final class ProceduralWallpaperMetalView: MTKView {
         float top = 1.0 - smoothstep(0.04,0.42,q.y);
         float3 color = mix(center,diffuse,top * 0.82);
         float depth = q.y + 0.12;
-        float centerA = 2.0 - 1.10 * depth + 0.030 * sin(t * 0.43);
-        float centerB = 2.0 + 0.10 * depth + 0.045 * sin(t * 0.34 + 1.1);
-        float centerC = 2.0 + 1.40 * depth + 0.035 * sin(t * 0.48 + 3.0);
+        float centerA = materialAspect*0.5 - 1.10 * depth + 0.030 * sin(t * 0.43);
+        float centerB = materialAspect*0.5 + 0.10 * depth + 0.045 * sin(t * 0.34 + 1.1);
+        float centerC = materialAspect*0.5 + 1.40 * depth + 0.035 * sin(t * 0.48 + 3.0);
         float shaftA = exp(-pow((p.x - centerA) / (0.085 + 0.16 * q.y),2.0));
         float shaftB = exp(-pow((p.x - centerB) / (0.10 + 0.19 * q.y),2.0));
         float shaftC = exp(-pow((p.x - centerC) / (0.075 + 0.17 * q.y),2.0));
@@ -592,9 +603,9 @@ final class ProceduralWallpaperMetalView: MTKView {
         float3 color;
         if (scene == 1) color = cosmos(image,in.uv,q,materialAspect,t);
         else if (scene == 2) {
-            // 将暗盘中心放在画幅右缘附近，不与前景圆形仪表竞争。
-            float coverScaleX = min(1.0,viewportAspect / materialAspect);
-            q.x -= 0.47 * coverScaleX - 0.231;
+            // 与静态海报相同的裁切锚点。只移动可裁掉的部分，不让采样超出原画。
+            float2 visible = min(float2(1.0),float2(viewportAspect/materialAspect,materialAspect/viewportAspect));
+            q += (1.0-visible)*float2(0.154,0.031);
             color = spaceDetails(corona(image,in.uv,q,materialAspect,t),in.uv,viewportAspect,t);
         }
         else if (scene == 3) color = ocean(image,detail,in.uv,q,materialAspect,viewportAspect,t);
@@ -652,6 +663,14 @@ extension ProceduralWallpaperMetalView: MTKViewDelegate {
 
 /// 原有四款的封面沿用底图，其余场景使用着色器生成的海报。
 enum DynamicWallpaperMaterial {
+  static func useTallSource(_ scene: DynamicWallpaper, viewport: CGSize) -> Bool {
+    switch scene {
+    case .aurora, .cosmos, .ocean: return WallpaperFraming.useTallSource(viewport)
+    case .drive: return true
+    default: return false
+    }
+  }
+
   static func themeName(for scene: DynamicWallpaper) -> String {
     scene == .drive ? scene.rawValue : texture(for: scene) ?? scene.rawValue
   }
@@ -674,14 +693,11 @@ struct DynamicWallpaperPoster: View {
 
   var body: some View {
     GeometryReader { geometry in
-      let aspect = geometry.size.width / max(1, geometry.size.height)
-      let coverScaleX = min(1, aspect / 4)
-      let shift = scene == .corona ? 0.47 - 0.231 / max(0.01, coverScaleX) : 0
+      let tall = DynamicWallpaperMaterial.useTallSource(scene, viewport: geometry.size)
       ZStack {
         Color(red: 0.008, green: 0.012, blue: 0.03)
-        BackdropImage(theme: DynamicWallpaperMaterial.themeName(for: scene), regular: false)
+        BackdropImage(theme: DynamicWallpaperMaterial.themeName(for: scene), regular: tall)
           .scaleEffect(scene == .cosmos ? 1 / 0.84 : 1)
-          .offset(x: shift * geometry.size.width)
       }
       .clipped()
     }

@@ -7,11 +7,11 @@ enum BeaconWallpaper {
     }
     float3 beaconScene(float2 uv, float aspect, float t) {
         float2 p = float2(uv.x*aspect,uv.y);
-        float2 lamp = float2(0.808*aspect,0.318);
+        float2 lamp = float2(mix(0.665,0.808,smoothstep(0.35,0.85,aspect))*aspect,0.318);
         float2 moon = float2(mix(0.226,0.17,smoothstep(1.0,3.4,aspect))*aspect,0.201);
         float2 m = p - moon;
         float2 v = p - lamp;
-        float r = length(m);
+        float r = length(m) / min(1.,aspect*2.75);
         float sun = exp(-1.53*abs(m.x));
         float y = p.y;
         float e = 0.616;

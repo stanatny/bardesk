@@ -5,6 +5,7 @@ private struct StillRequest: Equatable, Sendable {
     let theme: BackgroundTheme
     let regular: Bool
     let source: CustomImageSource?
+    let viewport: CGSize
 }
 
 @MainActor
@@ -21,7 +22,7 @@ private final class PreviewStatus: ObservableObject {
             let url = request.source?.resolveURL()
             let accessing = url?.startAccessingSecurityScopedResource() == true
             defer { if accessing { url?.stopAccessingSecurityScopedResource() } }
-            return BackdropImageStore.preview(theme: request.theme, regular: request.regular, fileURL: url)
+            return BackdropImageStore.preview(theme: request.theme, regular: request.regular, fileURL: url, viewport: request.viewport)
         }.value
         if !Task.isCancelled { still = (request, image) }
     }
@@ -33,7 +34,10 @@ struct ScenePreviewBar: View {
     let item: WallpaperItem
     let profile: DisplayProfile
     let regular: Bool
+    let canvasSize: CGSize
     let apply: () -> Void
+
+    private var aspect: CGFloat { max(1, canvasSize.width) / max(1, canvasSize.height) }
 
     @StateObject private var status = PreviewStatus()
     @ObservedObject private var environment = MotionEnvironment.shared
@@ -50,8 +54,11 @@ struct ScenePreviewBar: View {
 
     private var request: StillRequest? {
         guard case .still(let theme) = item else { return nil }
+        // 解码上限按设置页尺寸计算，避免为 4K 显示器的缩略预览加载整张图。
+        let width = min(680, 360 * aspect)
         return StillRequest(theme: theme, regular: regular,
-                            source: theme == .customImage ? (gallery.pendingImage ?? profile.customImage) : nil)
+                            source: theme == .customImage ? (gallery.pendingImage ?? profile.customImage) : nil,
+                            viewport: CGSize(width: width, height: width / aspect))
     }
 
     private var canApply: Bool {
@@ -60,47 +67,55 @@ struct ScenePreviewBar: View {
     }
 
     var body: some View {
-        Color.black
-            .aspectRatio(gallery.kind == .still && regular ? 16.0 / 9.0 : 4, contentMode: .fit)
-            .overlay {
-                switch item {
-                case .dynamic(let scene):
-                    WallpaperPreviewSurface(
-                        scene: scene, speed: profile.motionSpeed, regular: regular,
-                        dimming: profile.backgroundDimming, paused: gallery.previewPaused || frozen,
-                        unavailable: $status.unavailable
-                    )
-                    .allowsHitTesting(false)
-                case .still(let theme):
-                    ZStack {
-                        BackdropView.solidBackground
-                        if theme != .solid {
-                            if let loaded = status.still, loaded.request == request {
-                                if let image = loaded.image {
-                                    Image(decorative: image, scale: 2).resizable().scaledToFill()
-                                } else {
-                                    Label(table.t(.previewImageFailed), systemImage: "photo.badge.exclamationmark")
-                                        .foregroundStyle(.white)
-                                }
-                            } else {
-                                ProgressView().controlSize(.small)
-                            }
+        VStack(spacing: 0) {
+            // 预览保留画布真实比例，竖屏居中，长条屏的控制栏不再挡住内容。
+            Color.clear
+                .aspectRatio(max(16.0 / 9, aspect), contentMode: .fit)
+                .frame(maxHeight: 360)
+                .overlay {
+                    Color.black
+                        .aspectRatio(aspect, contentMode: .fit)
+                        .overlay { wallpaper }
+                        .clipped()
+                }
+            controls
+        }
+        .background(Color.black.opacity(0.86))
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .task(id: request) { await status.load(request) }
+    }
+
+    @ViewBuilder
+    private var wallpaper: some View {
+        switch item {
+        case .dynamic(let scene):
+            WallpaperPreviewSurface(
+                scene: scene, speed: profile.motionSpeed, regular: regular,
+                dimming: profile.backgroundDimming, paused: gallery.previewPaused || frozen,
+                unavailable: $status.unavailable
+            )
+            .allowsHitTesting(false)
+        case .still(let theme):
+            ZStack {
+                BackdropView.solidBackground
+                if theme != .solid {
+                    if let loaded = status.still, loaded.request == request {
+                        if let image = loaded.image {
+                            Image(decorative: image, scale: 2).resizable().scaledToFill()
+                        } else {
+                            Label(table.t(.previewImageFailed), systemImage: "photo.badge.exclamationmark")
+                                .foregroundStyle(.white)
                         }
-                        if canApply {
-                            BackdropView.dimOverlay(regular: regular, dimming: profile.backgroundDimming)
-                        }
+                    } else {
+                        ProgressView().controlSize(.small)
                     }
-                    .allowsHitTesting(false)
+                }
+                if canApply {
+                    BackdropView.dimOverlay(regular: regular, dimming: profile.backgroundDimming)
                 }
             }
-            .task(id: request) { await status.load(request) }
-            .overlay(alignment: .bottom) {
-                LinearGradient(colors: [.clear, .black.opacity(0.78)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 65)
-                    .allowsHitTesting(false)
-            }
-            .overlay(alignment: .bottom) { controls }
-            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .allowsHitTesting(false)
+        }
     }
 
     private var controls: some View {

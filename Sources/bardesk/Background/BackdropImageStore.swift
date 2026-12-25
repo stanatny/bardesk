@@ -1,7 +1,7 @@
 import AppKit
 import ImageIO
 
-/// 背景位图缓存：按「主题 + 视口尺寸 + 缩放」解码主题图，只取 cover 后真正显示的居中区域，
+/// 背景位图缓存：按「主题 + 视口尺寸 + 缩放」解码主题图，只取 cover 后真正显示的区域，
 /// 且不超过原图分辨率——宽屏图用在长条窗口时不再整张常驻，大图也不会在窗口里白白占内存。
 enum BackdropImageStore {
     /// 单个条目：位图 + 解码时的视口（点）与缩放
@@ -60,12 +60,16 @@ enum BackdropImageStore {
     }
 
     /// 大图预览只保留当前一张，切换快于解码时由调用方丢弃旧结果。
-    static func preview(theme: BackgroundTheme, regular: Bool, fileURL: URL?) -> CGImage? {
+    static func preview(
+        theme: BackgroundTheme, regular: Bool, fileURL: URL?, viewport: CGSize? = nil
+    ) -> CGImage? {
         if theme == .customImage {
             guard let fileURL, BackdropImage.validatedURL(fileURL) != nil else { return nil }
         }
-        let viewport = CGSize(width: 680, height: regular ? 382.5 : 170)
-        return decode(theme: theme.id, viewport: viewport, scale: 2, regular: regular, fileURL: fileURL)
+        let size = viewport ?? CGSize(width: 680, height: regular ? 382.5 : 170)
+        guard size.width > 0, size.height > 0 else { return nil }
+        return decode(theme: theme.id, viewport: size, scale: 2,
+                      regular: WallpaperFraming.useTallSource(size), fileURL: fileURL)
     }
 
     /// 主题资源地址：长条 / 宽屏图各有 png 与 webp 两种编码，按主题名依次查找。
@@ -115,14 +119,14 @@ enum BackdropImageStore {
 
     /// cover 变换下窗口实际显示的图像区域（图像坐标），以及解码缩放比：
     /// s 为显示缩放比，区域 = 视口 / s；解码比 k = min(1, s × 缩放)，即刚好够窗口像素用、不放大原图。
-    static func coverRegion(imageSize: CGSize, viewport: CGSize, scale: CGFloat) -> (region: CGRect, decodeScale: CGFloat) {
+    static func coverRegion(imageSize: CGSize, viewport: CGSize, scale: CGFloat, anchor: CGPoint = CGPoint(x: 0.5, y: 0.5)) -> (region: CGRect, decodeScale: CGFloat) {
         guard imageSize.width > 0, imageSize.height > 0, viewport.width > 0, viewport.height > 0 else {
             return (CGRect(origin: .zero, size: imageSize), 1)
         }
         let shown = max(viewport.width / imageSize.width, viewport.height / imageSize.height)
         let region = CGRect(
-            x: (imageSize.width - viewport.width / shown) / 2,
-            y: (imageSize.height - viewport.height / shown) / 2,
+            x: (imageSize.width - viewport.width / shown) * anchor.x,
+            y: (imageSize.height - viewport.height / shown) * anchor.y,
             width: viewport.width / shown,
             height: viewport.height / shown
         )
@@ -137,8 +141,13 @@ enum BackdropImageStore {
               let pixelHeight = properties[kCGImagePropertyPixelHeight] as? CGFloat else {
             return nil
         }
-        let imageSize = CGSize(width: pixelWidth, height: pixelHeight)
-        let plan = coverRegion(imageSize: imageSize, viewport: viewport, scale: scale)
+        // ImageIO 在缩略图阶段应用 EXIF 旋转，裁切计划也必须用转正后的宽高。
+        let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
+        let imageSize = (5...8).contains(orientation)
+            ? CGSize(width: pixelHeight, height: pixelWidth)
+            : CGSize(width: pixelWidth, height: pixelHeight)
+        let anchor = WallpaperFraming.anchor(theme: theme, tall: regular)
+        let plan = coverRegion(imageSize: imageSize, viewport: viewport, scale: scale, anchor: anchor)
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -167,6 +176,17 @@ enum BackdropImageStore {
             return decoded
         }
         context.draw(cropped, in: CGRect(x: 0, y: 0, width: region.width, height: region.height))
+        // 「翡翠光雾」宽屏原图的拼接缝位于第 1087、1088 列（从零起算）。
+        // 绘制内置图的可见范围时跳过缝线，沿用相邻采样。导入图片与长条图不受影响。
+        if fileURL == nil, theme == BackgroundTheme.jadeMist.id, pixelWidth == 1920, pixelHeight == 1088 {
+            let left = floor(1086 * ratio)
+            let right = ceil(1090 * ratio)
+            let span = CGRect(x: left, y: region.minY, width: right - left, height: region.height)
+            if span.intersects(region), left >= 1,
+               let edge = decoded.cropping(to: CGRect(x: left - 1, y: region.minY, width: 1, height: region.height)) {
+                context.draw(edge, in: span.offsetBy(dx: -region.minX, dy: -region.minY))
+            }
+        }
         return context.makeImage() ?? decoded
     }
 }

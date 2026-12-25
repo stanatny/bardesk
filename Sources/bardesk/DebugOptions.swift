@@ -27,6 +27,7 @@ enum BardeskDefaults {
 /// | `BARDESK_BATTERY=0\|1` | 模拟台式机 / 笔记本电池能力 |
 /// | `BARDESK_THERMAL_ZONES=off` | 分区温控不用 CPU-P / CPU-E / GPU 这套名字，强制显示原始传感器家族名（回归对比用） |
 /// | `BARDESK_PREVIEW_DATA=1` | 注入固定样例数据（含电池充电模拟态） |
+/// | `BARDESK_PREVIEW_POWER=pluggedIn\|charging\|onBattery\|full` | 仅改变预览快照的电源状态 |
 /// | `BARDESK_QUOTA_SOURCES=codex,traeX,kimi` | 隔离样例的来源顺序，配合额度预览和宽度选项核对双格翻页 |
 /// | `BARDESK_QUOTA_PREVIEW=kimi` / `BARDESK_QUOTA_STATE=ready\|loading\|retry` | 隔离样例额度；须同时指定预览数据和独立设置域，不读取账号 |
 /// | `BARDESK_QUOTA_SPAN=1\|2` / `BARDESK_QUOTA_STACKED=1` | 样例额度宽度与上下排列 |
@@ -323,6 +324,21 @@ enum PreviewData {
             s.battery.watts = 42
             s.battery.healthPercent = 96
             s.battery.cycleCount = 87
+            switch env["BARDESK_PREVIEW_POWER"] {
+            case "pluggedIn", "full":
+                s.battery.isCharging = false
+                s.battery.isFull = env["BARDESK_PREVIEW_POWER"] == "full"
+                s.battery.percent = s.battery.isFull ? 100 : 80
+                s.battery.minutesRemaining = nil
+                s.battery.watts = nil
+            case "onBattery":
+                s.battery.isOnAC = false
+                s.battery.isCharging = false
+                s.battery.percent = 66
+                s.battery.minutesRemaining = 211
+                s.battery.watts = 16
+            default: break
+            }
         }
 
         s.thermal.source = .hid

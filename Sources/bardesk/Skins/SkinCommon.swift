@@ -565,3 +565,109 @@ struct TopBarChip: View, Equatable {
             .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.firstTextBaseline] - padTop }
     }
 }
+
+extension ThermalPressure {
+    /// 小尺寸温度条与读数同排时，两款皮肤统一使用短状态，避免英文覆盖右侧温度。
+    func label(_ l10n: L10nTable, compact: Bool = false) -> String {
+        switch self {
+        case .nominal: return l10n.t(compact ? .thermalShortNominal : .thermalPressureNominal)
+        case .fair: return l10n.t(compact ? .thermalShortFair : .thermalPressureFair)
+        case .serious: return l10n.t(compact ? .thermalShortSerious : .thermalPressureSerious)
+        case .critical: return l10n.t(compact ? .thermalShortCritical : .thermalPressureCritical)
+        case .unknown: return l10n.t(compact ? .unavailable : .thermalSourceFallback)
+        }
+    }
+}
+
+/// 按实际剩余宽度选择完整的读数组合，避免窄屏截断容量、单位或温区名称。
+struct DashboardCaption: View {
+    let text: String
+    let widget: WidgetID
+    let snapshot: MetricsSnapshot
+    let l10n: L10nTable
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(text).fixedSize()
+            switch widget.canonical {
+            case .disk:
+                Text(DiskCapacityText.usedTotal(usedGB: snapshot.diskUsedGB, totalGB: snapshot.diskTotalGB))
+            case .thermalPower where !snapshot.thermal.channels.isEmpty:
+                Text(ThermalMetrics.zoneSummary(snapshot.thermal.channels, limit: 3)).fixedSize()
+                Text(ThermalMetrics.zoneSummary(snapshot.thermal.channels, limit: 2))
+            case .memory:
+                let ratio = snapshot.memoryTotalGB > 0 ? snapshot.memoryUsedGB / snapshot.memoryTotalGB : 0
+                Text(l10n.f(.memoryCaptionMatrix, Int((ratio * 100).rounded())))
+            default:
+                Text(text)
+            }
+        }
+        .help(text)
+    }
+}
+
+/// 单列竖屏的高度可能只有 80 点。优先并排展示原读数和标题，不挤压图形内的刻度文字。
+struct DashboardShortRow<Reading: View>: View {
+    let widget: WidgetID
+    let snapshot: MetricsSnapshot
+    let caption: String
+    let rule: Color?
+    @ViewBuilder let reading: () -> Reading
+    @Environment(\.l10n) private var l10n
+
+    var body: some View {
+        GeometryReader { proxy in
+            VStack(alignment: .leading, spacing: 5) {
+                if let rule { Rectangle().fill(rule).frame(height: 2) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        title.fixedSize()
+                        Spacer(minLength: 0)
+                        reading().fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        title
+                        reading().fixedSize()
+                    }
+                }
+                if proxy.size.height >= 66, !caption.isEmpty {
+                    DashboardCaption(text: caption, widget: widget, snapshot: snapshot, l10n: l10n)
+                        .font(SkinText.zh(14, .medium))
+                        .foregroundStyle(rule == nil ? Theme.textMuted : MatrixPalette.axis)
+                        .minimumScaleFactor(0.85)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+            .lineLimit(1)
+        }
+    }
+
+    private var title: some View {
+        HStack(spacing: 5) {
+            Text(WidgetRegistry.descriptor(widget).title(l10n, narrow: true))
+            if widget == .battery {
+                Image(systemName: snapshot.battery.status.symbol)
+                    .accessibilityLabel(Text(l10n.t(snapshot.battery.status.title)))
+            } else if widget == .thermalPower {
+                Text(snapshot.thermal.pressure.label(l10n, compact: true))
+                    .font(SkinText.caption(12, .medium))
+            }
+        }
+        .font(SkinText.zh(17, .semibold))
+        .foregroundStyle(rule == nil ? Theme.text : MatrixPalette.clockWhite)
+    }
+}
+
+/// 文字放大时按可用图表高度判断，避免沿用画布比例后刻度侵入读数或下一行。
+enum DashboardCellSizing {
+    static func needsShortRow(height: CGFloat, unit: CGFloat, regular: Bool, matrix: Bool,
+                              readoutHeight: CGFloat, captionSize: CGFloat) -> Bool {
+        let header = max(matrix ? 26 : 21, unit * 1.25)
+        let caption = captionSize * 1.2
+        // 标题与图表、读数、说明之间的三处间隔，连同内边距和点阵标题线的间隔。
+        let gaps = matrix ? (regular ? 3.0 : 2.04) : (regular ? 2.46 : 1.5)
+        let stage = height - header - caption - readoutHeight - unit * gaps
+        return height < 160 || stage < (matrix ? 74 : 86)
+    }
+}

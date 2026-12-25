@@ -213,8 +213,11 @@ struct MatrixGPUView: View, Equatable {
                 addSegments(&p, s, x: 38, y: y, count: segments, segmentWidth: width, gap: gap, height: 9.5, lit: lit, range: 0..<segments)
             }
             .fill(color)
-            MatrixDesignText(text: label, color: axisColor, size: size, space: space, x: 2, baseline: y + 9, anchor: .start, designSize: 11.5)
-            MatrixDesignText(text: "\(percent)%", color: color, size: size, space: space, x: 318, baseline: y + 9, anchor: .end, designSize: 11.5, weight: .semibold)
+            // 两行基线相距 17 个设计单位。空间不足时只显示双管线色条，读数保留在格子下方。
+            if space.k >= 0.75 {
+                MatrixDesignText(text: label, color: axisColor, size: size, space: space, x: 2, baseline: y + 9, anchor: .start, designSize: 11.5)
+                MatrixDesignText(text: "\(percent)%", color: color, size: size, space: space, x: 318, baseline: y + 9, anchor: .end, designSize: 11.5, weight: .semibold)
+            }
         }
     }
 }

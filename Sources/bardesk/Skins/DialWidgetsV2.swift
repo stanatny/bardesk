@@ -578,21 +578,24 @@ struct DialThermalPowerView: View, Equatable {
                 }
                 .stroke(DialV2Palette.sky, style: StrokeStyle(lineWidth: max(1, s.len(3)), lineCap: .round))
             }
-            DesignPath { s, p in
-                addFanBlades(&p, s, cx: cx, fcy: fanCenterY, far: 11, near: 7, startDeg: -18)
-            }
-            .fill(Color(red: 0.608, green: 0.761, blue: 0.875).opacity(0.82))
-            DesignPath { s, p in
-                p.addEllipse(in: circleRect(s, cx, fanCenterY, 3.6))
-            }
-            .fill(Color(red: 0.094, green: 0.129, blue: 0.208))
-            .overlay(
+            // 小尺寸下，叶轮会触及 11 pt 的最低字号。只留转速环与居中的数值。
+            if s.k >= 0.75 {
+                DesignPath { s, p in
+                    addFanBlades(&p, s, cx: cx, fcy: fanCenterY, far: 11, near: 7, startDeg: -18)
+                }
+                .fill(Color(red: 0.608, green: 0.761, blue: 0.875).opacity(0.82))
                 DesignPath { s, p in
                     p.addEllipse(in: circleRect(s, cx, fanCenterY, 3.6))
                 }
-                .stroke(Color(red: 0.831, green: 0.910, blue: 0.984), lineWidth: max(0.8, s.len(1.3)))
-            )
-            DesignText(text: rpm.map(String.init) ?? "—", color: Color(red: 0.847, green: 0.906, blue: 0.973), size: size, space: s, x: cx, baseline: cy, anchor: .middle, designSize: 12, weight: .semibold)
+                .fill(Color(red: 0.094, green: 0.129, blue: 0.208))
+                .overlay(
+                    DesignPath { s, p in
+                        p.addEllipse(in: circleRect(s, cx, fanCenterY, 3.6))
+                    }
+                    .stroke(Color(red: 0.831, green: 0.910, blue: 0.984), lineWidth: max(0.8, s.len(1.3)))
+                )
+            }
+            DesignText(text: rpm.map(String.init) ?? "—", color: Color(red: 0.847, green: 0.906, blue: 0.973), size: size, space: s, x: cx, baseline: s.k >= 0.75 ? cy : fanY + 8, anchor: .middle, designSize: 12, weight: .semibold)
             // 紧凑竖屏优先保留转速数值；单位在悬停详情中显示，避免 11 px 字号下限挤在同一处。
             if s.k >= 0.85 {
                 DesignText(text: "RPM", color: DialV2Palette.label, size: size, space: s, x: cx, baseline: cy + 12, anchor: .middle, designSize: 10)

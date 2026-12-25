@@ -69,6 +69,16 @@ struct QuotaPresentation {
         return reading.primaryWindow.map { reset($0) } ?? "—"
     }
 
+    /// 圆盘内只放数字，单位移至下方标题；点阵和短行保留完整单位。
+    func counts(_ reading: QuotaReading, includeUnit: Bool = true) -> String {
+        guard let remaining = reading.remaining else { return "" }
+        let format = IntegerFormatStyle<Int>.number.locale(L10nTable(lang: zh ? .zhHans : .en).locale)
+        let values = remaining.formatted(format) + (reading.limit.map { " / " + $0.formatted(format) } ?? "")
+        guard includeUnit else { return values }
+        let unit = reading.source.countUnit(zh)
+        return values + " " + (zh ? unit : unit.lowercased())
+    }
+
     func title(_ reading: QuotaReading) -> String {
         if let money = reading.money {
             if page.preferences.hideMoney { return zh ? "金额已隐藏" : "Amount hidden" }
@@ -89,7 +99,13 @@ struct QuotaPresentation {
         if reading.monthTotal != nil { return zh ? "月度总额剩余" : "Monthly total left" }
         if reading.monthCode != nil { return zh ? "月度代码剩余" : "Monthly code left" }
         if reading.week != nil { return zh ? "周额度剩余" : "Weekly left" }
-        if reading.daily != nil { return zh ? "今日剩余" : "Daily left" }
+        if reading.daily != nil {
+            if reading.remaining != nil {
+                let unit = reading.source.countUnit(zh)
+                return zh ? (reading.source == .huggingface ? "今日剩余秒数" : "今日剩余\(unit)") : "\(unit) left today"
+            }
+            return zh ? "今日剩余" : "Left today"
+        }
         return zh ? "5 小时剩余" : "5h left"
     }
 

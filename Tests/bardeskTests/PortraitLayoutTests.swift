@@ -4,6 +4,20 @@ import Testing
 
 @Suite("竖屏排版回归")
 struct PortraitLayoutTests {
+    @Test("超宽大屏沿用长条布局，字号兼顾列宽与行高")
+    func ultraWideStripCapsAtCellWidth() {
+        for size in [CGSize(width: 3440, height: 1440), CGSize(width: 5120, height: 2160)] {
+            #expect(DisplayProfile.autoLayout(for: size) == .compact)
+            for cols in [5, 7, 8] {
+                let grid = GridLayoutEngine.resolve(widgets: widgets, layout: .compact,
+                                                    columns: cols, rows: 0, spans: [:], canvas: size)
+                let unit = grid.cellUnit(canvas: size, scale: 1.5)
+                #expect(unit <= size.width / CGFloat(cols) / 16)
+                #expect(unit <= size.height / CGFloat(grid.rows) / 19)
+            }
+        }
+    }
+
     private let widgets = DisplayProfile.defaultWidgets(for: .regular)
 
     @Test("竖屏自动网格用两列四行，全部组件可见")

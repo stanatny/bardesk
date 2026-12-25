@@ -5,6 +5,17 @@ import Testing
 
 @Suite("电池状态和电量")
 struct BatteryStatusTests {
+    @Test("预览的四种供电状态与实际状态推导一致")
+    func previewStates() {
+        let states: [String: BatteryStatus] = ["pluggedIn": .pluggedIn, "charging": .charging,
+                                               "onBattery": .onBattery, "full": .full]
+        for (name, status) in states {
+            let env = ["BARDESK_PREVIEW_POWER": name]
+            #expect(PreviewData.snapshot(environment: env).battery.status == status)
+            #expect(PreviewData.snapshot(hasBattery: false, environment: env).battery.status == .noBattery)
+        }
+    }
+
     private let zh = L10nTable(lang: .zhHans)
     private let en = L10nTable(lang: .en)
 

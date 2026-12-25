@@ -12,10 +12,76 @@ struct QuotaTile: View {
     @Environment(\.l10n) private var l10n
 
     var body: some View {
-        if matrix {
-            QuotaMatrix(page: page, span: span, unit: unit, regular: regular, companion: companion)
-        } else {
-            QuotaDial(page: page, span: span, unit: unit, regular: regular, companion: companion, zh: l10n.lang == .zhHans)
+        GeometryReader { geo in
+            let zh = l10n.lang == .zhHans
+            if geo.size.height < 168 {
+                HStack(spacing: 8) {
+                    shortPanel(page: page, zh: zh, showIndex: companion == nil)
+                    if let companion { shortPanel(page: companion, zh: zh, showIndex: true) }
+                }
+                .padding(.horizontal, 10)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+            } else if matrix {
+                QuotaMatrix(page: page, span: span, unit: unit, regular: regular, companion: companion)
+            } else {
+                QuotaDial(page: page, span: span, unit: unit, regular: regular, companion: companion, zh: zh)
+            }
+        }
+    }
+
+    /// 单列多行的竖屏把来源、状态和页码合并到一行，剩余空间逐行展示同一来源的各周期。
+    private func shortPanel(page: QuotaPage, zh: Bool, showIndex: Bool) -> some View {
+        let p = QuotaPresentation(page: page, zh: zh)
+        let label = matrix ? MatrixPalette.axis : DialV2Palette.label
+        return VStack(alignment: .leading, spacing: 1) {
+            if matrix { Rectangle().fill(label).frame(height: 2) }
+            HStack(spacing: 5) {
+                Text(page.source?.title ?? l10n.t(.quotaTitle)).font(SkinText.zh(15, .bold))
+                if !p.subtitle.isEmpty { Text(p.subtitle).foregroundStyle(label) }
+                Spacer(minLength: 0)
+                if page.reading != nil {
+                    if page.loading { Text(zh ? "刷新中" : "Refreshing") }
+                    else if page.failed { Text(zh ? "旧数据" : "Stale") }
+                }
+                if showIndex, page.count > 1 { Text("\(page.index + 1)/\(page.count)").foregroundStyle(label) }
+            }
+            if let reading = page.reading, reading.primaryWindow != nil || reading.money != nil {
+                if let session = reading.session, reading.hasLongTerm {
+                    shortPeriod(zh ? "5 小时" : "5h", window: session, p: p)
+                }
+                if reading.hasMonthly, let week = reading.week {
+                    shortPeriod(zh ? "本周" : "Weekly", window: week, p: p)
+                }
+                if reading.monthTotal != nil, let code = reading.monthCode {
+                    shortPeriod(zh ? "月度代码" : "Monthly code", window: code, p: p)
+                }
+                if let window = reading.primaryWindow {
+                    shortPeriod(p.title(reading), window: window, p: p, footer: p.footer(reading))
+                } else if let money = reading.money {
+                    Text(p.title(reading) + "  " + (page.preferences.hideMoney ? "••••" : p.amount(money.total) + " " + money.currency))
+                    Text(p.footer(reading)).foregroundStyle(label)
+                }
+                if reading.remaining != nil { Text(p.counts(reading)) }
+                if let amounts = reading.planAmounts { Text(p.plan(amounts)) }
+            } else {
+                Text(p.placeholder.title)
+                if let detail = p.placeholder.detail { Text(detail).foregroundStyle(label) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .font(SkinText.zh(12, .medium))
+        .foregroundStyle(matrix ? MatrixPalette.clockWhite : Theme.text)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func shortPeriod(_ title: String, window: QuotaWindow, p: QuotaPresentation, footer: String? = nil) -> some View {
+        HStack(spacing: 5) {
+            Text(title)
+            Text(p.percent(window) + "%").fontWeight(.bold).foregroundStyle(QuotaPresentation.color(window, matrix: matrix))
+            Spacer(minLength: 0)
+            Text(footer ?? p.reset(window)).foregroundStyle(matrix ? MatrixPalette.axis : DialV2Palette.label)
         }
     }
 }
@@ -290,11 +356,6 @@ private struct QuotaDial: View {
         }
     }
 
-    private func counts(_ reading: QuotaReading) -> String {
-        guard let remaining = reading.remaining else { return "" }
-        return remaining.formatted() + (reading.limit.map { " / " + $0.formatted() } ?? "") + " " + reading.source.countUnit(zh)
-    }
-
     private func updated(_ date: Date) -> String {
         zh ? "\(p.time(date)) 更新" : "Updated \(p.time(date))"
     }
@@ -315,7 +376,7 @@ private struct QuotaDial: View {
                     Text(p.percent(window) + "%").foregroundStyle(tone(window)).bold()
                 }
             }
-            if reading.remaining != nil { Text(counts(reading)) }
+            if reading.remaining != nil { Text(p.counts(reading, includeUnit: false)) }
             details(reading, brief: true)
             if let plan = reading.planAmounts { Text(p.plan(plan)) }
             Text(updatedFooter ? updated(reading.fetchedAt) : p.footer(reading))
@@ -363,8 +424,8 @@ private struct QuotaDial: View {
                         Text(p.subtitle).font(SkinText.zh(17 * k, .semibold)).frame(width: d * 0.68)
                     }
                     if reading.remaining != nil {
-                        Text(counts(reading)).font(SkinText.zh(15 * k)).monospacedDigit().foregroundStyle(color)
-                            .frame(width: d * 0.66)
+                        Text(p.counts(reading, includeUnit: false)).font(SkinText.zh(16 * k)).monospacedDigit().foregroundStyle(color)
+                            .frame(width: d * 0.70)
                     } else if reading.planAmounts != nil {
                         Text(span == 2 && p.resetCountdown != nil ? updated(reading.fetchedAt) : p.footer(reading))
                             .font(SkinText.zh(15 * k, .medium)).frame(width: d * 0.65)

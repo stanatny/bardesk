@@ -730,6 +730,8 @@ private struct MatrixNetworkTrafficChart: View, Equatable {
                     .font(SkinText.caption(max(13, labelSize * 0.92), .medium))
                     .foregroundColor(Color(red: 0.65, green: 0.67, blue: 0.61))
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
 
             ZStack {
                 MatrixNetStaticGrid()
@@ -957,16 +959,18 @@ struct MatrixSkinPage: View {
                             .filter { !$0.isEmpty }.joined(separator: "\n") : "")
             }
             .frame(maxWidth: .infinity)
-            .frame(height: stageHeight)
+            // 屏幕缩放后标题和读数需要更多高度，图表让出空间以免压到下一行。
+            .frame(maxHeight: stageHeight)
             matrixReadout(placement.widget)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: readoutHeight, alignment: .bottomLeading)
-            Text(showCaption ? matrixCaption(placement.widget) : " ")
+            DashboardCaption(text: showCaption ? matrixCaption(placement.widget) : " ",
+                             widget: placement.widget, snapshot: metrics.snapshot, l10n: l10n)
                 .font(SkinText.zh(axisSize, .medium))
                 .foregroundColor(MatrixPalette.axis)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .minimumScaleFactor(min(1, 14 / axisSize))
+                .minimumScaleFactor(min(1, 12 / axisSize))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         // 沿用 v0.1.2 的垂直居中：单元格占满整格高度，内容在格内居中
@@ -984,7 +988,18 @@ struct MatrixSkinPage: View {
                 QuotaHost(span: placement.span, unit: unit, regular: isRegular, matrix: true,
                           contentMaxHeight: height)
             } else {
-                matrixCellMetrics(placement)
+                GeometryReader { proxy in
+                    if DashboardCellSizing.needsShortRow(height: proxy.size.height, unit: unit,
+                                                          regular: isRegular, matrix: true,
+                                                          readoutHeight: readoutHeight, captionSize: axisSize) {
+                        DashboardShortRow(widget: placement.widget, snapshot: metrics.snapshot,
+                                          caption: matrixCaption(placement.widget), rule: ruleColor(placement.widget)) {
+                            matrixReadout(placement.widget, shortRow: true)
+                        }
+                    } else {
+                        matrixCellMetrics(placement)
+                    }
+                }
             }
         }
         .overlay(alignment: .leading) {
@@ -1086,7 +1101,7 @@ struct MatrixSkinPage: View {
                 rpmText: s.fan.rpm.first.map { "\($0) RPM" } ?? l10n.t(.unavailable),
                 tempLabel: l10n.t(.matrixSocTemp),
                 fanLabel: l10n.t(.matrixFanSpeed),
-                statusText: pressureLongText(s.thermal.pressure),
+                statusText: s.thermal.pressure.label(l10n, compact: MatrixDesignSpace(size: avail).k < 0.8),
                 statusColor: pressureColor(s.thermal.pressure),
                 size: avail
             )
@@ -1109,15 +1124,15 @@ struct MatrixSkinPage: View {
 
     /// 读数行：左对齐宽体粗体数字
     @ViewBuilder
-    private func matrixReadout(_ id: WidgetID) -> some View {
+    private func matrixReadout(_ id: WidgetID, shortRow: Bool = false) -> some View {
         let s = metrics.snapshot
-        let num = numSize
+        let num = shortRow ? min(28, max(22, numSize)) : numSize
         switch id.canonical {
         case .aiQuota: EmptyView()
         case .clock:
             let e = entry()
             // 长条屏：舞台里已经是点阵时钟，读数区放 24 小时标尺（v0.1.2 的排法），不再把时间写第二遍
-            if !isRegular {
+            if !isRegular && !shortRow {
                 Ruler24(hour: e.hour, minute: e.minute, labelSize: axisSize)
                     .equatable()
             } else {
@@ -1263,16 +1278,6 @@ struct MatrixSkinPage: View {
         return l10n.t(.unavailable)
     }
 
-    private func pressureLongText(_ pressure: ThermalPressure) -> String {
-        switch pressure {
-        case .nominal: return l10n.t(.thermalPressureNominal)
-        case .fair: return l10n.t(.thermalPressureFair)
-        case .serious: return l10n.t(.thermalPressureSerious)
-        case .critical: return l10n.t(.thermalPressureCritical)
-        case .unknown: return l10n.t(.thermalSourceFallback)
-        }
-    }
-
     private func pressureColor(_ pressure: ThermalPressure) -> Color {
         switch pressure {
         case .nominal, .unknown: return MatrixPalette.green
@@ -1391,11 +1396,14 @@ private struct MatrixColumnHeader: View, Equatable {
                     .font(SkinText.zh(max(19, baseUnit * 1.08), .bold))
                     .foregroundColor(muted ? Color(red: 0.58, green: 0.61, blue: 0.54) : MatrixPalette.clockWhite)
                 Spacer(minLength: 6)
-                Text(en)
-                    .font(SkinText.caption(max(14, baseUnit * 0.68), .medium))
-                    .foregroundColor(muted ? Color(red: 0.52, green: 0.55, blue: 0.49) : Color(red: 0.71, green: 0.73, blue: 0.67))
+                if zh.caseInsensitiveCompare(en) != .orderedSame {
+                    Text(en)
+                        .font(SkinText.caption(max(14, baseUnit * 0.68), .medium))
+                        .foregroundColor(muted ? Color(red: 0.52, green: 0.55, blue: 0.49) : Color(red: 0.71, green: 0.73, blue: 0.67))
+                }
             }
             .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

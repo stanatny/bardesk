@@ -107,10 +107,14 @@ enum DuneWallpaper {
         // 长条屏和竖屏分别取景。窄屏向塔楼靠拢，为月亮在上方补出星空。
         float wide = smoothstep(1.4,4.,aspect);
         float portrait = 1.-smoothstep(.55,1.65,aspect);
-        float h = mix(724.+220.*portrait,543.,wide);
-        float w = min(2172.,aspect*h);
-        float origin = (2172.-w)*mix(.63,.51,wide);
-        float2 at = float2(origin+uv.x*w,724.-h-27.*wide+uv.y*h)/float2(2172.,724.);
+        // 超长屏按原比例收窄纵向取景，同时维持地平线高度和灯光坐标。
+        float baseH = mix(724.+220.*portrait,543.,wide);
+        float h = min(baseH,2172./aspect);
+        float w = aspect*h;
+        float origin = (2172.-w)*mix(.65,.51,wide);
+        float horizon = 1.-(347.+6.*wide)/baseH;
+        float top = 724.-baseH-27.*wide+(baseH-h)*horizon;
+        float2 at = float2(origin+uv.x*w,top+uv.y*h)/float2(2172.,724.);
         float px = max(fwidth(uv.y),.0003);
         float3 base = sampleMaterial(city,at);
         float skyMask = 1.-smoothstep(282.,310.,724.*at.y);
@@ -121,7 +125,7 @@ enum DuneWallpaper {
         o.a = fract(t/72.)*6.28318530718;
         float altitude = sin(o.a), az = cos(o.a);
         o.evening = .5-.5*az;
-        o.height = 1.-(347.+6.*wide)/h;
+        o.height = horizon;
         float reach = mix(.32,.34,wide)*(.91*az+.09*cos(3.*o.a));
         float arc = altitude*(.83+.17*altitude*altitude);
         o.sun = float2(.5-reach, o.height-arc*(o.height-.104)+.013*az);

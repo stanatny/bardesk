@@ -346,14 +346,18 @@ private struct QuotaMatrixSingle: View {
         } else if loneCountdown != nil {
             foot(updated(reading.fetchedAt), layout: layout)
         } else if allowDetails, main.id == "monthTotal", reading.sharedMonthlyReset, let code = reading.monthCode {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(zh ? "月度代码" : "Monthly code")
-                Text(presentation.percent(code) + "%").foregroundStyle(color(code)).fontWeight(.semibold)
-                Text("· " + presentation.reset(main.window))
+            let codeLabel = Text(zh ? "月度代码 " : "Monthly code ")
+                + Text(presentation.percent(code) + "%").foregroundColor(color(code)).fontWeight(.semibold)
+            let reset = Text(presentation.reset(main.window))
+            ViewThatFits(in: .horizontal) {
+                (codeLabel + Text(" · ") + reset).fixedSize()
+                VStack(alignment: .leading, spacing: 1) {
+                    codeLabel
+                    reset
+                }
             }
             .font(SkinText.zh(layout.captionSize, .medium))
             .foregroundStyle(label)
-            .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
         } else {
             foot(main.id == "cycle" ? presentation.footer(reading) : presentation.reset(main.window), layout: layout)
@@ -361,10 +365,8 @@ private struct QuotaMatrixSingle: View {
     }
 
     private func mainNotes(_ reading: QuotaReading, main: QuotaMatrixPeriod) -> String {
-        if main.id == "cycle" || main.id == "daily", let remaining = reading.remaining {
-            let unit = reading.source.countUnit(zh)
-            if let limit = reading.limit { return "\(remaining) / \(limit) \(unit)" }
-            return "\(remaining) \(unit)"
+        if main.id == "cycle" || main.id == "daily", reading.remaining != nil {
+            return presentation.counts(reading)
         }
         if reading.planAmounts != nil { return loneCountdown == nil ? presentation.footer(reading) : updated(reading.fetchedAt) }
         return ""
@@ -481,10 +483,11 @@ private struct QuotaMatrixSingle: View {
                     }
                 }
                 if let amounts = reading.planAmounts { foot(presentation.plan(amounts), layout: layout) }
-                if let remaining = reading.remaining {
-                    Text((zh ? "剩余 " : "Left ") + String(remaining)
-                         + (reading.limit.map { " / \($0)" } ?? "") + " " + reading.source.countUnit(zh))
+                if reading.remaining != nil {
+                    let counts = presentation.counts(reading)
+                    Text(zh ? "剩余 " + counts : counts + " left")
                         .font(SkinText.zh(layout.captionSize, .medium)).foregroundStyle(label)
+                        .lineLimit(2)
                 }
             }
         }

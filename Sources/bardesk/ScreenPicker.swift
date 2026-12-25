@@ -152,17 +152,19 @@ private struct ScreenRow: View {
     var body: some View {
         HStack(spacing: 14) {
             // 按屏幕比例画的缩略图
-            let aspect = screen.frame.width > 0 ? screen.frame.height / screen.frame.width : 0.5
+            let aspect = max(1, screen.frame.width) / max(1, screen.frame.height)
             RoundedRectangle(cornerRadius: 4)
                 .strokeBorder(Color.accentColor.opacity(0.8), lineWidth: 1.5)
                 .background(Color.accentColor.opacity(0.12))
-                .frame(width: 72, height: max(min(72 * aspect, 46), 12))
+                .aspectRatio(aspect, contentMode: .fit)
+                .frame(width: 72, height: 46)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(screen.displayName(l10n))
                         .font(.headline)
                         .lineLimit(1)
-                        .truncationMode(.tail)
+                        .truncationMode(.middle)
+                        .help(screen.displayName(l10n))
                     if isMain {
                         Text(l10n.t(.pickerMain))
                             .font(.caption2)

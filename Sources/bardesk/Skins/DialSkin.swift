@@ -350,21 +350,23 @@ struct DialClock: View, Equatable {
                     .offset(x: CGFloat(cos(arcRad)) * outerArcR, y: CGFloat(sin(arcRad)) * outerArcR)
             }
 
-            // 12 / 3 / 6 / 9 标准 12 小时数字
-            ForEach([(12, 0.0), (3, 90.0), (6, 180.0), (9, 270.0)], id: \.0) { num, deg in
-                let a = (deg - 90.0) * .pi / 180.0
-                Text("\(num)")
-                    .font(SkinText.caption(labelFont, .semibold))
-                    .foregroundColor(Color(red: 0.76, green: 0.82, blue: 0.90))
-                    .fixedSize()
-                    .offset(x: CGFloat(cos(a)) * r * 0.64, y: CGFloat(sin(a)) * r * 0.64)
-            }
+            if size >= 72 {
+                // 12 / 3 / 6 / 9 标准 12 小时数字
+                ForEach([(12, 0.0), (3, 90.0), (6, 180.0), (9, 270.0)], id: \.0) { num, deg in
+                    let a = (deg - 90.0) * .pi / 180.0
+                    Text("\(num)")
+                        .font(SkinText.caption(labelFont, .semibold))
+                        .foregroundColor(Color(red: 0.76, green: 0.82, blue: 0.90))
+                        .fixedSize()
+                        .offset(x: CGFloat(cos(a)) * r * 0.64, y: CGFloat(sin(a)) * r * 0.64)
+                }
 
-            // 轻量 AM / PM 标记，区分上午 / 下午且不抢主读数
-            Text(meridiem)
-                .font(SkinText.caption(max(8.5, r * 0.12), .medium))
-                .foregroundColor(Color(red: 0.545, green: 0.647, blue: 0.737).opacity(0.88))
-                .offset(y: r * 0.30)
+                // 轻量 AM / PM 标记，区分上午 / 下午且不抢主读数
+                Text(meridiem)
+                    .font(SkinText.caption(max(8.5, r * 0.12), .medium))
+                    .foregroundColor(Color(red: 0.545, green: 0.647, blue: 0.737).opacity(0.88))
+                    .offset(y: r * 0.30)
+            }
 
             // 三针表针层：真机窗口走零 CPU Core Animation 平滑转动，离屏导出走静态 Path
             if staticRender {
@@ -458,10 +460,13 @@ private struct DialCPUStaticOverlay: View, Equatable {
                 .stroke(Color(red: 0.35, green: 0.45, blue: 0.46).opacity(0.8), lineWidth: 1.0)
             DialCPUGuideShape(layer: .majorTicks)
                 .stroke(Color(red: 0.70, green: 0.81, blue: 0.78).opacity(0.9), lineWidth: 1.2)
-            Text("\(coreCount) CORES")
-                .font(SkinText.caption(max(13, r * 0.145), .medium))
-                .foregroundColor(Color(red: 0.714, green: 0.812, blue: 0.780))
-                .offset(y: cyOffset + r * 0.39)
+            // 小表盘已在下方说明核心数，避免重复标签与指针相交。
+            if size >= 130 {
+                Text("\(coreCount) CORES")
+                    .font(SkinText.caption(max(13, r * 0.145), .medium))
+                    .foregroundColor(Color(red: 0.714, green: 0.812, blue: 0.780))
+                    .offset(y: cyOffset + r * 0.39)
+            }
         }
     }
 }
@@ -953,6 +958,8 @@ private struct DialNetworkWaveChart: View, Equatable {
                     .font(SkinText.caption(captionSize, .medium))
                     .foregroundColor(Theme.textMuted)
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
 
             ZStack {
                 DialNetStaticGrid()
@@ -1165,7 +1172,7 @@ struct DialSkinPage: View {
             // 设计板 03：星期三  2026.12.09（星期与日期之间隔得比一个空格宽）
             HStack(alignment: .firstTextBaseline, spacing: h * 0.68) {
                 Text(e.weekday)
-                Text(e.dotYMD)
+                Text(l10n.lang == .en ? e.yearMonthDay : e.dotYMD)
             }
             .font(SkinText.zh(max(15, h * 0.82 * min(textScale, 1.15)), .semibold))
             .foregroundColor(Theme.text.opacity(0.92))
@@ -1270,12 +1277,13 @@ struct DialSkinPage: View {
             dialReadout(placement.widget)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .frame(height: readoutHeight)
-            Text(showCaption ? dialCaption(placement.widget) : " ")
+            DashboardCaption(text: showCaption ? dialCaption(placement.widget) : " ",
+                             widget: placement.widget, snapshot: metrics.snapshot, l10n: l10n)
                 .font(SkinText.zh(captionSize, .medium))
                 .foregroundColor(Theme.textMuted)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .minimumScaleFactor(min(1, 14 / captionSize))
+                .minimumScaleFactor(min(1, 12 / captionSize))
                 .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1290,7 +1298,18 @@ struct DialSkinPage: View {
             if placement.widget == .aiQuota {
                 QuotaHost(span: placement.span, unit: unit, regular: isRegular, matrix: false)
             } else {
-                dialCellMetrics(placement)
+                GeometryReader { proxy in
+                    if DashboardCellSizing.needsShortRow(height: proxy.size.height, unit: unit,
+                                                          regular: isRegular, matrix: false,
+                                                          readoutHeight: readoutHeight, captionSize: captionSize) {
+                        DashboardShortRow(widget: placement.widget, snapshot: metrics.snapshot,
+                                          caption: dialCaption(placement.widget), rule: nil) {
+                            dialReadout(placement.widget, shortRow: true)
+                        }
+                    } else {
+                        dialCellMetrics(placement)
+                    }
+                }
             }
         }
         .overlay(alignment: .leading) {
@@ -1352,8 +1371,8 @@ struct DialSkinPage: View {
                 )
                 .equatable()
                 // 行高较小时图表仍需容纳两行坐标文字，避免按圆表直径压缩到不可读。
-                .frame(width: diameter >= 140 ? diameter : min(referenceWidth * 0.94, 220),
-                       height: min(avail.height * 0.92, max(86, diameter * 0.70)))
+                .frame(width: max(diameter, min(referenceWidth * 0.96, max(220, unit * 11))),
+                       height: min(avail.height * 0.92, max(86, diameter * 0.70, unit * 3)))
             } else {
                 DialNetworkStatus(state: s.networkState, size: diameter / 1.10)
                     .equatable()
@@ -1393,7 +1412,7 @@ struct DialSkinPage: View {
                     (s.power.peak30s.map { l10n.f(.powerHistoryPeak, $0) } ?? l10n.t(.powerHistoryNoPeak)),
                 rpm: s.fan.rpm.first,
                 maxRpm: s.fan.maxRpm.first,
-                statusText: pressureShortText(s.thermal.pressure),
+                statusText: s.thermal.pressure.label(l10n, compact: true),
                 statusColor: pressureColor(s.thermal.pressure),
                 size: CGSize(width: 300 * thermalScale, height: 220 * thermalScale)
             )
@@ -1425,9 +1444,9 @@ struct DialSkinPage: View {
 
     /// 读数行：居中 DIN Alternate 等宽数字
     @ViewBuilder
-    private func dialReadout(_ id: WidgetID) -> some View {
+    private func dialReadout(_ id: WidgetID, shortRow: Bool = false) -> some View {
         let s = metrics.snapshot
-        let num = numSize
+        let num = shortRow ? min(28, max(22, numSize)) : numSize
         switch id.canonical {
         case .aiQuota: EmptyView()
         case .clock:
@@ -1572,7 +1591,7 @@ struct DialSkinPage: View {
             if let peak = s.thermal.socPeakCelsius {
                 return l10n.f(.thermalCaption, Int(peak.rounded()), fanText(s))
             }
-            return "\(fanText(s)) · \(pressureLongText(s.thermal.pressure))"
+            return "\(fanText(s)) · \(s.thermal.pressure.label(l10n))"
         case .power:
             if let peak = s.power.peak30s {
                 return l10n.f(.powerCaption, peak)
@@ -1594,26 +1613,6 @@ struct DialSkinPage: View {
             return l10n.t(.fanless)
         }
         return l10n.t(.unavailable)
-    }
-
-    private func pressureLongText(_ pressure: ThermalPressure) -> String {
-        switch pressure {
-        case .nominal: return l10n.t(.thermalPressureNominal)
-        case .fair: return l10n.t(.thermalPressureFair)
-        case .serious: return l10n.t(.thermalPressureSerious)
-        case .critical: return l10n.t(.thermalPressureCritical)
-        case .unknown: return l10n.t(.thermalSourceFallback)
-        }
-    }
-
-    private func pressureShortText(_ pressure: ThermalPressure) -> String {
-        switch pressure {
-        case .nominal: return l10n.t(.thermalShortNominal)
-        case .fair: return l10n.t(.thermalShortFair)
-        case .serious: return l10n.t(.thermalShortSerious)
-        case .critical: return l10n.t(.thermalShortCritical)
-        case .unknown: return "—"
-        }
     }
 
     private func pressureColor(_ pressure: ThermalPressure) -> Color {
@@ -1655,11 +1654,14 @@ private struct DialColumnHeader: View, Equatable {
             Text(zh)
                 .font(SkinText.zh(max(17, baseUnit * 0.96), .semibold))
                 .foregroundColor(Theme.text)
-            Text(en)
-                .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
-                .foregroundColor(Theme.textMuted)
+            if zh.caseInsensitiveCompare(en) != .orderedSame {
+                Text(en)
+                    .font(SkinText.caption(max(14, baseUnit * 0.66), .medium))
+                    .foregroundColor(Theme.textMuted)
+            }
         }
         .lineLimit(1)
+        .minimumScaleFactor(0.8)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

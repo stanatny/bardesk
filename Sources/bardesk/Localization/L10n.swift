@@ -125,6 +125,13 @@ enum L10nKey: String, CaseIterable {
 struct L10nTable: Equatable {
     let lang: ResolvedLanguage
 
+    /// 在系统区域设置和应用语言不一致时，日期仍按界面语言显示。
+    var locale: Locale { Locale(identifier: lang == .zhHans ? "zh_CN" : "en_US") }
+
+    func lastCheckDate(_ date: Date?) -> String {
+        date?.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)) ?? t(.lastCheckedNever)
+    }
+
     /// 供 AppKit（菜单栏、窗口标题）使用的当前表
     static var current = L10nTable(lang: .zhHans)
 
@@ -388,7 +395,7 @@ struct L10nTable: Equatable {
         case .videoChoose: return "选择视频…"
         case .videoClear: return "清除视频"
         case .videoNone: return "尚未选择视频，当前显示主题图。"
-        case .videoHint: return "静音循环播放，建议用较短的四边形视频。"
+        case .videoHint: return "静音循环播放，建议用较短的视频。"
         case .videoUnplayable: return "视频无法播放（%@），已回到主题图。请重新选择。"
         case .videoLoopNote: return "视频循环"
         case .prefsPerDisplayNote: return "按显示器独立记忆"
@@ -566,10 +573,10 @@ struct L10nTable: Equatable {
         case .pickerTitle: return "Which screen should bardesk cover?"
         case .pickerBody: return "Your screen is remembered. Disconnecting hides bardesk; reconnecting keeps it hidden until you choose Show."
         case .pickerMain: return "Main"
-        case .pickerRecommended: return "Recommended · strip"
+        case .pickerRecommended: return "Recommended"
         case .pickerPoints: return "%d × %d pt"
         case .pickerRetina: return " · Retina"
-        case .pickerChoose: return "Use This Screen"
+        case .pickerChoose: return "Use Screen"
         case .skinDial: return "A · Dial Desk"
         case .skinMatrix: return "B · Dot Matrix"
         case .themeSolid: return "Solid"
@@ -710,7 +717,7 @@ struct L10nTable: Equatable {
         case .canvasAnchor: return "Anchor"
         case .canvasOffsetX: return "X offset"
         case .canvasOffsetY: return "Y offset"
-        case .canvasCornerRadius: return "Corner / window edge"
+        case .canvasCornerRadius: return "Corner radius"
         case .unlockWindow: return "Unlock to drag / resize"
         case .lockWindow: return "Lock Again"
         case .unlockHint: return "While unlocked, drag the top bar to move the window and pull the bottom-right handle to resize; lock it again when done. Position and size are remembered per screen."
@@ -731,9 +738,9 @@ struct L10nTable: Equatable {
         case .languageLabel: return "Language"
         case .langSystem: return "System"
         case .hotkeySection: return "Hotkey"
-        case .hotkeyBossKey: return "Boss key (show / hide)"
-        case .hotkeyTaken: return "This hotkey is taken by another app, pick another"
-        case .hotkeyHint: return "Press ⌘ , inside the window to open this panel; the menu bar icon is always available."
+        case .hotkeyBossKey: return "Show or hide bardesk"
+        case .hotkeyTaken: return "Another app uses this shortcut. Choose a different one."
+        case .hotkeyHint: return "Press ⌘, in bardesk or use the menu bar icon to open Settings."
         case .unlockBarHint: return "Drag to move"
         case .displayFallback: return "Display"
         case .layoutLabel: return "Layout"
@@ -839,9 +846,9 @@ struct L10nTable: Equatable {
         case .checkingUpdate: return "Checking…"
         case .upToDate: return "Up to date (%@)"
         case .updateCheckFailed: return "Check failed: %@"
-        case .lastCheckedNever: return "Not checked yet"
+        case .lastCheckedNever: return "Never"
         case .lastCheckedAt: return "Last checked: %@"
-        case .lastCheckedFailed: return "Last check: %@, not successful (%@)"
+        case .lastCheckedFailed: return "Last check failed at %@ (%@)"
         case .updateWindowTitle: return "Update bardesk"
         case .updateVersionFormat: return "Version %@"
         case .releaseNotes: return "Release Notes"

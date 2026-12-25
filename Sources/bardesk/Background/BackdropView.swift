@@ -105,7 +105,10 @@ struct BackdropView: View, Equatable {
     private func stillLayer(_ source: StillBackdropSource) -> some View {
         ZStack {
             Self.solidBackground
-            BackdropImage(theme: source.theme, regular: regular, customImage: source.customImage)
+            GeometryReader { geometry in
+                BackdropImage(theme: source.theme, regular: WallpaperFraming.useTallSource(geometry.size),
+                              customImage: source.customImage)
+            }
         }
     }
 
@@ -149,7 +152,7 @@ struct BackdropView: View, Equatable {
     }
 }
 
-/// 单张主题图：按视口尺寸取位图，cover 铺满并居中裁切
+/// 单张主题图：按视口尺寸取位图，cover 铺满并按场景裁切
 struct BackdropImage: View {
     let theme: String
     let regular: Bool

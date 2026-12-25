@@ -759,7 +759,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 NSApp.mainMenu = Self.editingMenu(self.l10n)
                 self.picker?.table = self.l10n
-                self.picker?.refreshTitle()
+                self.picker?.refresh(screens: self.binder.screens, recommended: self.binder.autoCandidate())
                 self.prefsWindow?.title = self.l10n.t(.prefsWindowTitle)
                 self.updateWindow?.title = self.l10n.t(.updateWindowTitle)
                 self.aboutWindow?.title = self.l10n.t(.menuAbout)

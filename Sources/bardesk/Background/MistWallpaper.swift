@@ -82,7 +82,7 @@ enum MistWallpaper {
         float x = p.x;
         float edgeX = (uv.x-0.5)*4.0;
         float2 light = float2(-0.245*min(span,4.0),0.235);
-        float r = length(p-light);
+        float r = length(p-light) / min(1.,span*3.2);
         float3 jade = float3(0.39,0.72,0.69);
         float3 sky = mix(float3(0.057,0.205,0.271),jade,smoothstep(-0.28,0.78,p.y));
         float streak = fbm(p*float2(2.3,14.0)-float2(t*0.087,0.0));

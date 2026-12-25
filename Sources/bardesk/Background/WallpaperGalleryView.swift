@@ -5,6 +5,7 @@ struct WallpaperGalleryView: View {
     @Binding var gallery: WallpaperGallery
     let profile: DisplayProfile
     let regular: Bool
+    let canvasSize: CGSize
     let showCurrent: () -> Void
     let startRotation: () -> Void
     let apply: () -> Void
@@ -25,7 +26,7 @@ struct WallpaperGalleryView: View {
             filters
             if let item = gallery.preview {
                 ScenePreviewBar(
-                    gallery: $gallery, item: item, profile: profile, regular: regular, apply: apply
+                    gallery: $gallery, item: item, profile: profile, regular: regular, canvasSize: canvasSize, apply: apply
                 )
             }
             if gallery.results.isEmpty {

@@ -47,7 +47,12 @@ struct GridLayout: Equatable {
         let canvasUnit = canvas.height / (isRegular ? 40.0 : 24.0)
         let rowFactor = isRegular ? min(1.0, 2.0 / Double(max(rows, 1))) : 1.0 / Double(max(rows, 1))
         let heightUnit = canvasUnit * CGFloat(rowFactor) * CGFloat(scale) * widthFit(canvas: canvas)
-        guard isRegular else { return heightUnit }
+        // 21:9 的大屏也走长条布局。只按高度放大会让英文读数跨到下一列；
+        // 每列至少容纳 16 个排版单位，放大后也给上下相邻行留下间隙。
+        if !isRegular {
+            return min(heightUnit, canvas.width / CGFloat(max(columns, 1)) / 16,
+                       canvas.height / CGFloat(max(rows, 1)) / 19)
+        }
         // 竖屏不能仅随高度放大；缩放之后仍须为同一格内的读数和图表保留横向空间。
         let widthUnit = canvas.width / CGFloat(max(columns, 1)) / 14
         // 每一行还要容纳标题、舞台、读数、注释与留白；放大设置不能挤入相邻行。

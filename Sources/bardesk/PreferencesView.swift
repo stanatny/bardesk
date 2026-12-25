@@ -23,7 +23,7 @@ final class PrefsState: ObservableObject {
     // 仅挂载当前页，图库草稿和筛选条件随设置窗口保留。
     let canvas = CanvasTabState()
     @Published var tab: Tab
-    @Published var hotkeyError: String?
+    @Published var hotkeyConflict = false
     @Published var showQuotaSettings = false
     var proposedQuotaSpan: Int?
 
@@ -170,7 +170,7 @@ private struct WidgetsTab: View {
                         Text(l10n.t(.screenUnavailable)).tag(CGDirectDisplayID(0))
                     }
                     ForEach(binder.screens, id: \.displayID) { screen in
-                        Text("\(screen.displayName(l10n))  ·  \(Int(screen.frame.width))×\(Int(screen.frame.height))").tag(screen.displayID)
+                        Text(verbatim: "\(screen.displayName(l10n))  ·  \(Int(screen.frame.width)) × \(Int(screen.frame.height))").tag(screen.displayID)
                     }
                 }
                 .labelsHidden()
@@ -535,15 +535,15 @@ private struct GeneralTab: View {
                     set: { index in
                         settings.hotkeyIndex = index
                         let ok = HotkeyService.shared.register(HotkeyService.presets[index])
-                        state.hotkeyError = ok ? nil : l10n.t(.hotkeyTaken)
+                        state.hotkeyConflict = !ok
                     }
                 )) {
                     ForEach(Array(HotkeyService.presets.enumerated()), id: \.offset) { index, hotkey in
                         Text(hotkey.label).tag(index)
                     }
                 }
-                if let error = state.hotkeyError {
-                    Text(error).foregroundColor(.red).font(.caption)
+                if state.hotkeyConflict {
+                    Text(l10n.t(.hotkeyTaken)).foregroundColor(.red).font(.caption)
                 }
                 Text(l10n.t(.hotkeyHint))
                     .font(.caption)
@@ -585,7 +585,7 @@ private struct GeneralTab: View {
 
     /// 「上次检查」一行：检查没有成功时带上原因（已有更新在提示时状态行不变，靠这一行说明）
     private var lastCheckedText: String {
-        let when = updater.lastChecked?.formatted(date: .abbreviated, time: .shortened) ?? l10n.t(.lastCheckedNever)
+        let when = l10n.lastCheckDate(updater.lastChecked)
         guard let failure = updater.lastCheckFailure else { return l10n.f(.lastCheckedAt, when) }
         return l10n.f(.lastCheckedFailed, when, UpdateFailure.text(failure.failure, detail: failure.message, table: l10n))
     }
@@ -691,7 +691,7 @@ private struct CanvasBackgroundTab: View {
             .disabled(ui.gallery.draft != nil)
 
             WallpaperGalleryView(
-                gallery: $ui.gallery, profile: profile, regular: regularCanvas,
+                gallery: $ui.gallery, profile: profile, regular: regularCanvas, canvasSize: canvasSize,
                 showCurrent: { browse(profile.wallpaperKind) },
                 startRotation: {
                     profiles.update(for: targetID) { $0.toggleAutoSwitch(ui.gallery.kind) }
@@ -887,11 +887,12 @@ private struct CanvasBackgroundTab: View {
         }
     }
 
+    private var canvasSize: CGSize {
+        binder.target.map { profile.canvasSize(of: $0) } ?? CGSize(width: 1920, height: 480)
+    }
+
     private var regularCanvas: Bool {
-        let canvasSize = profile.canvas.mode == .custom
-            ? CGSize(width: profile.canvas.clamped().width, height: profile.canvas.clamped().height)
-            : (binder.target?.frame.size ?? CGSize(width: 1920, height: 480))
-        return profile.resolveLayout(for: canvasSize) == .regular
+        profile.resolveLayout(for: canvasSize) == .regular
     }
 
     private var dimCenterOpacity: Double {
