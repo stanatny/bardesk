@@ -4,7 +4,7 @@
 
 An always-on-top system dashboard for your Mac. Put it on an ultra-wide strip monitor or a regular display, choose a skin and wallpaper, and show or hide it with one shortcut.
 
-**Stable v0.2.4** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.4/bardesk-0.2.4-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.4/bardesk-0.2.4-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.4)
+**Stable v0.2.5** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.5/bardesk-0.2.5-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.5/bardesk-0.2.5-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.5)
 
 Requires an **Apple Silicon Mac with macOS 14 or later**. Developed by **Stan Shan**.
 
@@ -106,7 +106,9 @@ This allows this downloaded app to run. Apple describes the [Open Anyway procedu
 
 ## Update from inside bardesk
 
-Use **Check for update** in v0.2.3 or a v0.2.4 Alpha build to install v0.2.4. After switching from Alpha to stable, future checks only offer stable releases.
+Use **Check for update** in v0.2.4 or a v0.2.4 Alpha build to install v0.2.5.
+
+To try new features early, turn on **Include Alpha releases** in **Settings → General → Software Update** or in the update window. Stable installations leave it off by default. When enabled, bardesk offers the newest eligible stable or Alpha build. You still confirm each download and installation. Turn the option off to wait for a newer stable release without downgrading. Your choice persists across restarts and upgrades.
 
 1. Click the menu-bar icon and choose **Check for update**.
 2. The window shows checking, up to date, an error, or a newer version with its release notes.
@@ -119,7 +121,7 @@ On v0.2.0, check the result in General and use the update entry in the menu. For
 To verify the DMG, download its matching checksum from [Releases](https://github.com/stanatny/bardesk/releases). Run this in the folder containing both files.
 
 ```sh
-shasum -a 256 -c bardesk-0.2.4-macOS-arm64.dmg.sha256
+shasum -a 256 -c bardesk-0.2.5-macOS-arm64.dmg.sha256
 ```
 
 ## Build from source

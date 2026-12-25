@@ -1,6 +1,28 @@
 import AppKit
 import SwiftUI
 
+/// 设置页和更新窗口共享同一偏好，自动检查的开关独立生效。
+struct AlphaUpdatesToggle: View {
+    @ObservedObject var updater: ReleaseUpdater
+    let l10n: L10nTable
+
+    var body: some View {
+        Toggle(isOn: Binding(
+            get: { updater.includeAlphaUpdates },
+            set: { updater.setIncludeAlphaUpdates($0) }
+        )) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(l10n.t(.includeAlphaUpdates))
+                Text(l10n.t(.includeAlphaHint))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .disabled(!UpdateState.acceptsCheckResult(in: updater.state))
+    }
+}
+
 /// 更新窗口：手动检查立即展示状态；下载和安装必须由用户确认。全程不发系统通知。
 struct UpdateWindowView: View {
     @ObservedObject var updater: ReleaseUpdater
@@ -23,11 +45,18 @@ struct UpdateWindowView: View {
     }
 
     private var channelText: String {
-        switch channel {
-        case .alpha: return l10n.t(.updateChannelAlpha)
-        case .stable: return l10n.t(.updateChannelStable)
-        case nil: return l10n.t(.updateChannelUnknown)
+        guard channel != nil else { return l10n.t(.updateChannelUnknown) }
+        return l10n.t(updater.includeAlphaUpdates ? .updateChannelAlpha : .updateChannelStable)
+    }
+
+    private var installPrompt: String {
+        if promotesAlphaToStable {
+            return l10n.t(updater.alphaPreference == true ? .updateKeepAlphaPrompt : .updateInstallStablePrompt)
         }
+        if let version = updater.displayedUpdate.flatMap({ SemVer($0.version) }), version.isPreRelease {
+            return l10n.t(.updateInstallAlphaPrompt)
+        }
+        return l10n.t(.updateInstallPrompt)
     }
 
     private var showsReleaseNotes: Bool {
@@ -57,6 +86,8 @@ struct UpdateWindowView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
+            AlphaUpdatesToggle(updater: updater, l10n: l10n)
+                .toggleStyle(.checkbox)
             HStack {
                 Spacer()
                 buttons
@@ -119,7 +150,7 @@ struct UpdateWindowView: View {
                     .accessibilityHidden(true)
                 Text(l10n.t(.updateLatestTitle))
                     .font(.title3.weight(.semibold))
-                Text(l10n.t(channel == .alpha ? .updateLatestAlpha : .updateLatestStable))
+                Text(l10n.t(updater.includeAlphaUpdates ? .updateLatestAlpha : .updateLatestStable))
                     .font(.callout)
                     .foregroundColor(.secondary)
             }
@@ -149,7 +180,7 @@ struct UpdateWindowView: View {
     private var statusArea: some View {
         switch updater.state {
         case .available:
-            Text(l10n.t(promotesAlphaToStable ? .updateInstallStablePrompt : .updateInstallPrompt))
+            Text(installPrompt)
                 .font(.callout)
                 .foregroundColor(.secondary)
         case .needsInstallableLocation:

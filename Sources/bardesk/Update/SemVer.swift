@@ -120,7 +120,7 @@ struct SemVer: Comparable, Equatable, CustomStringConvertible {
     }
 }
 
-/// 更新通道由当前安装包的版本决定；其他预发布类型没有隐式回退通道。
+/// 识别安装包或候选版本所属的通道。其他预发布类型没有隐式回退通道。
 enum UpdateChannel: Equatable {
     case stable
     case alpha
@@ -137,14 +137,16 @@ enum UpdateChannel: Equatable {
 }
 
 enum VersionPolicy {
-    /// Alpha 可接收更高的 Alpha 或正式版，正式版只接收更高的正式版。
-    /// 两者都排除草稿及其他预发布类型；GitHub 标记按候选版本类型校验。
-    static func shouldOffer(tag: String, draft: Bool, prerelease: Bool, current: SemVer?) -> Bool {
+    /// 正式版始终可选。未设置偏好时，仅已安装 Alpha 的用户继续接收 Alpha。
+    /// 允许 Alpha 也不放宽草稿、预发布类型或 GitHub 标记校验。
+    static func shouldOffer(
+        tag: String, draft: Bool, prerelease: Bool, current: SemVer?, includeAlpha: Bool? = nil
+    ) -> Bool {
         guard !draft, let current, let offered = SemVer(tag),
               let currentChannel = UpdateChannel(version: current),
               let offeredChannel = UpdateChannel(version: offered),
               prerelease == (offeredChannel == .alpha),
-              currentChannel == .alpha || offeredChannel == .stable else { return false }
+              offeredChannel == .stable || (includeAlpha ?? (currentChannel == .alpha)) else { return false }
         return offered > current
     }
 }

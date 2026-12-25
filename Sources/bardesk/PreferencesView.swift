@@ -553,6 +553,7 @@ private struct GeneralTab: View {
             // 软件更新：自动检查可关；手动检查在这里和菜单栏都有入口，全程不发系统通知
             Section(l10n.t(.updateSection)) {
                 Toggle(l10n.t(.autoCheckUpdates), isOn: $settings.autoCheckUpdates)
+                AlphaUpdatesToggle(updater: updater, l10n: l10n)
                 HStack(alignment: .top) {
                     Text(updateStatusText)
                         .font(.callout)

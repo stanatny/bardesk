@@ -4,7 +4,7 @@
 
 Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以使用常规显示器；自由选择皮肤与壁纸，用一个快捷键显示或隐藏。
 
-**正式版 v0.2.4** · [下载 DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.4/bardesk-0.2.4-macOS-arm64.dmg) · [下载 ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.4/bardesk-0.2.4-macOS-arm64.zip) · [发布说明](https://github.com/stanatny/bardesk/releases/tag/v0.2.4)
+**正式版 v0.2.5** · [下载 DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.5/bardesk-0.2.5-macOS-arm64.dmg) · [下载 ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.5/bardesk-0.2.5-macOS-arm64.zip) · [发布说明](https://github.com/stanatny/bardesk/releases/tag/v0.2.5)
 
 支持 **Apple Silicon Mac，macOS 14 及以上**。个人开发者：**Stan Shan**。
 
@@ -104,7 +104,9 @@ Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以�
 
 ## 在应用内更新
 
-v0.2.3 正式版和 v0.2.4 Alpha 均可通过「检查更新」直接升到 v0.2.4。Alpha 转为正式版后只接收正式版。
+v0.2.4 正式版和 v0.2.4 Alpha 用户可通过「检查更新」直接升级到 v0.2.5。
+
+想提前体验新功能，可在 **设置 → 通用 → 软件更新** 或检查更新窗口勾选 **接收 Alpha 版本**。正式版默认关闭。开启后会提示版本号最高的可用正式版或 Alpha，下载和安装仍由你确认。关闭后会等待更高的正式版，不会降级。你的选择在重启和升级后保留。
 
 1. 点击菜单栏图标，选择 **检查更新**（英文 **Check for update**）。
 2. 窗口会显示检查中、已是最新、错误原因，或可更新版本及发布说明。
@@ -117,7 +119,7 @@ v0.2.0 的检查结果显示在「通用」，发现更新后从菜单继续安�
 从 [Releases](https://github.com/stanatny/bardesk/releases) 下载 DMG 和同名校验文件，将两者放在同一文件夹，进入该目录运行以下命令。
 
 ```sh
-shasum -a 256 -c bardesk-0.2.4-macOS-arm64.dmg.sha256
+shasum -a 256 -c bardesk-0.2.5-macOS-arm64.dmg.sha256
 ```
 
 ## 从源码构建

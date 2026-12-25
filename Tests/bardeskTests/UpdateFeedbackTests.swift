@@ -136,6 +136,123 @@ struct UpdateCheckFlowTests {
         #expect(updater.state == failure)
     }
 
+    private func release(_ version: String) -> ReleaseInfo {
+        let name = "bardesk-\(version)-macOS-arm64.zip"
+        return ReleaseInfo(tagName: "v" + version, draft: false, prerelease: version.contains("-alpha."),
+                           body: version, assets: [name, name + ".sha256"].map {
+                               .init(name: $0, size: 10, browserDownloadURL: url)
+                           })
+    }
+
+    @Test("正式版默认关闭，显式偏好跨启动与版本保留，不改变自动检查设置")
+    func alphaPreferencePersists() throws {
+        let name = "bardesk.tests.alpha.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(false, forKey: "app.autoCheckUpdates")
+        func launch(_ version: String) -> ReleaseUpdater {
+            ReleaseUpdater(apiURL: url, currentVersion: SemVer(version), defaults: defaults, releaseLoader: { _ in
+                Issue.record("Changing the preference should not start a request")
+                return []
+            })
+        }
+        let stable = launch("0.2.4")
+        #expect(!stable.includeAlphaUpdates)
+        #expect(launch("0.2.5-alpha.1").includeAlphaUpdates)
+        #expect(launch("0.2.5").alphaPreference == nil)
+        stable.setIncludeAlphaUpdates(true)
+        #expect(stable.state == .idle)
+        #expect(launch("0.2.4").includeAlphaUpdates)
+        let alpha = launch("0.2.5-alpha.1")
+        #expect(alpha.alphaPreference == true)
+        alpha.setIncludeAlphaUpdates(false)
+        #expect(!launch("0.2.5-alpha.1").includeAlphaUpdates)
+        #expect(launch("0.2.5").alphaPreference == false)
+        #expect(!defaults.bool(forKey: "app.autoCheckUpdates"))
+    }
+
+    @Test("正式版切换偏好后立即换候选，主目录失败时复用同一次备用目录结果")
+    func refilterFallback() async throws {
+        let fallback = URL(string: "https://example.invalid/feed")!
+        let releases = [release("0.2.5"), release("0.2.6-alpha.1")]
+        var calls: [URL] = []
+        let updater = ReleaseUpdater(apiURL: url, currentVersion: SemVer("0.2.4"), fallbackURL: fallback, releaseLoader: { page in
+            calls.append(page)
+            if page != fallback { throw URLError(.badServerResponse) }
+            return releases
+        }, canInstall: { true })
+        updater.checkNow()
+        try await finished(updater)
+        let checked = updater.lastChecked
+        #expect(updater.state.available?.version == "0.2.5")
+        updater.setIncludeAlphaUpdates(true)
+        #expect(updater.displayedUpdate?.version == "0.2.6-alpha.1")
+        updater.setIncludeAlphaUpdates(false)
+        #expect(updater.displayedUpdate?.version == "0.2.5")
+        #expect(updater.lastChecked == checked)
+        #expect(calls == [url, fallback])
+    }
+
+    @Test("目录请求期间开启 Alpha，收到结果时按新偏好筛选，关闭后移除只读位置的提示")
+    func changeWhileChecking() async throws {
+        let gate = CheckGate()
+        let alpha = release("0.2.5-alpha.1")
+        let updater = ReleaseUpdater(apiURL: url, currentVersion: SemVer("0.2.4"), releaseLoader: { _ in
+            _ = await gate.load()
+            return [alpha]
+        }, canInstall: { false })
+        updater.checkAutomatically()
+        try await gate.waitForRequest()
+        updater.setIncludeAlphaUpdates(true)
+        await gate.finish()
+        try await finished(updater)
+        guard case .needsInstallableLocation(let candidate) = updater.state else {
+            Issue.record("Expected a read-only Alpha offer")
+            return
+        }
+        #expect(candidate.version == "0.2.5-alpha.1")
+        updater.setIncludeAlphaUpdates(false)
+        #expect(updater.state == .upToDate(version: "0.2.4"))
+        #expect(updater.displayedUpdate == nil)
+        #expect(await gate.calls == 1)
+    }
+
+    @Test("取消 Alpha 后网络错误不能恢复旧候选", arguments: [true, false])
+    func failureAfterOptOut(duringCheck: Bool) async throws {
+        let alpha = release("0.2.5-alpha.1")
+        let gate = CheckGate()
+        var fail = false
+        let updater = ReleaseUpdater(apiURL: url, currentVersion: SemVer("0.2.4"), releaseLoader: { _ in
+            if fail {
+                _ = await gate.load()
+                throw URLError(.notConnectedToInternet)
+            }
+            return [alpha]
+        }, canInstall: { true })
+        updater.setIncludeAlphaUpdates(true)
+        updater.checkAutomatically()
+        try await finished(updater)
+        #expect(updater.state.available?.version == "0.2.5-alpha.1")
+        let first = updater.lastChecked
+        fail = true
+        updater.checkAutomatically()
+        try await gate.waitForRequest()
+        if duringCheck { updater.setIncludeAlphaUpdates(false) }
+        await gate.finish()
+        try await finished(updater, after: first)
+        if !duringCheck {
+            #expect(updater.state.available?.version == "0.2.5-alpha.1")
+            updater.setIncludeAlphaUpdates(false)
+        }
+        #expect(updater.lastCheckFailure?.failure == .network)
+        updater.downloadAndInstall()
+        #expect(updater.displayedUpdate == nil)
+        guard case .failed(.network, _) = updater.state else {
+            Issue.record("Expected failure without any Alpha candidate")
+            return
+        }
+    }
+
     private func finished(_ updater: ReleaseUpdater, after previous: Date? = nil) async throws {
         let deadline = ContinuousClock.now + .seconds(2)
         while (updater.lastChecked == nil || updater.lastChecked == previous), ContinuousClock.now < deadline {

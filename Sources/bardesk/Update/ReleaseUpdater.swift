@@ -46,7 +46,7 @@ enum UpdateState: Equatable {
     }
 }
 
-/// 按已安装版本的候选规则检查更新：对接仓库自己的 GitHub Releases（zip + sha256），不引入任何三方更新框架。
+/// 按安装版本和用户选择检查更新：对接仓库自己的 GitHub Releases（zip + sha256），不引入任何三方更新框架。
 /// 启动 10 秒后与之后每 6 小时静默检查；手动检查显示结果窗口。发现新版本时更新菜单栏状态，
 /// 不发任何系统通知。
 @MainActor
@@ -59,7 +59,17 @@ final class ReleaseUpdater: NSObject, ObservableObject {
     static let initialDelay: TimeInterval = 10
     static let repeatInterval: TimeInterval = 6 * 60 * 60
 
+    private static let alphaKey = "app.includeAlphaUpdates"
+    private let defaults: UserDefaults?
+    // 未操作过的 Alpha 安装延续原来的更新方式，切回正式版时仍默认关闭。
+    @Published private(set) var alphaPreference: Bool?
+    var includeAlphaUpdates: Bool {
+        alphaPreference ?? (currentVersion.flatMap(UpdateChannel.init(version:)) == .alpha)
+    }
+
     @Published private(set) var state: UpdateState = .idle
+    /// 只保留最近一次完整目录对应的两个结果，切换时无需重新联网。
+    private var selections: (stable: ReleaseSelection, withAlpha: ReleaseSelection)?
     @Published private(set) var lastChecked: Date?
     /// 最近一次检查失败的原因。已有更新时保持候选，原因供结果窗口与偏好页显示。
     @Published private(set) var lastCheckFailure: (failure: UpdateFailure, message: String)?
@@ -103,14 +113,16 @@ final class ReleaseUpdater: NSObject, ObservableObject {
             apiURL: env["BARDESK_UPDATE_API_URL"].flatMap(URL.init(string:)) ?? Self.defaultAPIURL,
             currentVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(SemVer.init),
             fallbackURL: Self.configuredFallbackURL(environment: env),
-            environment: env
+            environment: env, defaults: BardeskDefaults.standard
         )
     }
 
     /// 注入版本与目录读取器，回归测试不访问真实 GitHub 或用户设置。
     init(apiURL: URL, currentVersion: SemVer?, fallbackURL: URL? = nil, environment env: [String: String] = [:],
-         releaseLoader: ((URL) async throws -> [ReleaseInfo])? = nil,
+         defaults: UserDefaults? = nil, releaseLoader: ((URL) async throws -> [ReleaseInfo])? = nil,
          canInstall: @escaping () -> Bool = { UpdateInstaller.isInstallableLocation(UpdateInstaller.runningAppBundle()) }) {
+        self.defaults = defaults
+        self.alphaPreference = defaults?.object(forKey: Self.alphaKey) as? Bool
         self.apiURL = apiURL
         self.fallbackURL = fallbackURL
         self.currentVersion = currentVersion
@@ -165,6 +177,22 @@ final class ReleaseUpdater: NSObject, ObservableObject {
         timer.resume()
         self.timer = timer
         Log.info("update auto-check scheduled first=\(Int(first))s every=\(Int(Self.repeatInterval / 60))min host=\(apiURL.host ?? "-") current=\(currentVersion.map(String.init(describing:)) ?? "unknown")")
+    }
+
+    /// 两个入口共用此处。检查中的响应按最新偏好处理，用户已确认的安装则不可中途切换。
+    func setIncludeAlphaUpdates(_ enabled: Bool) {
+        guard enabled != includeAlphaUpdates, UpdateState.acceptsCheckResult(in: state) else { return }
+        defaults?.set(enabled, forKey: Self.alphaKey)
+        alphaPreference = enabled
+        pending = nil
+        if checkInFlight {
+            state = .checking
+        } else if let selections, let currentVersion {
+            applySelection(enabled ? selections.withAlpha : selections.stable, current: currentVersion, shown: nil)
+        } else if state.available != nil, eligiblePrevious(state) == nil {
+            // 目录不可用时撤下不符合偏好的旧提示，保留最近检查失败的原因。
+            state = lastCheckFailure.map { .failed($0.failure, $0.message) } ?? .idle
+        }
     }
 
     /// 用户主动检查（菜单栏 / 偏好设置）
@@ -223,13 +251,14 @@ final class ReleaseUpdater: NSObject, ObservableObject {
             return
         }
         // 自动检查保留已知更新；手动检查显示进度，失败后恢复候选并单独显示原因。
+        pending = nil
         let shown = state.available != nil ? state : nil
         if shown == nil || reason == "manual" { state = .checking }
         if reason == "manual" { lastCheckFailure = nil }
         checkInFlight = true
         checkGeneration += 1
         let generation = checkGeneration
-        Log.info("update check started reason=\(reason) channel=\(channel) current=\(currentVersion)")
+        Log.info("update check started reason=\(reason) channel=\(channel) includeAlpha=\(includeAlphaUpdates) current=\(currentVersion)")
         Task { [weak self] in
             guard let self else { return }
             do {
@@ -255,17 +284,25 @@ final class ReleaseUpdater: NSObject, ObservableObject {
                 self.checkInFlight = false
                 self.lastChecked = Date()
                 guard UpdateState.acceptsCheckResult(in: self.state) else { return }
+                self.selections = nil
                 let failure = error as? ReleaseCatalogue.Failure
                 self.failCheck(failure?.reason ?? .network, failure?.detail ?? error.localizedDescription, shown: shown)
             }
         }
     }
 
-    /// 检查失败：之前已有更新在提示就保持它，失败原因仍在结果窗口里明确显示。
+    /// 检查发出后用户可能取消接收 Alpha，失败时也不能恢复旧的 Alpha 提示。
+    private func eligiblePrevious(_ shown: UpdateState?) -> UpdateState? {
+        guard let version = shown?.available?.version, let parsed = SemVer(version),
+              includeAlphaUpdates || !parsed.isPreRelease else { return nil }
+        return shown
+    }
+
+    /// 检查失败时保留仍可安装的候选，失败原因仍在结果窗口里明确显示。
     private func failCheck(_ failure: UpdateFailure, _ message: String, shown: UpdateState?) {
         Log.warn("update check failed (\(failure.rawValue)): \(message)")
         lastCheckFailure = (failure, message)
-        state = UpdateState.afterFailedCheck(previous: shown, failure: failure, message: message)
+        state = UpdateState.afterFailedCheck(previous: eligiblePrevious(shown), failure: failure, message: message)
     }
 
     private func finishCheck(releases: [ReleaseInfo], shown: UpdateState?, current: SemVer) {
@@ -273,8 +310,28 @@ final class ReleaseUpdater: NSObject, ObservableObject {
         lastChecked = Date()
         // 自动检查期间用户可能已开始安装；目录结果不能覆盖安装状态。
         guard UpdateState.acceptsCheckResult(in: state) else { return }
+        let stable = ReleaseSelection.select(releases: releases, current: current, includeAlpha: false)
+        let withAlpha = ReleaseSelection.select(releases: releases, current: current, includeAlpha: true)
+        selections = (stable, withAlpha)
+        applySelection(includeAlphaUpdates ? withAlpha : stable, current: current, shown: shown)
+        guard let update = state.available, lastCheckFailure == nil else { return }
+        if showWindowOnUpdate {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                guard self?.state.available == update else { return }
+                NotificationCenter.default.post(name: .bardeskShowUpdateWindow, object: nil)
+            }
+        }
+        if autoInstall {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
+                guard self?.state.available == update else { return }
+                self?.downloadAndInstall()
+            }
+        }
+    }
+
+    private func applySelection(_ selection: ReleaseSelection, current: SemVer, shown: UpdateState?) {
         lastCheckFailure = nil
-        switch ReleaseSelection.select(releases: releases, current: current) {
+        switch selection {
         case .upToDate:
             Log.info("update check: up to date current=\(current)")
             state = .upToDate(version: current.description)
@@ -284,14 +341,6 @@ final class ReleaseUpdater: NSObject, ObservableObject {
             let installable = canInstall()
             Log.info("update available version=\(update.version) current=\(current) installable=\(installable)")
             state = installable ? .available(update) : .needsInstallableLocation(update)
-            if showWindowOnUpdate {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                    NotificationCenter.default.post(name: .bardeskShowUpdateWindow, object: nil)
-                }
-            }
-            if autoInstall && installable {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in self?.downloadAndInstall() }
-            }
         }
     }
 

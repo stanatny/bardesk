@@ -30,8 +30,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 仅调试录制时持有；取样、编码与严格定时均在独立串行队列完成。
     private var debugFrameRecorder: DebugFrameRecorder?
     private let updater = ReleaseUpdater.shared
-    /// 菜单栏当前是否已显示更新提示，避免下载进度回调反复重建菜单
-    private var menubarShowsUpdate = false
+    /// 记录菜单栏提示的版本号，避免下载进度回调反复重建菜单
+    private var menubarUpdateVersion: String?
     private var cancellables: Set<AnyCancellable> = []
     private var presentation = DashboardPresentationState()
     private var visible: Bool {
@@ -548,10 +548,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] state in
                 guard let self else { return }
-                // 下载进度会连续发布，菜单栏只在「有没有更新」翻转时才需要重画
-                let hasUpdate = state.available != nil
-                if hasUpdate != self.menubarShowsUpdate {
-                    self.menubarShowsUpdate = hasUpdate
+                // 切换偏好时可能从一个候选直接换到另一个，菜单标题也要同步版本号。
+                let version = state.available?.version
+                if version != self.menubarUpdateVersion {
+                    self.menubarUpdateVersion = version
                     self.refreshMenubarIcon()
                     self.rebuildMenu()
                 }

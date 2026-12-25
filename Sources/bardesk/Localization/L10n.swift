@@ -101,6 +101,7 @@ enum L10nKey: String, CaseIterable {
     case demotedLowPower, demotedReduceMotion, demotedNoShader
     // 软件更新
     case updateSection, autoCheckUpdates, checkNow, checkingUpdate, upToDate, updateCheckFailed, lastCheckedNever, lastCheckedAt, lastCheckedFailed
+    case includeAlphaUpdates, includeAlphaHint, updateInstallAlphaPrompt, updateKeepAlphaPrompt
     case updateWindowTitle, updateVersionFormat, releaseNotes, updateSizeFormat, updateDownloadAndInstall, updateLater
     case updateStageDownloading, updateStageVerifying, updateStageInstalling, updateReadOnlyHint, updateFailed, updateCurrentVersion
     case updateFoundFormat, updateFoundStableFormat, updateOpenButton
@@ -456,6 +457,10 @@ struct L10nTable: Equatable {
         case .demotedReduceMotion: return "系统开启了「减弱动态效果」：已临时切到「%@」。"
         case .demotedNoShader: return "本机无法编译着色器：已切到「%@」。"
         case .updateSection: return "软件更新"
+        case .includeAlphaUpdates: return "接收 Alpha 版本"
+        case .includeAlphaHint: return "提前体验新功能，稳定性可能较低。关闭后只接收更高的正式版。"
+        case .updateInstallAlphaPrompt: return "这是 Alpha 测试版。确认安装后，bardesk 将重新启动。"
+        case .updateKeepAlphaPrompt: return "安装后将切换到正式版，仍会接收 Alpha 版本更新。"
         case .autoCheckUpdates: return "自动检查更新"
         case .checkNow: return "立即检查…"
         case .checkingUpdate: return "正在检查…"
@@ -483,10 +488,10 @@ struct L10nTable: Equatable {
         case .updateRetry: return "重新检查"
         case .updateErrorTitle: return "未能完成更新"
         case .updateLatestTitle: return "已是最新版本"
-        case .updateLatestAlpha: return "你正在使用最新的 Alpha 版本。"
-        case .updateLatestStable: return "你正在使用最新的正式版本。"
-        case .updateChannelAlpha: return "更新通道：Alpha"
-        case .updateChannelStable: return "更新通道：正式版"
+        case .updateLatestAlpha: return "没有更高的正式版或 Alpha 版本。"
+        case .updateLatestStable: return "没有更高的正式版。"
+        case .updateChannelAlpha: return "检查范围：正式版和 Alpha 版"
+        case .updateChannelStable: return "检查范围：仅正式版"
         case .updateChannelUnknown: return "更新通道不可用"
         case .updateInstallPrompt: return "安装后 bardesk 将重新启动。"
         case .updateInstallStablePrompt: return "安装后将切换到正式版，之后只接收正式版更新。"
@@ -825,6 +830,10 @@ struct L10nTable: Equatable {
         case .demotedReduceMotion: return "Reduce Motion is on: switched to \"%@\"."
         case .demotedNoShader: return "The shader can't be compiled on this Mac: switched to \"%@\"."
         case .updateSection: return "Software Update"
+        case .includeAlphaUpdates: return "Include Alpha releases"
+        case .includeAlphaHint: return "Try new features early. Alpha builds may be unstable. Turn off for newer stable releases only."
+        case .updateInstallAlphaPrompt: return "This is an Alpha build. bardesk will restart if you install it."
+        case .updateKeepAlphaPrompt: return "You’ll switch to a stable build and still receive Alpha updates."
         case .autoCheckUpdates: return "Check for updates automatically"
         case .checkNow: return "Check Now…"
         case .checkingUpdate: return "Checking…"
@@ -852,10 +861,10 @@ struct L10nTable: Equatable {
         case .updateRetry: return "Check Again"
         case .updateErrorTitle: return "Couldn't complete the update"
         case .updateLatestTitle: return "You're up to date"
-        case .updateLatestAlpha: return "You're running the latest Alpha release."
-        case .updateLatestStable: return "You're running the latest stable release."
-        case .updateChannelAlpha: return "Update channel: Alpha"
-        case .updateChannelStable: return "Update channel: Stable"
+        case .updateLatestAlpha: return "No newer stable or Alpha release is available."
+        case .updateLatestStable: return "No newer stable release is available."
+        case .updateChannelAlpha: return "Checking for stable and Alpha releases"
+        case .updateChannelStable: return "Checking for stable releases only"
         case .updateChannelUnknown: return "Update channel unavailable"
         case .updateInstallPrompt: return "bardesk will restart after installation."
         case .updateInstallStablePrompt: return "Installing switches to stable releases. Future updates will follow the stable channel."

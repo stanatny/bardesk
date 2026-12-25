@@ -6,10 +6,11 @@ enum ReleaseSelection: Equatable {
     case available(AvailableUpdate)
     case missingAssets(version: String)
 
-    static func select(releases: [ReleaseInfo], current: SemVer) -> ReleaseSelection {
+    static func select(releases: [ReleaseInfo], current: SemVer, includeAlpha: Bool? = nil) -> ReleaseSelection {
         let newer = releases.compactMap { release -> (release: ReleaseInfo, version: SemVer)? in
             guard VersionPolicy.shouldOffer(tag: release.tagName, draft: release.draft,
-                                            prerelease: release.prerelease, current: current),
+                                            prerelease: release.prerelease, current: current,
+                                            includeAlpha: includeAlpha),
                   let version = SemVer(release.tagName) else { return nil }
             return (release, version)
         }
