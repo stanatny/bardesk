@@ -4,11 +4,11 @@
 
 Mac 上常驻置顶的系统仪表桌面。可以放在长条副屏，也可以使用常规显示器；自由选择皮肤与壁纸，用一个快捷键显示或隐藏。
 
-**正式版 v0.2.5** · [下载 DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.5/bardesk-0.2.5-macOS-arm64.dmg) · [下载 ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.5/bardesk-0.2.5-macOS-arm64.zip) · [发布说明](https://github.com/stanatny/bardesk/releases/tag/v0.2.5)
+**正式版 v0.2.6** · [下载 DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.6/bardesk-0.2.6-macOS-arm64.dmg) · [下载 ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.6/bardesk-0.2.6-macOS-arm64.zip) · [发布说明](https://github.com/stanatny/bardesk/releases/tag/v0.2.6)
 
 支持 **Apple Silicon Mac，macOS 14 及以上**。个人开发者：**Stan Shan**。
 
-以下为 **v0.2.6-alpha.1** 的中文界面截图，使用示例数据。上方下载链接仍指向正式版 v0.2.5。
+以下为 **v0.2.6-alpha.1** 的中文界面截图，使用示例数据。
 
 ![刻度台长条屏，水巷壁纸与七个组件](docs/assets/v0.2.6-alpha.1/dashboard-still-zh.png)
 
@@ -106,7 +106,7 @@ v0.2.5 使用临时签名。自 v0.2.6-alpha.3 起使用固定自签名证书，
 
 **从旧签名切换到 v0.2.6-alpha.3 或后续发行版时，请先退出应用，再手动安装一次。** 旧更新器会拒绝签名变化。请保留已有设置和密钥。确认应用来源及钥匙串条目后，可逐项选择「始终允许」。外部 CLI 的授权由客户端自行管理。
 
-v0.2.4 正式版和 v0.2.4 Alpha 用户可通过「检查更新」直接升级到 v0.2.5。
+v0.2.6 Alpha 3–7 可通过「检查更新」升级到 v0.2.6 正式版，无需勾选「接收 Alpha 版本」。
 
 想提前体验新功能，可在 **设置 → 通用 → 软件更新** 或检查更新窗口勾选 **接收 Alpha 版本**。从 v0.2.6-alpha.6 起，即使正在使用 Alpha，未手动选择过此选项时也默认关闭。旧版中明确保存的选择会保留。开启后会提示版本号最高的可用正式版或 Alpha，下载和安装仍由你确认。关闭后会等待更高的正式版，不会降级。你的选择在重启和升级后保留。
 
@@ -121,7 +121,7 @@ v0.2.0 的检查结果显示在「通用」，发现更新后从菜单继续安�
 从 [Releases](https://github.com/stanatny/bardesk/releases) 下载 DMG 和同名校验文件，将两者放在同一文件夹，进入该目录运行以下命令。
 
 ```sh
-shasum -a 256 -c bardesk-0.2.5-macOS-arm64.dmg.sha256
+shasum -a 256 -c bardesk-0.2.6-macOS-arm64.dmg.sha256
 ```
 
 ## 从源码构建

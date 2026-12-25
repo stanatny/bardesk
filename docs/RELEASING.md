@@ -158,7 +158,9 @@ Alpha 升正式版时，结果窗口明确提示目标是正式版及后续通�
 5. 重新下载公开附件，复核签名、版本、架构、程序、资源与应用启动，校验匿名下载。正式候选按第 1.2 节推广，Alpha 保留 Pre-release。按第 6.1 节更新并验证备用目录。
 6. 旧临时签名用户需要退出应用后手动覆盖安装一次。原密钥可能逐条要求再次授权。新签名链比较叶证书、应用标识、Team ID 和身份要求，替换前复核两份应用的具体构建。CLI 自管的账号不受此授权覆盖。
 
-现行正式版为 [v0.2.5](发布记录-v0.2.5.md)。main 和正式标签一起推送至 [cde9e5d6](https://github.com/stanatny/bardesk/commit/cde9e5d627e21437c199fbe3bb8c8309f1f42882)。两条旧版在线升级、默认关闭 Alpha 和备用目录均已验收。
+v0.2.6 正式版沿用 Alpha.7 的签名及额度服务。旧临时签名版本需要手动覆盖一次。按 D-104 发布，验收后以 [Latest](https://github.com/stanatny/bardesk/releases/latest) 为准。
+
+上一正式版 [v0.2.5](发布记录-v0.2.5.md)。main 和正式标签一起推送至 [cde9e5d6](https://github.com/stanatny/bardesk/commit/cde9e5d627e21437c199fbe3bb8c8309f1f42882)。两条旧版在线升级、默认关闭 Alpha 和备用目录均已验收。
 
 上一正式版 [v0.2.4](发布记录-v0.2.4.md)。按 D-093 将 main 与正式标签一起推送到 [99080915](https://github.com/stanatny/bardesk/commit/990809153287b054903c18c32ea1eac9531a6a4c)。已验收 v0.2.3 和 v0.2.4-alpha.7 两条在线升级及备用更新目录。构建任务排队取消后采用本机精确标签构建，禁止重跑覆盖附件。
 

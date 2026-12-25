@@ -4,11 +4,11 @@
 
 An always-on-top system dashboard for your Mac. Put it on an ultra-wide strip monitor or a regular display, choose a skin and wallpaper, and show or hide it with one shortcut.
 
-**Stable v0.2.5** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.5/bardesk-0.2.5-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.5/bardesk-0.2.5-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.5)
+**Stable v0.2.6** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.6/bardesk-0.2.6-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.6/bardesk-0.2.6-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.6)
 
 Requires an **Apple Silicon Mac with macOS 14 or later**. Developed by **Stan Shan**.
 
-Screenshots show the native **v0.2.6-alpha.1** interface in English with sample data. The stable download above is v0.2.5.
+Screenshots show the native **v0.2.6-alpha.1** interface in English with sample data.
 
 ![Dial Desk with Canal Lights and seven widgets](docs/assets/v0.2.6-alpha.1/dashboard-still-en.png)
 
@@ -108,7 +108,7 @@ This allows this downloaded app to run. Apple describes the [Open Anyway procedu
 
 **Install manually once when moving from an ad-hoc release to v0.2.6-alpha.3 or later.** The old updater rejects a signing change. Quit bardesk and replace it in Applications. Keep your settings and saved keys. If prompted, verify the app and Keychain item before choosing Always Allow. External CLIs manage their own credentials.
 
-Use **Check for update** in v0.2.4 or a v0.2.4 Alpha build to install v0.2.5.
+From v0.2.6 Alpha 3–7, choose **Check for update** to install v0.2.6. You can leave **Include Alpha releases** off.
 
 To try new features early, turn on **Include Alpha releases** in **Settings → General → Software Update** or in the update window. Starting with v0.2.6-alpha.6, this option defaults to off even if you already run an Alpha. An explicit choice from an earlier version is preserved. When enabled, bardesk offers the newest eligible stable or Alpha build. You still confirm each download and installation. Turn the option off to wait for a newer stable release without downgrading. Your choice persists across restarts and upgrades.
 
@@ -123,7 +123,7 @@ On v0.2.0, check the result in General and use the update entry in the menu. For
 To verify the DMG, download its matching checksum from [Releases](https://github.com/stanatny/bardesk/releases). Run this in the folder containing both files.
 
 ```sh
-shasum -a 256 -c bardesk-0.2.5-macOS-arm64.dmg.sha256
+shasum -a 256 -c bardesk-0.2.6-macOS-arm64.dmg.sha256
 ```
 
 ## Build from source
