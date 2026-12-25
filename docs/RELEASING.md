@@ -141,7 +141,9 @@ Alpha 升正式版时，结果窗口明确提示目标是正式版及后续通�
 5. 回收校验：`gh release download vX.Y.Z` → `shasum -a 256 -c *.sha256` → `hdiutil attach` 检查 `bardesk.app/Contents/Resources/AppIcon.icns`、`Contents/Info.plist` 版本号、`codesign -dv` 为 ad-hoc。
 6. 推广前任一失败都停止成为 Latest，修正后重新验收。全部通过后按第 1.2 节推广正式版，并从上一可更新正式版验证升级；按第 5.4、5.5 节验证 Alpha 转正、正式版默认排除 Alpha 和主动开启后的选版。真实 Alpha.4 升级至 v0.2.0 仅保留为旧客户端的历史证据。已正式发出的 tag 不重用，后续修复递增版本。
 
-现行正式版为 [v0.2.4](发布记录-v0.2.4.md)。按 D-093 将 main 与正式标签一起推送到 [99080915](https://github.com/stanatny/bardesk/commit/990809153287b054903c18c32ea1eac9531a6a4c)。已验收 v0.2.3 和 v0.2.4-alpha.7 两条在线升级及备用更新目录。构建任务排队取消后采用本机精确标签构建，禁止重跑覆盖附件。
+现行正式版为 [v0.2.5](发布记录-v0.2.5.md)。main 和正式标签一起推送至 [cde9e5d6](https://github.com/stanatny/bardesk/commit/cde9e5d627e21437c199fbe3bb8c8309f1f42882)。两条旧版在线升级、默认关闭 Alpha 和备用目录均已验收。
+
+上一正式版 [v0.2.4](发布记录-v0.2.4.md)。按 D-093 将 main 与正式标签一起推送到 [99080915](https://github.com/stanatny/bardesk/commit/990809153287b054903c18c32ea1eac9531a6a4c)。已验收 v0.2.3 和 v0.2.4-alpha.7 两条在线升级及备用更新目录。构建任务排队取消后采用本机精确标签构建，禁止重跑覆盖附件。
 
 上一正式版 [v0.2.3](发布记录-v0.2.3.md)。按 D-070 从 main 的 [51de9bbd](https://github.com/stanatny/bardesk/commit/51de9bbd173386e2ad7b14585f70350a112183c8) 发布。v0.2.2 和 v0.2.2-alpha.3 应用内升级、按屏配置迁移及备用目录均已验收。
 
