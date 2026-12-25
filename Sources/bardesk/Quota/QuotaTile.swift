@@ -37,15 +37,9 @@ struct QuotaTile: View {
         let label = matrix ? MatrixPalette.axis : DialV2Palette.label
         return VStack(alignment: .leading, spacing: 1) {
             if matrix { Rectangle().fill(label).frame(height: 2) }
-            HStack(spacing: 5) {
-                Text(page.source?.title ?? l10n.t(.quotaTitle)).font(SkinText.zh(15, .bold))
-                if !p.subtitle.isEmpty { Text(p.subtitle).foregroundStyle(label) }
-                Spacer(minLength: 0)
-                if page.reading != nil {
-                    if page.loading { Text(zh ? "刷新中" : "Refreshing") }
-                    else if page.failed { Text(zh ? "旧数据" : "Stale") }
-                }
-                if showIndex, page.count > 1 { Text("\(page.index + 1)/\(page.count)").foregroundStyle(label) }
+            ViewThatFits(in: .horizontal) {
+                shortHeading(page, p, showIndex: showIndex, label: label, split: false)
+                shortHeading(page, p, showIndex: showIndex, label: label, split: true)
             }
             if let reading = page.reading, reading.primaryWindow != nil || reading.money != nil {
                 if let session = reading.session, reading.hasLongTerm {
@@ -60,14 +54,21 @@ struct QuotaTile: View {
                 if let window = reading.primaryWindow {
                     shortPeriod(p.title(reading), window: window, p: p, footer: p.footer(reading))
                 } else if let money = reading.money {
-                    Text(p.title(reading) + "  " + (page.preferences.hideMoney ? "••••" : p.amount(money.total) + " " + money.currency))
+                    let value = page.preferences.hideMoney ? "••••" : p.amount(money.total) + " " + money.currency
+                    ViewThatFits(in: .horizontal) {
+                        Text(p.title(reading) + "  " + value).fixedSize()
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(p.title(reading))
+                            Text(value).fontWeight(.semibold)
+                        }
+                    }
                     Text(p.footer(reading)).foregroundStyle(label)
                 }
-                if reading.remaining != nil { Text(p.counts(reading)) }
-                if let amounts = reading.planAmounts { Text(p.plan(amounts)) }
+                if reading.remaining != nil { Text(p.counts(reading)).lineLimit(2) }
+                if let amounts = reading.planAmounts { Text(p.plan(amounts)).lineLimit(2) }
             } else {
-                Text(p.placeholder.title)
-                if let detail = p.placeholder.detail { Text(detail).foregroundStyle(label) }
+                Text(p.placeholder.title).lineLimit(2)
+                if let detail = p.placeholder.detail { Text(detail).foregroundStyle(label).lineLimit(2) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -76,12 +77,51 @@ struct QuotaTile: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func shortHeading(_ page: QuotaPage, _ p: QuotaPresentation, showIndex: Bool, label: Color, split: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 5) {
+                Text(page.source?.title ?? l10n.t(.quotaTitle)).font(SkinText.zh(15, .bold))
+                if !split, !p.subtitle.isEmpty { Text(p.subtitle).foregroundStyle(label) }
+                Spacer(minLength: 0)
+                if !split { shortStatus(page, zh: p.zh) }
+                if showIndex, page.count > 1 { Text("\(page.index + 1)/\(page.count)").foregroundStyle(label) }
+            }
+            if split {
+                HStack(spacing: 4) {
+                    if !p.subtitle.isEmpty { Text(p.subtitle).foregroundStyle(label) }
+                    shortStatus(page, zh: p.zh)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func shortStatus(_ page: QuotaPage, zh: Bool) -> some View {
+        if page.reading != nil {
+            if page.loading { Text(zh ? "刷新中" : "Refreshing") }
+            else if page.failed { Text(zh ? "旧数据" : "Stale") }
+        }
+    }
+
+    /// 周期与百分比始终成对。整行放不下时让时间独占下一行，保留完整日期和时分。
     private func shortPeriod(_ title: String, window: QuotaWindow, p: QuotaPresentation, footer: String? = nil) -> some View {
-        HStack(spacing: 5) {
-            Text(title)
-            Text(p.percent(window) + "%").fontWeight(.bold).foregroundStyle(QuotaPresentation.color(window, matrix: matrix))
-            Spacer(minLength: 0)
-            Text(footer ?? p.reset(window)).foregroundStyle(matrix ? MatrixPalette.axis : DialV2Palette.label)
+        let value = Text(p.percent(window) + "%").fontWeight(.bold)
+            .foregroundStyle(QuotaPresentation.color(window, matrix: matrix))
+        let reset = Text(footer ?? p.reset(window)).foregroundStyle(matrix ? MatrixPalette.axis : DialV2Palette.label)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 5) {
+                Text(title)
+                value
+                Spacer(minLength: 0)
+                reset
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 4) {
+                    Text(title)
+                    Spacer(minLength: 0)
+                    value.fixedSize()
+                }
+                reset
+            }
         }
     }
 }
@@ -105,7 +145,7 @@ private struct QuotaDial: View {
         GeometryReader { geo in
             let compact = isCompact(geo.size)
             VStack(spacing: compact ? 2 : spacing) {
-                header(compact: compact)
+                header(compact: compact, width: geo.size.width)
                 if let companion {
                     // 两侧各持有自己的语义与隐私设置，不能把右侧读数塞入左页的绘制上下文。
                     HStack(alignment: .top, spacing: spacing) {
@@ -209,22 +249,32 @@ private struct QuotaDial: View {
         }
     }
 
-    private func header(compact: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(zh ? "AI 额度" : "AI QUOTA").font(SkinText.zh(compact ? 13 : 17, .semibold))
-                .foregroundStyle(Theme.text)
-            if companion == nil, !p.subtitle.isEmpty, compact || (span == 1 && page.reading?.separatePeriods != nil),
-               page.reading == nil || (!page.failed && !page.loading) {
-                Text(p.subtitle).font(SkinText.zh(compact ? 12 : 14, .medium)).minimumScaleFactor(0.55)
+    private func header(compact: Bool, width: CGFloat) -> some View {
+        let small = compact || width < 210
+        let wrapped = width < 210
+        let showSubtitle = companion == nil && !p.subtitle.isEmpty
+            && (compact || (span == 1 && page.reading?.separatePeriods != nil))
+            && (page.reading == nil || (!page.failed && !page.loading))
+        let subtitle = Text(p.subtitle).font(SkinText.zh(small ? 12 : 14, .medium))
+        // 窄格把来源分组和刷新状态放在第二行，保留完整标题和页码。
+        return VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(zh ? "AI 额度" : "AI QUOTA").font(SkinText.zh(small ? 13 : 17, .semibold))
+                    .foregroundStyle(Theme.text)
+                if showSubtitle && !wrapped { subtitle }
+                Spacer(minLength: 0)
+                if companion == nil && !wrapped { refreshState }
+                if page.count > 1 {
+                    Text("\(page.index + 1)/\(page.count)").font(SkinText.caption(small ? 12 : 14)).layoutPriority(1)
+                }
             }
-            Spacer(minLength: 0)
-            if companion == nil { refreshState }
-            if page.count > 1 {
-                Text("\(page.index + 1)/\(page.count)").font(SkinText.caption(compact ? 12 : 14)).layoutPriority(1)
+            .frame(height: small ? 16 : 21)
+            if wrapped && companion == nil {
+                if showSubtitle { subtitle }
+                else { refreshState }
             }
         }
         .foregroundStyle(label)
-        .frame(height: compact ? 16 : 21)
     }
 
     private func brand(_ size: CGFloat, width: CGFloat) -> some View {
@@ -264,6 +314,7 @@ private struct QuotaDial: View {
             Text(state.title).font(SkinText.zh(compact ? 16 : 22, .semibold)).lineLimit(2).multilineTextAlignment(.center)
             if let detail = state.detail {
                 Text(detail).font(SkinText.zh(compact ? 12 : 14, .medium)).foregroundStyle(label)
+                    .lineLimit(2).multilineTextAlignment(.center)
             }
         }
     }
@@ -271,17 +322,19 @@ private struct QuotaDial: View {
     private func tone(_ window: QuotaWindow?) -> Color { QuotaPresentation.color(window, matrix: false) }
 
     private func column(_ reading: QuotaReading, calendar: Bool = false, updatedFooter: Bool = false) -> some View {
-        let extras = reading.hasMonthly && (reading.week != nil || (reading.monthTotal != nil && reading.monthCode != nil))
+        let weekRow = reading.hasMonthly && reading.week != nil
+        let codeRow = reading.monthTotal != nil && reading.monthCode != nil
+        let extraHeight: CGFloat = (weekRow ? 25 : 0) + (codeRow ? 25 : 0)
         return VStack(spacing: spacing) {
             GeometryReader { geo in
                 let w = geo.size.width, h = geo.size.height
-                let d = max(1, min(190, w * 0.80, h - (extras ? 46 : 21)))
+                let d = max(1, min(190, w * 0.80, h - 21 - extraHeight))
                 graphic(reading, d, calendar: calendar)
                     .frame(width: w, height: h)
-                    .offset(y: extras ? -12 : 0)
+                    .offset(y: -extraHeight / 2)
                     .overlay(alignment: .bottom) {
                         VStack(spacing: 3) {
-                            details(reading)
+                            details(reading, brief: w < 210)
                             Text(p.title(reading)).font(SkinText.zh(14, .medium))
                         }.foregroundStyle(label)
                     }
@@ -320,11 +373,11 @@ private struct QuotaDial: View {
     }
 
     private func detail(_ name: String, _ window: QuotaWindow, showReset: Bool, brief: Bool) -> some View {
-        HStack(spacing: 4) {
-            Text(name)
-            Text(p.percent(window) + "%").foregroundStyle(tone(window)).fontWeight(.semibold)
-            if showReset { Text("· " + p.reset(window, brief: brief)) }
-        }.font(SkinText.zh(brief ? 12 : 13, .medium)).monospacedDigit().foregroundStyle(label)
+        // 名称、数值和时间一起缩放，避免 HStack 先挤掉日期末尾的分钟。
+        let value = Text(p.percent(window) + "%").foregroundColor(tone(window)).fontWeight(.semibold)
+        let reset = showReset ? " · " + p.reset(window, brief: brief) : ""
+        return Text("\(name) \(value)\(reset)")
+            .font(SkinText.zh(brief ? 12 : 13, .medium)).monospacedDigit().foregroundStyle(label)
     }
 
     private func mini(_ reading: QuotaReading, calendar: Bool) -> some View {
@@ -371,7 +424,8 @@ private struct QuotaDial: View {
             HStack(spacing: 4) {
                 Text(p.title(reading))
                 if let money = reading.money {
-                    Text(page.preferences.hideMoney ? "••••" : p.amount(money.total) + " " + money.currency).foregroundStyle(Theme.text)
+                    Text(page.preferences.hideMoney ? "••••" : p.amount(money.total) + " " + money.currency)
+                        .foregroundStyle(Theme.text).layoutPriority(1)
                 } else if let window = reading.primaryWindow {
                     Text(p.percent(window) + "%").foregroundStyle(tone(window)).bold()
                 }

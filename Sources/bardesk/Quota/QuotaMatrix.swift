@@ -80,7 +80,8 @@ private struct QuotaMatrixSingle: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let layout = QuotaMatrixLayout(size: geometry.size, unit: unit, regular: regular, inset: !paired, tagHeader: paired)
+            let layout = QuotaMatrixLayout(size: geometry.size, unit: unit, regular: regular, inset: !paired, tagHeader: paired,
+                                           hasSubtitle: !presentation.subtitle.isEmpty && !page.loading && !page.failed)
             VStack(alignment: .leading, spacing: layout.gap) {
                 if paired { localHeader(layout) }
                 else { header(layout) }
@@ -134,6 +135,7 @@ private struct QuotaMatrixSingle: View {
             } else {
                 Rectangle().fill(neutral ? label : QuotaPresentation.color(weakest, matrix: true)).frame(height: 2)
             }
+            let wrap = layout.wrapSubtitle
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(zh ? "AI 额度" : "AI QUOTA")
                     .font(SkinText.zh(layout.headerSize, .bold))
@@ -144,7 +146,7 @@ private struct QuotaMatrixSingle: View {
                     Text(page.retryAt == nil ? (zh ? "旧数据" : "Stale") : (zh ? "旧数据 · 自动重试" : "Stale · auto retry"))
                         .foregroundStyle(label)
                         .help(updated(page.reading?.fetchedAt))
-                } else if !presentation.subtitle.isEmpty {
+                } else if !wrap && !presentation.subtitle.isEmpty {
                     Text(presentation.subtitle).foregroundStyle(label).minimumScaleFactor(0.54).help(presentation.subtitle)
                 }
                 Spacer(minLength: 2)
@@ -156,6 +158,9 @@ private struct QuotaMatrixSingle: View {
                 }
             }
             .font(SkinText.zh(layout.captionSize, .medium))
+            if wrap {
+                Text(presentation.subtitle).font(SkinText.zh(layout.captionSize, .medium)).foregroundStyle(label)
+            }
         }
     }
 
@@ -302,16 +307,28 @@ private struct QuotaMatrixSingle: View {
 
     private func strip(_ row: QuotaMatrixPeriod, layout: QuotaMatrixLayout) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(row.shortName).font(SkinText.zh(layout.captionSize, .medium))
-                Text(presentation.percent(row.window) + "%")
-                    .font(SkinText.zh(layout.captionSize + 2, .bold))
-                    .foregroundStyle(color(row.window))
-                    .fixedSize()
-                Spacer(minLength: 1)
-                Text(presentation.reset(row.window, brief: true))
-                    .font(SkinText.zh(layout.captionSize, .medium))
-                    .foregroundStyle(label)
+            let title = Text(row.shortName).font(SkinText.zh(layout.captionSize, .medium))
+            let percent = Text(presentation.percent(row.window) + "%")
+                .font(SkinText.zh(layout.captionSize + 2, .bold))
+                .foregroundStyle(color(row.window))
+            let time = Text(presentation.reset(row.window, brief: true))
+                .font(SkinText.zh(layout.captionSize, .medium))
+                .foregroundStyle(label)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    title
+                    percent
+                    Spacer(minLength: 1)
+                    time
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        title
+                        Spacer(minLength: 1)
+                        percent.fixedSize()
+                    }
+                    time
+                }
             }
             QuotaMatrixBlocks(percent: row.window.percent, color: color(row.window), rows: 1)
                 .frame(height: 12)
@@ -319,12 +336,19 @@ private struct QuotaMatrixSingle: View {
     }
 
     private func rowLabel(_ title: String, _ detail: String, layout: QuotaMatrixLayout) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(title).font(SkinText.zh(layout.captionSize, .semibold)).layoutPriority(1)
-            Spacer(minLength: 1)
-            if !detail.isEmpty {
-                Text(detail).font(SkinText.zh(layout.captionSize, .medium)).monospacedDigit().foregroundStyle(label)
+        let name = Text(title).font(SkinText.zh(layout.captionSize, .semibold))
+        let note = Text(detail).font(SkinText.zh(layout.captionSize, .medium)).monospacedDigit().foregroundStyle(label)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                name
+                Spacer(minLength: 1)
+                if !detail.isEmpty { note }
             }
+            VStack(alignment: .leading, spacing: 1) {
+                name
+                if !detail.isEmpty { note.lineLimit(2) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minHeight: layout.captionSize * 1.2)
     }
@@ -631,8 +655,9 @@ private struct QuotaMatrixLayout {
     let stageHeight: CGFloat
     let contentHeight: CGFloat
     let compact: Bool
+    let wrapSubtitle: Bool
 
-    init(size: CGSize, unit: CGFloat, regular: Bool, inset: Bool = true, tagHeader: Bool = false) {
+    init(size: CGSize, unit: CGFloat, regular: Bool, inset: Bool = true, tagHeader: Bool = false, hasSubtitle: Bool = false) {
         padding = inset ? min(unit * (regular ? 1.05 : 1.1), max(6, size.width * 0.09)) : 0
         width = max(1, size.width - 2 * padding)
         gap = max(3, min(unit * (regular ? 0.42 : 0.52), size.height * 0.028))
@@ -642,8 +667,10 @@ private struct QuotaMatrixLayout {
         nameSize = max(18, min(30, width * 0.14))
         numberSize = max(24, min(unit * (regular ? 2.65 : 3.45), size.height * 0.21))
         readoutHeight = numberSize * 1.12
-        footerHeight = captionSize * 2.35
+        footerHeight = ceil(captionSize * 2.6)
+        wrapSubtitle = !tagHeader && hasSubtitle && width < 180
         let headerHeight = tagHeader ? captionSize * 1.2 : 2 + headerGap + headerSize * 1.2
+            + (wrapSubtitle ? headerGap + ceil(captionSize * 1.3) : 0)
         contentHeight = max(1, size.height - headerHeight - gap)
         stageHeight = max(20, contentHeight - readoutHeight - footerHeight - 2 * gap)
         compact = width < 125 || size.height < 225
