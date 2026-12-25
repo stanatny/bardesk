@@ -39,23 +39,28 @@ struct AlphaChannelPolicyTests {
         #expect(update.version == "0.2.6")
     }
 
-    @Test("已装 Alpha 且没有偏好时保留原行为，主动关闭后只可升到更高正式版")
-    func alphaOptOut() {
-        let current = SemVer("0.2.5-alpha.1")!
-        let releases = [release("0.2.4", alpha: false), release("0.2.6-alpha.1", alpha: true)]
-        guard case .available(let nextAlpha) = ReleaseSelection.select(releases: releases, current: current) else {
-            Issue.record("Expected a newer Alpha update by default")
-            return
+    @Test("Alpha 安装未明确勾选时忽略更新的 Alpha，仍可升级同核心或更高的正式版")
+    func alphaRequiresOptIn() {
+        let current = SemVer("0.2.6-alpha.6")!
+        let releases = [release("0.2.5", alpha: false), release("0.2.6-alpha.7", alpha: true),
+                        release("0.2.8-alpha.1", alpha: true)]
+        #expect(ReleaseSelection.select(releases: releases, current: current) == .upToDate)
+        let preferences: [Bool?] = [nil, false, true]
+        for preference in preferences {
+            let onlyAlpha = ReleaseSelection.select(releases: releases, current: current, includeAlpha: preference)
+            if preference == true {
+                guard case .available(let next) = onlyAlpha else { Issue.record("Missing Alpha"); return }
+                #expect(next.version == "0.2.8-alpha.1")
+            } else {
+                #expect(onlyAlpha == .upToDate)
+            }
+            for stable in ["0.2.6", "0.2.7"] {
+                guard case .available(let update) = ReleaseSelection.select(
+                    releases: releases + [release(stable, alpha: false)], current: current, includeAlpha: preference
+                ) else { Issue.record("Missing update"); return }
+                #expect(update.version == (preference == true ? "0.2.8-alpha.1" : stable))
+            }
         }
-        #expect(nextAlpha.version == "0.2.6-alpha.1")
-        #expect(ReleaseSelection.select(releases: releases, current: current, includeAlpha: false) == .upToDate)
-        guard case .available(let update) = ReleaseSelection.select(
-            releases: releases + [release("0.2.5", alpha: false)], current: current, includeAlpha: false
-        ) else {
-            Issue.record("Expected a stable update")
-            return
-        }
-        #expect(update.version == "0.2.5")
     }
 
     @Test("允许 Alpha 仍排除旧版、草稿、错误标记及其他预发布类型")

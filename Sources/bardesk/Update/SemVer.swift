@@ -137,16 +137,16 @@ enum UpdateChannel: Equatable {
 }
 
 enum VersionPolicy {
-    /// 正式版始终可选。未设置偏好时，仅已安装 Alpha 的用户继续接收 Alpha。
+    /// 正式版始终可选。任何安装版本都只有明确勾选后才接收 Alpha。
     /// 允许 Alpha 也不放宽草稿、预发布类型或 GitHub 标记校验。
     static func shouldOffer(
         tag: String, draft: Bool, prerelease: Bool, current: SemVer?, includeAlpha: Bool? = nil
     ) -> Bool {
         guard !draft, let current, let offered = SemVer(tag),
-              let currentChannel = UpdateChannel(version: current),
+              UpdateChannel(version: current) != nil,
               let offeredChannel = UpdateChannel(version: offered),
               prerelease == (offeredChannel == .alpha),
-              offeredChannel == .stable || (includeAlpha ?? (currentChannel == .alpha)) else { return false }
+              offeredChannel == .stable || includeAlpha == true else { return false }
         return offered > current
     }
 }

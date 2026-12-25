@@ -51,7 +51,7 @@ struct UpdateWindowView: View {
 
     private var installPrompt: String {
         if promotesAlphaToStable {
-            return l10n.t(updater.alphaPreference == true ? .updateKeepAlphaPrompt : .updateInstallStablePrompt)
+            return l10n.t(updater.includeAlphaUpdates ? .updateKeepAlphaPrompt : .updateInstallStablePrompt)
         }
         if let version = updater.displayedUpdate.flatMap({ SemVer($0.version) }), version.isPreRelease {
             return l10n.t(.updateInstallAlphaPrompt)

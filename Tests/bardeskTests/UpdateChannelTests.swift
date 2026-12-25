@@ -12,8 +12,8 @@ struct UpdateChannelTests {
         return ReleaseInfo(tagName: tag, draft: draft, prerelease: prerelease, body: "Notes for \(tag)", assets: paired ? [archive, checksum] : [archive])
     }
 
-    private func selectedUpdate(_ releases: [ReleaseInfo], current: SemVer) -> AvailableUpdate? {
-        if case .available(let update) = ReleaseSelection.select(releases: releases, current: current) { return update }
+    private func selectedUpdate(_ releases: [ReleaseInfo], current: SemVer, includeAlpha: Bool = false) -> AvailableUpdate? {
+        if case .available(let update) = ReleaseSelection.select(releases: releases, current: current, includeAlpha: includeAlpha) { return update }
         return nil
     }
 
@@ -40,7 +40,7 @@ struct UpdateChannelTests {
         ]
         let current = SemVer("0.2.0-alpha.1")!
         for catalogue in [releases, Array(releases.reversed())] {
-            guard case .available(let update) = ReleaseSelection.select(releases: catalogue, current: current) else {
+            guard case .available(let update) = ReleaseSelection.select(releases: catalogue, current: current, includeAlpha: true) else {
                 Issue.record("Expected a newer Alpha update")
                 return
             }
@@ -69,9 +69,9 @@ struct UpdateChannelTests {
         let current = SemVer("0.2.1-alpha.3")!
         #expect(ReleaseSelection.select(releases: [release("v0.2.0", prerelease: false)], current: current) == .upToDate)
         let releases = [release("v0.2.1", prerelease: false), release("v0.3.0-alpha.1", prerelease: true)]
-        let update = try #require(selectedUpdate(releases, current: current))
+        let update = try #require(selectedUpdate(releases, current: current, includeAlpha: true))
         #expect(update.version == "0.3.0-alpha.1")
-        let stable = try #require(selectedUpdate(releases + [release("v0.3.0", prerelease: false)], current: current))
+        let stable = try #require(selectedUpdate(releases + [release("v0.3.0", prerelease: false)], current: current, includeAlpha: true))
         #expect(stable.version == "0.3.0")
     }
 
@@ -82,7 +82,7 @@ struct UpdateChannelTests {
                         release("v0.3.0", prerelease: true),
                         release("v0.3.0-alpha.1", prerelease: false),
                         release("v0.3.0-beta.1", prerelease: true)] {
-            #expect(ReleaseSelection.select(releases: [invalid], current: current) == .upToDate)
+            #expect(ReleaseSelection.select(releases: [invalid], current: current, includeAlpha: true) == .upToDate)
         }
     }
 
@@ -106,12 +106,12 @@ struct UpdateChannelTests {
     @Test("空列表、同版与旧版本不提示更新，其他通道不影响最新状态")
     func noNewerVersion() {
         let alpha = SemVer("0.2.0-alpha.10")!
-        #expect(ReleaseSelection.select(releases: [], current: alpha) == .upToDate)
+        #expect(ReleaseSelection.select(releases: [], current: alpha, includeAlpha: true) == .upToDate)
         #expect(ReleaseSelection.select(releases: [
             release("v0.2.0-alpha.10", prerelease: true),
             release("v0.2.0-alpha.9", prerelease: true),
             release("v0.1.9", prerelease: false),
-        ], current: alpha) == .upToDate)
+        ], current: alpha, includeAlpha: true) == .upToDate)
         #expect(ReleaseSelection.select(releases: [
             release("v0.2.0", prerelease: false),
             release("v0.1.9", prerelease: false),
@@ -124,7 +124,7 @@ struct UpdateChannelTests {
         #expect(ReleaseSelection.select(releases: [
             release("v0.2.0-alpha.2", prerelease: true),
             release("v0.2.0-alpha.3", prerelease: true, paired: false),
-        ], current: SemVer("0.2.0-alpha.1")!) == .missingAssets(version: "0.2.0-alpha.3"))
+        ], current: SemVer("0.2.0-alpha.1")!, includeAlpha: true) == .missingAssets(version: "0.2.0-alpha.3"))
         #expect(ReleaseSelection.select(releases: [
             release("v0.2.1-alpha.4", prerelease: true),
             release("v0.2.1", prerelease: false, paired: false),

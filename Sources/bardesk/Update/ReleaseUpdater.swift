@@ -61,10 +61,10 @@ final class ReleaseUpdater: NSObject, ObservableObject {
 
     private static let alphaKey = "app.includeAlphaUpdates"
     private let defaults: UserDefaults?
-    // 未操作过的 Alpha 安装延续原来的更新方式，切回正式版时仍默认关闭。
+    // 只有明确保存的勾选才接收 Alpha，当前安装版本不代表用户选择。
     @Published private(set) var alphaPreference: Bool?
     var includeAlphaUpdates: Bool {
-        alphaPreference ?? (currentVersion.flatMap(UpdateChannel.init(version:)) == .alpha)
+        alphaPreference == true
     }
 
     @Published private(set) var state: UpdateState = .idle

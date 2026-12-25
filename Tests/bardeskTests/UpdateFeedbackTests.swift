@@ -144,7 +144,7 @@ struct UpdateCheckFlowTests {
                            })
     }
 
-    @Test("正式版默认关闭，显式偏好跨启动与版本保留，不改变自动检查设置")
+    @Test("正式版和 Alpha 默认关闭，显式偏好跨启动与版本保留，不改变自动检查设置")
     func alphaPreferencePersists() throws {
         let name = "bardesk.tests.alpha.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
@@ -158,7 +158,7 @@ struct UpdateCheckFlowTests {
         }
         let stable = launch("0.2.4")
         #expect(!stable.includeAlphaUpdates)
-        #expect(launch("0.2.5-alpha.1").includeAlphaUpdates)
+        #expect(!launch("0.2.5-alpha.1").includeAlphaUpdates)
         #expect(launch("0.2.5").alphaPreference == nil)
         stable.setIncludeAlphaUpdates(true)
         #expect(stable.state == .idle)
@@ -169,6 +169,28 @@ struct UpdateCheckFlowTests {
         #expect(!launch("0.2.5-alpha.1").includeAlphaUpdates)
         #expect(launch("0.2.5").alphaPreference == false)
         #expect(!defaults.bool(forKey: "app.autoCheckUpdates"))
+    }
+
+    @Test("Alpha 手动和自动检查时只有勾选后才提示 Alpha，取消时立即恢复正式版",
+          arguments: [false, true], [false, true])
+    func alphaOptInCheck(manual: Bool, useFallback: Bool) async throws {
+        let fallback = URL(string: "https://example.invalid/feed")!
+        let releases = [release("0.2.8-alpha.1"), release("0.2.6"), release("0.2.7")]
+        var calls: [URL] = []
+        let updater = ReleaseUpdater(apiURL: url, currentVersion: SemVer("0.2.6-alpha.6"),
+                                     fallbackURL: fallback, releaseLoader: { page in
+            calls.append(page)
+            if useFallback && page != fallback { throw URLError(.badServerResponse) }
+            return releases
+        }, canInstall: { true })
+        if manual { updater.checkNow() } else { updater.checkAutomatically() }
+        try await finished(updater)
+        #expect(updater.displayedUpdate?.version == "0.2.7")
+        updater.setIncludeAlphaUpdates(true)
+        #expect(updater.displayedUpdate?.version == "0.2.8-alpha.1")
+        updater.setIncludeAlphaUpdates(false)
+        #expect(updater.displayedUpdate?.version == "0.2.7")
+        #expect(calls == (useFallback ? [url, fallback] : [url]))
     }
 
     @Test("正式版切换偏好后立即换候选，主目录失败时复用同一次备用目录结果")

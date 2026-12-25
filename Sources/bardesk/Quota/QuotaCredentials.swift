@@ -8,7 +8,11 @@ enum QuotaCredentials {
     }
 
     static func query(_ source: QuotaSource, verifying: Bool) async throws -> QuotaReading {
-        guard case .reading(let result) = try await send(verifying ? .verify : .refresh, source),
+        let reply = try await QuotaAuthorization.shared.read(source, verifying: verifying) { action in
+            try await exchange(action, source)
+        }
+        if case .failure(let issue) = reply { throw issue }
+        guard case .reading(let result) = reply,
               result.source == source else { throw QuotaIssue.invalidResponse }
         return result
     }
@@ -22,6 +26,13 @@ enum QuotaCredentials {
     }
 
     private static func send(_ action: QuotaWire.Request.Action, _ source: QuotaSource) async throws -> QuotaWire.Reply {
+        let result = try await exchange(action, source)
+        if case .failure(let issue) = result { throw issue }
+        return result
+    }
+
+    // 传输、验签和协议失败一律抛出，不能据此请求用户授权。
+    private static func exchange(_ action: QuotaWire.Request.Action, _ source: QuotaSource) async throws -> QuotaWire.Reply {
         guard source.needsKey else { throw QuotaIssue.unsupported }
         try Task.checkCancellation()
         let request = QuotaWire.Request(source: source, action: action)
@@ -51,7 +62,6 @@ enum QuotaCredentials {
             else { throw QuotaIssue.keychain }
             result = decoded
         }
-        if case .failure(let issue) = result { throw issue }
         return result
     }
 
@@ -69,5 +79,48 @@ enum QuotaCredentials {
             }
             invoke(service) { continuation.resume(returning: $0) }
         }
+    }
+}
+
+/// 迁移旧条目时，静默读取可能被钥匙串拒绝。每个来源对同一查询组件只主动申请一次。
+@MainActor
+final class QuotaAuthorization {
+    typealias Exchange = @MainActor (QuotaWire.Request.Action) async throws -> QuotaWire.Reply
+    static let shared = QuotaAuthorization(
+        defaults: BardeskDefaults.standard,
+        service: try? QuotaWire.fingerprint(Bundle.main.infoDictionary?["BardeskQuotaServiceHash"])
+    )
+
+    private let defaults: UserDefaults
+    private let service: String?
+    private var pending: [QuotaSource: Task<QuotaWire.Reply, Error>] = [:]
+
+    init(defaults: UserDefaults, service: String?) {
+        self.defaults = defaults
+        self.service = service
+    }
+
+    func read(_ source: QuotaSource, verifying: Bool, exchange: @escaping Exchange) async throws -> QuotaWire.Reply {
+        guard source.needsKey else { throw QuotaIssue.unsupported }
+        try Task.checkCancellation()
+        if let task = pending[source] { return try await task.value }
+        let key = "quota.authorizationAttempt." + source.rawValue
+        if !verifying {
+            let reply = try await exchange(.refresh)
+            // 仅接受通过双向签名校验的组件返回的钥匙串错误。未配置、网络错误等不弹窗。
+            guard case .failure(.keychain) = reply, let service else { return reply }
+            if let task = pending[source] { return try await task.value }
+            guard defaults.string(forKey: key) != service else { return reply }
+            try Task.checkCancellation()
+        }
+
+        // 多屏共用同一次授权和读数。不同来源的系统交互由组件内的钥匙串锁串行执行。
+        // 偏好只记录组件标识。即使拒绝也不反复打扰，设置内仍可主动重试。
+        let task = Task { @MainActor in try await exchange(.verify) }
+        pending[source] = task
+        defer { pending[source] = nil }
+        let reply = try await task.value
+        if let service { defaults.set(service, forKey: key) }
+        return reply
     }
 }

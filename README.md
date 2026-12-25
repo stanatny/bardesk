@@ -110,7 +110,7 @@ This allows this downloaded app to run. Apple describes the [Open Anyway procedu
 
 Use **Check for update** in v0.2.4 or a v0.2.4 Alpha build to install v0.2.5.
 
-To try new features early, turn on **Include Alpha releases** in **Settings → General → Software Update** or in the update window. Stable installations leave it off by default. When enabled, bardesk offers the newest eligible stable or Alpha build. You still confirm each download and installation. Turn the option off to wait for a newer stable release without downgrading. Your choice persists across restarts and upgrades.
+To try new features early, turn on **Include Alpha releases** in **Settings → General → Software Update** or in the update window. Starting with v0.2.6-alpha.6, this option defaults to off even if you already run an Alpha. An explicit choice from an earlier version is preserved. When enabled, bardesk offers the newest eligible stable or Alpha build. You still confirm each download and installation. Turn the option off to wait for a newer stable release without downgrading. Your choice persists across restarts and upgrades.
 
 1. Click the menu-bar icon and choose **Check for update**.
 2. The window shows checking, up to date, an error, or a newer version with its release notes.
