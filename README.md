@@ -45,7 +45,7 @@ The purple trend tracks the last 30 seconds of system power, with the newest rea
 
 Open **Settings → Widget Layout**, click **Configure…** beside **AI Quotas**, then **Select sources…**. Track remaining limits and reset times for subscriptions such as Codex and Kimi Code, or check balances for services such as DeepSeek. Connect your account or verify your key, then choose **Save and enable**. Some services only offer a link to their usage page.
 
-One cell shows one source per page. Two cells pair sources in your chosen order. A single source across two cells can show two periods or, for one period with a known reset time, a countdown. Pages advance every 15 seconds by default. Click the widget to advance immediately. Paging uses cached readings, which refresh every 15 minutes by default. Both intervals are adjustable.
+One cell shows one source per page. Two cells pair sources in your chosen order. A single source across two cells can show two periods or, for one period with a known reset time, a countdown. Pages advance every 15 seconds by default. Click the left half of the widget for the previous page or the right half for the next. Pages wrap in both directions. Paging uses cached readings, which refresh every 15 minutes by default. Both intervals are adjustable.
 
 Verified keys are saved in the macOS Keychain. You can hide amounts on each display. See the [AI Quotas setup guide](docs/AI额度表盘.md) (Chinese).
 

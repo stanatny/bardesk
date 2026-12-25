@@ -84,9 +84,9 @@ struct QuotaHost: View {
         .frame(maxHeight: contentMaxHeight)
         .frame(maxHeight: .infinity)
         .overlay {
-            // 命中整格，包括矩阵皮肤的上下留白。转场中的两面共用这个按钮。
+            // 按整块组件平分热区，覆盖双格与上下留白。转场中的两面共用同一组按钮。
             if clickEnabled && request.canAdvance {
-                QuotaNextButton { store.turn(1) }
+                QuotaPageControls { store.turn($0) }
             }
         }
         .onChange(of: request, initial: true) { _, next in store.configure(next) }
@@ -101,16 +101,29 @@ struct QuotaHost: View {
     }
 }
 
+struct QuotaPageControls: View {
+    let turn: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            QuotaPageButton(direction: .backward, turn: turn)
+            QuotaPageButton(direction: .forward, turn: turn)
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
 /// 原生按钮处理按下和释放，浮屏未获得焦点时第一次点击也能翻页。
-private struct QuotaNextButton: NSViewRepresentable {
+private struct QuotaPageButton: NSViewRepresentable {
     @Environment(\.l10n) private var l10n
-    let advance: () -> Void
+    let direction: QuotaTurnDirection
+    let turn: (Int) -> Void
 
     final class Button: NSButton {
-        var advance: (() -> Void)?
+        var onPress: (() -> Void)?
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
-        @objc func nextPage() { advance?() }
+        @objc func turnPage() { onPress?() }
     }
 
     func makeNSView(context: Context) -> Button {
@@ -119,13 +132,16 @@ private struct QuotaNextButton: NSViewRepresentable {
         button.isTransparent = true
         button.title = ""
         button.target = button
-        button.action = #selector(Button.nextPage)
+        button.action = #selector(Button.turnPage)
         return button
     }
 
     func updateNSView(_ button: Button, context: Context) {
-        button.advance = advance
-        let label = l10n.lang == .zhHans ? "查看下一页 AI 额度" : "Show next AI quota page"
+        let previous = direction == .backward
+        button.onPress = { turn(previous ? -1 : 1) }
+        let label = l10n.lang == .zhHans
+            ? (previous ? "查看上一页 AI 额度" : "查看下一页 AI 额度")
+            : (previous ? "Show previous AI quota page" : "Show next AI quota page")
         button.setAccessibilityLabel(label)
         button.toolTip = label
     }

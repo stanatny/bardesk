@@ -336,8 +336,8 @@ struct QuotaSettings: View {
                     Text(zh ? "\(value) 分钟" : (value == 1 ? "1 minute" : "\(value) minutes")).tag(value)
                 }
             }
-            Text(zh ? "点击表盘或自动翻页只切换已有读数。需要最新额度时，可点「立即刷新」。"
-                    : "Clicking the dial or auto-paging uses cached readings. Choose Refresh Now to check sooner.")
+            Text(zh ? "点击组件左半边看上一页，右半边看下一页。翻页使用缓存，获取最新额度请点「立即刷新」。"
+                    : "Click the left half to go back or the right half to go forward. Paging uses cached data. Choose Refresh Now to update it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Toggle(zh ? "在本屏隐藏金额" : "Hide amounts on this display", isOn: $draft.preferences.hideMoney)

@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Testing
 @testable import bardesk
 
@@ -234,6 +234,42 @@ struct QuotaStoreTests {
             #expect(first.page(for: a).source == source)
             #expect(second.page(for: b).source == .codex)
         }
+    }
+
+    @Test("单格和双格的按钮平分组件，左右点击反向循环，双格一次翻整页", arguments: [1, 2])
+    func clickHalves(span: Int) throws {
+        let sources: [QuotaSource] = [.codex, .kimi, .claude, .antigravity, .deepseek]
+        let prefs = QuotaPreferences(sources: sources, rotationSeconds: 0)
+        let request = QuotaStore.Request(context: .init(display: 1, preferences: prefs), active: true, span: span)
+        let store = QuotaStore(canRead: { false })
+        store.configure(request)
+        defer { store.pause() }
+
+        let width: CGFloat = span == 1 ? 224 : 460
+        let host = NSHostingView(rootView: QuotaPageControls { store.turn($0) }
+            .environment(\.l10n, L10nTable(lang: .zhHans))
+            .frame(width: width, height: 180))
+        // 让 AppKit 生成实际按钮及命中区域，不把测试窗口显示在桌面。
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: 180),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        let left = try #require(host.hitTest(CGPoint(x: width / 2 - 1, y: 1)) as? NSButton)
+        let right = try #require(host.hitTest(CGPoint(x: width / 2 + 1, y: 179)) as? NSButton)
+        #expect(left !== right)
+        #expect(left.toolTip == "查看上一页 AI 额度")
+        #expect(right.toolTip == "查看下一页 AI 额度")
+        #expect(left.acceptsFirstMouse(for: nil) && right.acceptsFirstMouse(for: nil))
+        left.performClick(nil)
+        #expect(store.direction == .backward)
+        #expect(store.spread(for: request).sources == [.deepseek])
+        right.performClick(nil)
+        #expect(store.direction == .forward)
+        #expect(store.spread(for: request).sources == Array(sources.prefix(span)))
+        right.performClick(nil)
+        #expect(store.spread(for: request).sources == Array(sources.dropFirst(span).prefix(span)))
     }
 
     @Test("手动翻页也有过渡，隐藏、节能、减弱动态效果或单页时不动画")
