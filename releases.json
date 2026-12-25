@@ -28,30 +28,30 @@
     ]
   },
   {
-    "tag_name": "v0.2.6-alpha.4",
+    "tag_name": "v0.2.6-alpha.5",
     "draft": false,
     "prerelease": true,
-    "body": "**Already on v0.2.6-alpha.3?** Keep “Include Alpha releases” enabled, check for updates and install from bardesk. This release uses the same signing certificate.\n\n- Click the left half of AI Quotas for the previous page and the right half for the next. Both directions wrap around. On a two-cell widget each click turns the whole page.\n- Paging uses cached data. You can still turn pages with auto-paging off. Unlock the dashboard to drag it without turning pages.\n\n**Moving from v0.2.5 or v0.2.6-alpha.2 and earlier?** The old updater cannot accept the new signing identity. Quit bardesk, download the DMG, replace bardesk in Applications and open the installed copy. Keep your settings and keys. macOS may ask for access again when switching identities.\n\nRequires Apple Silicon and macOS 14 or later. This build is self-signed and has not been notarized by Apple.\n",
+    "body": "**Upgrading from Alpha.3 or Alpha.4?** Keep “Include Alpha releases” enabled and use Check for Updates. If you use v0.2.5 or v0.2.6-alpha.2 or earlier, quit bardesk and replace the app in Applications using the DMG. The older updater cannot accept the current signing identity.\n\n**This is the first release with a separate Keychain helper for AI Quotas.** Your saved API keys stay in Keychain. If a source needs permission, open its settings, leave the key field blank and click **Test connection**. When macOS asks about the expected item, choose **Always Allow** to remember access for bardeskQuota. You may need to do this once per saved key.\n\n- Background refresh now waits for you to authorize a key in Settings instead of interrupting you with a prompt.\n- Ordinary app updates will keep the same helper. If the helper itself changes, macOS may request access again. Sign-ins managed by external CLIs such as Codex are unchanged.\n\nRequires Apple Silicon and macOS 14 or later. This build is self-signed and has not been notarized by Apple.\n",
     "assets": [
       {
-        "name": "bardesk-0.2.6-alpha.4-macOS-arm64.dmg",
-        "size": 29037056,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.4/bardesk-0.2.6-alpha.4-macOS-arm64.dmg"
+        "name": "bardesk-0.2.6-alpha.5-macOS-arm64.dmg",
+        "size": 29223424,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.5/bardesk-0.2.6-alpha.5-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.6-alpha.4-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.6-alpha.5-macOS-arm64.dmg.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.4/bardesk-0.2.6-alpha.4-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.5/bardesk-0.2.6-alpha.5-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.6-alpha.4-macOS-arm64.zip",
-        "size": 27366947,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.4/bardesk-0.2.6-alpha.4-macOS-arm64.zip"
+        "name": "bardesk-0.2.6-alpha.5-macOS-arm64.zip",
+        "size": 27555983,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.5/bardesk-0.2.6-alpha.5-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.6-alpha.4-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.6-alpha.5-macOS-arm64.zip.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.4/bardesk-0.2.6-alpha.4-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6-alpha.5/bardesk-0.2.6-alpha.5-macOS-arm64.zip.sha256"
       }
     ]
   }
