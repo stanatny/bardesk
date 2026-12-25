@@ -90,6 +90,15 @@ D-049 最初要求同源码双包；D-050 改为第二包包含组件合并；�
 - runner 上的 `pip3` 是受管环境（PEP 668），`pip3 install` 会失败；`uvx` 也不是预装的，必须先 `astral-sh/setup-uv@v5`。
 - GitHub 提示 macOS arm64 runner 可能排队较久，正常。
 
+### 4.1 保留额度查询组件的身份
+
+从 v0.2.6-alpha.5 的候选包开始，`scripts/release-app.sh` 调用 `scripts/make-app.sh --release`。单独运行后者只会组装待签名副本。开发构建保留本进程的存取方式，带有 `BardeskDevelopmentBuild` 标记的包不得发行。
+
+- 主程序的发行证书沿用 D-097。内嵌的 `bardeskQuota` 是独立、启用强化运行时的本地签名 XPC 服务。固定证书签署的主程序绑定服务的确切 CDHash，服务要求调用者同时匹配主程序标识和发行证书。只对外层应用签发，禁止递归重签服务。
+- 普通升级保留 `packaging/quota-service.cdhash` 对应的服务。默认从固定输入编译并核对哈希。也可把 `BARDESK_QUOTA_SERVICE` 指向已验收包中 `Contents/XPCServices/com.stanatny.bardesk.QuotaService.xpc` 的绝对路径，脚本会在复制前后校验。检查协议、数据源和安全修复是否要求新版服务，不用旧组件掩盖源码差异。
+- 如需更改组件，先运行 `python3 -B scripts/quota_service.py --candidate`，核对产物与变更。首列默认为首次启用的版本；后续按新组件实际启用版本和新 CDHash 追加记录，保留历史行。不得只为消除构建失败就更换指纹。复核 ZIP 与 DMG 的组件指纹、客户端证书约束和严格签名。用两版主程序和隔离钥匙串验证读写、静默拒绝及错误签名被拒。
+- 首次切换到独立组件或组件本身变化时，旧条目可能需要逐项在设置里留空点击「测试连接」，再由用户确认系统授权。不得删除重建旧条目、放宽钥匙串权限或把失败的请求转给主程序读取。外部 CLI 的登录由各客户端管理。
+
 ## 5. 签名与用户安装
 
 不发 Developer ID、不公证（需要 Apple Developer Program，当前不做）。用户首次启动被拦截时，先打开应用一次，再走 **系统设置 → 隐私与安全性 → 仍要打开** 并确认打开；这是该应用的 Gatekeeper 例外，见 [Apple 官方说明](https://support.apple.com/en-us/102445)。README 的安装步骤必须与此一致。调研全文见 [distribution.md](distribution.md)。

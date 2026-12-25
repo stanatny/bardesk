@@ -21,7 +21,7 @@ if [[ ${1:-} != --reuse ]]; then
     echo 'Provide a trusted local signer via BARDESK_RELEASE_SIGNER. No ad-hoc fallback.' >&2
     exit 1
   fi
-  ./scripts/make-app.sh >/dev/null
+  ./scripts/make-app.sh --release >/dev/null
   "$signer" "$app"
 fi
 mkdir -p .local

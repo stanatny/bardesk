@@ -1,9 +1,7 @@
 import Foundation
 
 /// 按连接方式分组。只负责列出可连接来源，不读任何客户端或钥匙串。
-enum QuotaCategory: CaseIterable {
-    case account, plan, balance, metered
-
+extension QuotaCategory {
     func label(_ zh: Bool) -> String {
         switch self {
         case .account: return zh ? "账号与本机工具" : "Accounts and local tools"
@@ -19,39 +17,12 @@ extension QuotaSource {
     var isArk: Bool { self == .arkCoding || self == .arkAgent }
     var isTrae: Bool { self == .traeX }
 
-    var category: QuotaCategory {
-        switch self {
-        case .codex, .kimi, .claude, .antigravity, .antigravityClaude, .copilot,
-             .arkCoding, .arkAgent, .tencent, .tencentHY, .traeX: return .account
-        case .zhipu, .zai, .minimax, .minimaxGlobal, .mimoPlan: return .plan
-        case .deepseek, .moonshot, .moonshotGlobal, .mimo, .vercel, .openrouterBudget: return .balance
-        case .tavily, .elevenlabs, .openrouter, .huggingface: return .metered
-        }
-    }
-
     func countUnit(_ zh: Bool) -> String {
         switch self {
         case .huggingface: return zh ? "秒" : "Seconds"
         case .openrouter: return zh ? "请求次数" : "Requests"
         case .elevenlabs: return zh ? "字符" : "Characters"
         default: return zh ? "积分" : "Credits"
-        }
-    }
-
-    func displayName(_ zh: Bool) -> String {
-        switch self {
-        case .traeX: return "TraeX · Agent Plan"
-        case .claude: return zh ? "Claude Code · 状态栏" : "Claude Code · Status line"
-        case .zhipu: return zh ? "智谱 GLM · 中国站" : "GLM · China"
-        case .zai: return zh ? "Z.ai GLM · 国际站" : "Z.ai GLM · Global"
-        case .moonshot, .minimax: return title + (zh ? " · 中国站" : " · China")
-        case .moonshotGlobal, .minimaxGlobal: return title + (zh ? " · 国际站" : " · Global")
-        case .arkCoding, .arkAgent: return (zh ? "火山方舟" : "Volcengine Ark") + " · " + subtitle
-        case .tencent: return zh ? "腾讯云 · 通用 Token Plan" : "Tencent · Token Plan"
-        case .tencentHY: return zh ? "腾讯云 · 混元 Token Plan" : "Tencent · HY Token Plan"
-        case .mimoPlan, .mimo: return (zh ? "小米 MiMo" : "Xiaomi MiMo") + " · " + subtitle
-        case .openrouterBudget: return zh ? "OpenRouter · 密钥预算" : "OpenRouter · Key budget"
-        default: return subtitle == "AI" ? title : title + " · " + subtitle
         }
     }
 

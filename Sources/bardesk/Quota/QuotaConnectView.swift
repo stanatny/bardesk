@@ -57,7 +57,7 @@ struct QuotaConnectView: View {
                                 Text(zh ? "测试时只查询当前来源" : "Test only this source").foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button(source.needsKey && (setup.hasInput || !setup.saved) ? (zh ? "验证并保存密钥" : "Verify and save key")
+                            Button(source.needsKey && (setup.hasInput || !setup.canTryStoredKey) ? (zh ? "验证并保存密钥" : "Verify and save key")
                                    : (zh ? "测试连接" : "Test connection")) {
                                 Task { await setup.verify(draft) }
                             }
@@ -211,6 +211,14 @@ struct QuotaConnectView: View {
         }
     }
 
+    private var keyPrompt: String {
+        if setup.saved { return zh ? "留空使用已保存的密钥" : "Leave blank to use saved key" }
+        if setup.canTryStoredKey {
+            return zh ? "留空，点「测试连接」请求钥匙串访问" : "Leave blank and click Test connection to request Keychain access"
+        }
+        return zh ? "粘贴密钥原文，无需 Bearer 前缀" : "Paste the key without the Bearer prefix"
+    }
+
     private var keySection: some View {
         Section {
             HStack {
@@ -218,9 +226,7 @@ struct QuotaConnectView: View {
                 Spacer()
                 Link(zh ? "前往官网获取 ↗" : "Get a key ↗", destination: source.setupURL)
             }
-            SecureField(keyName, text: $setup.key,
-                        prompt: Text(setup.saved ? (zh ? "留空使用已保存的密钥" : "Leave blank to use saved key")
-                                     : (zh ? "粘贴密钥原文，无需 Bearer 前缀" : "Paste the key without the Bearer prefix")))
+            SecureField(keyName, text: $setup.key, prompt: Text(keyPrompt))
                 .textFieldStyle(.roundedBorder)
             if setup.saved {
                 HStack {

@@ -15,6 +15,7 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+import quota_service
 from release_identity import expected_identity
 
 
@@ -108,6 +109,8 @@ def macho_evidence(executable):
 
 def verify_signature(app, version):
     identity = expected_identity(version)
+    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    require("BardeskDevelopmentBuild" not in info, "Development bundle cannot be distributed")
     run("/usr/bin/codesign", "--verify", "--deep", "--strict", str(app))
     signature = run("/usr/bin/codesign", "-dv", "--verbose=4", "-r-", str(app))
     lines = signature.splitlines()
@@ -127,6 +130,14 @@ def verify_signature(app, version):
         fingerprint = hashlib.sha1(leaf, usedforsecurity=False).hexdigest()
         requirement = f'designated => identifier "com.stanatny.bardesk" and certificate root = H"{fingerprint}"'
         require(requirement in lines, "Unexpected designated requirement for the release certificate")
+        pin = quota_service.expected_hash(version)
+        if pin is not None:
+            require(info.get("BardeskQuotaServiceHash") == pin, "Incorrect embedded quota service pin")
+            services = app / "Contents/XPCServices"
+            require(not services.is_symlink() and services.is_dir()
+                    and [p.name for p in services.iterdir()] == [quota_service.BUNDLE],
+                    "Missing or unexpected XPC service")
+            identity["quotaServiceCDHash"] = quota_service.verify(services / quota_service.BUNDLE, pin, fingerprint)
     return identity, signature
 
 

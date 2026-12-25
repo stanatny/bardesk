@@ -80,7 +80,7 @@ struct QuotaKeychainTests {
         func context() -> LAContext? { fake.last[kSecUseAuthenticationContext as String] as? LAContext }
         #expect(try store.read(.deepseek) == nil)
         fake.result = (errSecSuccess, nil)
-        #expect(store.contains(.deepseek))
+        #expect(try store.contains(.deepseek))
         #expect(fake.last[kSecReturnAttributes as String] as? Bool == true)
         #expect(fake.last[kSecReturnData as String] == nil)
         #expect(context()?.interactionNotAllowed == true)
@@ -92,7 +92,9 @@ struct QuotaKeychainTests {
         #expect(context() == nil)
         fake.result = (errSecInteractionNotAllowed, nil)
         #expect(throws: QuotaIssue.self) { try store.read(.deepseek) }
-        #expect(!store.contains(.deepseek))
+        #expect(throws: QuotaIssue.keychain) { try store.contains(.deepseek) }
+        fake.result = (errSecItemNotFound, nil)
+        #expect(try !store.contains(.deepseek))
     }
 
     @Test("拒绝无效密钥和客户端登录来源，且不发送钥匙串请求")
@@ -105,8 +107,63 @@ struct QuotaKeychainTests {
         for source in [QuotaSource.codex, .kimi, .antigravity, .antigravityClaude] {
             #expect(throws: QuotaIssue.self) { try store.save("example", for: source) }
             #expect(throws: QuotaIssue.self) { try store.remove(source) }
-            #expect(!store.contains(source))
+            #expect(throws: QuotaIssue.invalidKey) { try store.contains(source) }
         }
         #expect(fake.last.isEmpty)
+    }
+
+    @Test("查询组件仅接受完整的证书或程序指纹")
+    func validatePin() throws {
+        let pin = String(repeating: "0a", count: 20)
+        #expect(try QuotaWire.fingerprint(pin) == pin)
+        for bad in ["", String(pin.dropFirst()), pin + "0", pin + "\n", String(repeating: "g", count: 40)] {
+            #expect(throws: QuotaIssue.keychain) { try QuotaWire.fingerprint(bad) }
+        }
+        #expect(throws: QuotaIssue.keychain) { try QuotaWire.fingerprint(nil) }
+    }
+
+    @Test("查询组件不把密钥和错误详情带回主程序")
+    func serviceReply() async throws {
+        let fake = Fake()
+        let store = QuotaKeychain.Store(backend: fake)
+        let token = "synthetic-private-value"
+        fake.result = (errSecSuccess, Data(token.utf8))
+        let request = QuotaWire.Request(source: .zhipu, action: .refresh)
+        let reply = await request.execute(store: store) { source, key in
+            #expect(source == .zhipu && key == token)
+            return QuotaReading(source: source, fetchedAt: Date(), week: .init(percent: 65))
+        }
+        #expect((fake.last[kSecUseAuthenticationContext as String] as? LAContext)?.interactionNotAllowed == true)
+        let data = try JSONEncoder().encode(reply)
+        #expect(!String(decoding: data, as: UTF8.self).contains(token))
+        guard case .reading(let result) = try JSONDecoder().decode(QuotaWire.Reply.self, from: data)
+        else { Issue.record("Missing quota"); return }
+        #expect(result.source == .zhipu && result.week?.percent == 65)
+
+        let test = QuotaWire.Request(source: .zhipu, action: .verify)
+        let error = await test.execute(store: store) { _, _ in throw NSError(domain: token, code: 1) }
+        #expect(fake.last[kSecUseAuthenticationContext as String] == nil)
+        guard case .failure(.unavailable) = error else { Issue.record("Unexpected error"); return }
+        #expect(try !String(decoding: JSONEncoder().encode(error), as: UTF8.self).contains(token))
+    }
+
+    @Test("没有权限不联网，不改写条目，命令行账号不能使用钥匙串服务")
+    func serviceDenial() async {
+        let fake = Fake()
+        let store = QuotaKeychain.Store(backend: fake)
+        fake.result = (errSecAuthFailed, nil)
+        for action in [QuotaWire.Request.Action.refresh, .verify, .inspect] {
+            let request = QuotaWire.Request(source: .deepseek, action: action)
+            let reply = await request.execute(store: store) { _, _ in
+                Issue.record("Queried after denial")
+                throw QuotaIssue.unavailable
+            }
+            guard case .failure(.keychain) = reply else { Issue.record("Wrong error"); return }
+        }
+        fake.last = [:]
+        let invalid = QuotaWire.Request(source: .codex, action: .save("dummy"))
+        guard case .failure(.unsupported) = await invalid.execute(store: store)
+        else { Issue.record("Unexpected CLI credential request"); return }
+        #expect(fake.last.isEmpty && fake.updates.isEmpty && fake.deletes == 0)
     }
 }

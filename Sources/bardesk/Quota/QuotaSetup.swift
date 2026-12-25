@@ -55,7 +55,8 @@ final class QuotaSetup: ObservableObject {
     let source: QuotaSource
     @Published var key = "" { didSet { clearResult() } }
     @Published var busy = false
-    @Published var saved = false
+    private enum KeyState { case unchecked, missing, saved, unavailable }
+    @Published private var keyState: KeyState = .unchecked
     private let locator: QuotaCLILocator
     @Published private(set) var executable: URL?
     @Published private(set) var custom: URL?
@@ -87,7 +88,9 @@ final class QuotaSetup: ObservableObject {
     }
 
     var hasInput: Bool { !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    var canTest: Bool { source.needsKey ? hasInput || saved : source == .claude || executable != nil }
+    var saved: Bool { keyState == .saved }
+    var canTryStoredKey: Bool { saved || keyState == .unavailable }
+    var canTest: Bool { source.needsKey ? hasInput || canTryStoredKey : source == .claude || executable != nil }
 
     private func connectionChanged(verified: [QuotaSource: QuotaReading] = [:], draft: QuotaDraft? = nil) {
         QuotaRefreshCache.dashboard.invalidate(source, verified: verified, display: draft?.identity,
@@ -128,7 +131,9 @@ final class QuotaSetup: ObservableObject {
         executable = locator.locate(source, custom: custom)
     }
 
-    func inspect() async {
+    func inspect(contains: @Sendable (QuotaSource) async throws -> Bool = {
+        try await QuotaCredentials.contains($0)
+    }) async {
         guard !busy else { return }
         let source = source
         if source == .claude {
@@ -136,8 +141,11 @@ final class QuotaSetup: ObservableObject {
             let state = await Task.detached { line.inspect() }.value
             if !busy { claudeState = state }
         } else if source.needsKey {
-            let exists = await Task.detached { QuotaKeychain.contains(source) }.value
-            if !busy && !verified && !removed { saved = exists }
+            // 静默检查失败时，允许用户主动测试，但不宣称密钥已保存，也不开放删除。
+            let state: KeyState
+            do { state = try await contains(source) ? .saved : .missing }
+            catch { state = .unavailable }
+            if !busy && !verified && !removed && !Task.isCancelled { keyState = state }
         } else {
             let found = locator.locate(source, custom: custom)
             if found != executable || (found != nil && issue == .missingCLI) { clearResult() }
@@ -160,7 +168,7 @@ final class QuotaSetup: ObservableObject {
     func verify(_ draft: QuotaDraft,
                 query: @escaping @Sendable (QuotaSource, String?, URL?) async throws
                     -> [QuotaSource: QuotaReading] = { try await QuotaRouter.query($0, candidate: $1, verifying: true, cli: $2) },
-                save: @escaping @Sendable (String, QuotaSource) throws -> Void = { try QuotaKeychain.save($0, for: $1) }) async {
+                save: @Sendable (String, QuotaSource) async throws -> Void = { try await QuotaCredentials.save($0, for: $1) }) async {
         guard !busy else { return }
         clearResult()
         let source = source
@@ -178,28 +186,29 @@ final class QuotaSetup: ObservableObject {
                 locator.save(custom, for: source)
             }
             if let candidate {
-                try await Task.detached { try save(candidate, source) }.value
+                try await save(candidate, source)
                 key = ""
-                saved = true
             }
+            if source.needsKey { keyState = .saved }
             draft.connected(source, via: .direct)
             verified = true
             connectionChanged(verified: result, draft: draft)
         } catch {
             issue = error as? QuotaIssue ?? .unavailable
+            if source.needsKey && candidate == nil && issue == .missingKey { keyState = .missing }
         }
     }
 
     func remove(_ draft: QuotaDraft,
-                erase: @escaping @Sendable (QuotaSource) throws -> Void = { try QuotaKeychain.remove($0) }) async {
-        guard !busy, source.needsKey else { return }
+                erase: @Sendable (QuotaSource) async throws -> Void = { try await QuotaCredentials.remove($0) }) async {
+        guard !busy, source.needsKey, saved else { return }
         busy = true
         defer { busy = false }
         let source = source
         do {
-            try await Task.detached { try erase(source) }.value
+            try await erase(source)
             key = ""
-            saved = false
+            keyState = .missing
             removed = true
             if draft.preferences.access(source) == .direct { draft.connected(source, via: .unconfigured) }
             connectionChanged()

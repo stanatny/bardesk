@@ -55,11 +55,7 @@ enum QuotaCLI {
     }
 
     static func date(_ value: Any?) -> Date? {
-        guard let text = value as? String else { return nil }
-        let parser = ISO8601DateFormatter()
-        if let date = parser.date(from: text) { return date }
-        parser.formatOptions.insert(.withFractionalSeconds)
-        return parser.date(from: text)
+        QuotaDate.parse(value)
     }
 
     private static func codex(_ executable: URL) throws -> QuotaReading {

@@ -135,7 +135,7 @@ enum QuotaAPI {
             // 只看这把密钥的限额，忽略团队和工作区的其他预算。
             let reset = key.budgets?.first { $0.scope == "key_limit" }?.resetsAt
             value.money = QuotaMoney(currency: "USD", total: remaining, reset: try reset.map { raw in
-                guard let date = QuotaCLI.date(raw) else { throw QuotaIssue.invalidResponse }
+                guard let date = QuotaDate.parse(raw) else { throw QuotaIssue.invalidResponse }
                 return date
             })
         case .zhipu, .zai:

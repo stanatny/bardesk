@@ -4,16 +4,23 @@ import Security
 
 /// 仅保存用户在浮屏中输入的密钥。本机客户端的登录信息由各自的客户端管理。
 enum QuotaKeychain {
-    private static let system = Store(backend: SystemBackend())
+    static let system = Store(backend: SystemBackend())
 
-    static func read(_ source: QuotaSource) throws -> String? { try system.read(source) }
-    /// 仅允许在用户主动点击验证时触发系统授权提示。
-    static func readForVerification(_ source: QuotaSource) throws -> String? {
-        try system.read(source, allowInteraction: true)
+    // 文件钥匙串的 UI 开关影响整个进程。串行化所有读写，只在同步调用期间关闭，
+    // 不跨 await 持锁，也不在用户已禁用交互时擅自开启。
+    private static let lock = NSLock()
+
+    static func perform<T>(silently: Bool, _ body: () throws -> T) throws -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        guard silently else { return try body() }
+        var allowed = DarwinBoolean(false)
+        guard SecKeychainGetUserInteractionAllowed(&allowed) == errSecSuccess else { throw QuotaIssue.keychain }
+        if !allowed.boolValue { return try body() }
+        guard SecKeychainSetUserInteractionAllowed(false) == errSecSuccess else { throw QuotaIssue.keychain }
+        defer { _ = SecKeychainSetUserInteractionAllowed(true) }
+        return try body()
     }
-    static func contains(_ source: QuotaSource) -> Bool { system.contains(source) }
-    static func save(_ key: String, for source: QuotaSource) throws { try system.save(key, for: source) }
-    static func remove(_ source: QuotaSource) throws { try system.remove(source) }
 
     typealias Attributes = [String: Any]
 
@@ -49,7 +56,7 @@ enum QuotaKeychain {
 
         private func item(_ source: QuotaSource) throws -> Attributes {
             guard source.needsKey else { throw QuotaIssue.invalidKey }
-            // ad-hoc 签名无共享访问组，使用 macOS 本地钥匙串。服务名跨版本保持一致。
+            // 沿用旧版本的本地服务和账户，切换查询组件时不复制或重建密钥。
             return [
                 kSecClass as String: kSecClassGenericPassword,
                 kSecAttrService as String: "com.stanatny.bardesk.ai-quota",
@@ -73,8 +80,12 @@ enum QuotaKeychain {
             return backend.copyMatching(query)
         }
 
-        func contains(_ source: QuotaSource) -> Bool {
-            (try? lookup(source, returning: kSecReturnAttributes).0) == errSecSuccess
+        func contains(_ source: QuotaSource) throws -> Bool {
+            switch try lookup(source, returning: kSecReturnAttributes).0 {
+            case errSecSuccess: return true
+            case errSecItemNotFound: return false
+            default: throw QuotaIssue.keychain
+            }
         }
 
         func read(_ source: QuotaSource, allowInteraction: Bool = false) throws -> String? {

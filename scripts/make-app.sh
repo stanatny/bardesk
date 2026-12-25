@@ -3,6 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+if (( $# > 1 )) || [[ $# == 1 && "$1" != --release ]]; then
+  echo 'Usage: make-app.sh [--release]' >&2; exit 2
+fi
 swift build -c release
 
 # 版本号只从 git tag 读取（vX.Y.Z）：当前提交有 tag 就用 tag；
@@ -48,5 +51,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
-codesign --force --deep --sign - "$APP" >/dev/null
+if [[ ${1:-} == --release ]]; then
+  hash=$(python3 -B scripts/quota_service.py --install "$APP")
+  plutil -insert BardeskQuotaServiceHash -string "$hash" "$APP/Contents/Info.plist"
+else
+  plutil -insert BardeskDevelopmentBuild -bool true "$APP/Contents/Info.plist"
+fi
+# 只签最外层。已单独封装的额度服务必须原样保留。
+codesign --force --sign - "$APP" >/dev/null
 echo "Built $APP"

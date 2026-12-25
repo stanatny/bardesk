@@ -10,8 +10,6 @@ enum QuotaAccess: String, Codable, Sendable {
 }
 
 extension QuotaSource {
-    var needsKey: Bool { category != .account }
-
     var setupURL: URL {
         switch self {
         case .traeX: return URL(string: "https://www.trae.cn/")!
@@ -40,11 +38,7 @@ extension QuotaSource {
     }
 }
 
-enum QuotaIssue: Error, Equatable, Sendable {
-    case accountMismatch
-    case noQuota, cliConfig, noBudget, unconfigured, missingKey, invalidKey, keychain, missingCLI, invalidCLI, signIn, network, unavailable
-    case invalidResponse, timeout, unsupported, rateLimited, forbidden, loginFailed, waitingForClaude
-
+extension QuotaIssue {
     func message(_ zh: Bool) -> String {
         switch self {
         case .accountMismatch: return zh ? "请使用 TraeX 员工账号登录" : "Sign in with a TraeX employee account"
@@ -55,7 +49,7 @@ enum QuotaIssue: Error, Equatable, Sendable {
         case .unconfigured: return zh ? "请在设置中连接来源" : "Connect in Settings"
         case .missingKey: return zh ? "请在设置中填写密钥" : "Add a key in Settings"
         case .invalidKey: return zh ? "请检查密钥是否有效" : "Check your key"
-        case .keychain: return zh ? "请重新授权钥匙串" : "Allow Keychain access"
+        case .keychain: return zh ? "测试连接以授权钥匙串" : "Test to allow Keychain access"
         case .missingCLI: return zh ? "请在设置中选择命令行工具" : "Locate the CLI in Settings"
         case .invalidCLI: return zh ? "位置无效，请选择可信的可执行文件或所在文件夹" : "Select a trusted executable or its folder"
         case .signIn: return zh ? "请重新登录账号" : "Sign in again"
@@ -125,8 +119,8 @@ enum QuotaRouter {
                       verifying: Bool = false, cli: URL? = nil) async throws -> [QuotaSource: QuotaReading] {
         if source == .claude { return [.claude: try QuotaClaude().read()] }
         guard source.needsKey else { return try QuotaCLI.read(source, using: cli) }
-        let key = try candidate ?? (verifying ? QuotaKeychain.readForVerification(source) : QuotaKeychain.read(source))
-        guard let key else { throw QuotaIssue.missingKey }
-        return [source: try await QuotaAPI.read(source, key: key)]
+        // 新输入的密钥通过验证才保存。已保存的密钥只在查询组件内使用。
+        if let candidate { return [source: try await QuotaAPI.read(source, key: candidate)] }
+        return [source: try await QuotaCredentials.query(source, verifying: verifying)]
     }
 }
