@@ -1,29 +1,29 @@
 [
   {
-    "tag_name": "v0.2.5",
+    "tag_name": "v0.2.6",
     "draft": false,
     "prerelease": false,
-    "body": "Try Alpha builds without downloading them manually. Turn on Include Alpha releases in Settings → General → Software Update or in the update window. Stable installations leave this option off by default.\n\nChanging the option immediately filters the last successful check. Turn it off to wait for a newer stable release without downgrading. Your choice survives restarts and upgrades. You still decide when to download and install each update.\n\nRequires Apple Silicon and macOS 14 or later. This build is ad-hoc signed and has not been notarized by Apple.\n",
+    "body": "**Upgrading from v0.2.5 or earlier, or v0.2.6 Alpha 1–2?** Quit bardesk and replace the app in Applications using the DMG once. These versions can detect an update but cannot install it across the signing change. From v0.2.6 Alpha 3–7, use **Check for update**. You can install the stable release with **Include Alpha releases** turned off.\n\n### What's new\n\n- English and Simplified Chinese layouts keep long readings, dates and reset times legible on narrow, wide and portrait displays. Wallpaper previews match your display or custom canvas.\n- In AI Quotas, click the left half to go back or the right half to go forward. Turning pages uses cached data. GLM labels estimated values once per source. Codex shows remaining credits when available, even if the weekly allowance runs out.\n- Each provider refreshes independently, every 15 minutes by default. A provider waiting for permission no longer blocks the others.\n- Future Alpha updates require an explicit opt-in, even on an Alpha build. Your saved choice carries over. Turning it off still allows newer stable releases.\n\n### Saved keys\n\nThe quota helper may request access for each source. If a source cannot refresh, open its settings, leave the key field blank and click **Test connection**. Verify the source and requesting app (bardeskQuota) before allowing access. If Keychain blocks an existing entry, enter your key and use **Verify and save separately** when offered. The new entry must pass a readback check before bardesk switches to it.\n\nRequires Apple Silicon and macOS 14 or later. The app is self-signed and has not been notarized by Apple.\n",
     "assets": [
       {
-        "name": "bardesk-0.2.5-macOS-arm64.dmg",
-        "size": 29101056,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.5/bardesk-0.2.5-macOS-arm64.dmg"
+        "name": "bardesk-0.2.6-macOS-arm64.dmg",
+        "size": 29262848,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6/bardesk-0.2.6-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.5-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.6-macOS-arm64.dmg.sha256",
         "size": 96,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.5/bardesk-0.2.5-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6/bardesk-0.2.6-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.5-macOS-arm64.zip",
-        "size": 27397455,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.5/bardesk-0.2.5-macOS-arm64.zip"
+        "name": "bardesk-0.2.6-macOS-arm64.zip",
+        "size": 27596532,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6/bardesk-0.2.6-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.5-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.6-macOS-arm64.zip.sha256",
         "size": 96,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.5/bardesk-0.2.5-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.6/bardesk-0.2.6-macOS-arm64.zip.sha256"
       }
     ]
   },
