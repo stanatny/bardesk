@@ -1,8 +1,12 @@
 # HANDOFF.md — 当前交接快照
 
-更新于 2026-12-25。本次授权发布 v0.2.6 正式版（D-104）。正式版状态见 [GitHub Latest](https://github.com/stanatny/bardesk/releases/latest)。
+更新于 2026-12-26。v0.2.7-alpha.1 发布候选覆盖 D-105、D-106。正式版状态见 [GitHub Latest](https://github.com/stanatny/bardesk/releases/latest)。
 
 ## 当前阶段
+
+- D-105、D-106 在开发分支 `fix/shared-quota-display-recall` 开发。升级时合并原来各屏已直连的来源，来源、顺序、周期和刷新设置共用。新屏主动启用组件后才展示。各屏布局独立保存，解锁后拖动或缩放完成即写回。实体多屏、日常账号和钥匙串仍待复核，见 Q62、Q71。
+- 390 项测试通过。隔离设置下用原生窗口和模拟屏幕清单验证选屏、选屏器、断开、接回和手动显示。未替换日常安装。
+- [v0.2.6 正式版](https://github.com/stanatny/bardesk/releases/tag/v0.2.6) 对应 `93f33ee`，见 D-104。
 
 - **[v0.2.6-alpha.7 已发布](https://github.com/stanatny/bardesk/releases/tag/v0.2.6-alpha.7)**　源码 `4ccc0ffb`，D-102、D-103。379 项测试及 12 组更新通道检查通过。公开的四份文件与本地包一致，已核对匿名下载、原生启动、主应用签名和 v2 额度服务的独立指纹。主目录与备用目录 `5792d81a` 一致，正式 Latest 与 main 未变。
 - Alpha.6 的隔离副本已走通本地预演、线上主目录及模拟 403 后的线上备用目录。三次都只下载一次，升级后保留配置和接收 Alpha 的选择，重启后再次检查显示已是最新。新服务加入图形安全会话，不能复用 Alpha.6 的服务。

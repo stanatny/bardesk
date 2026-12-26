@@ -98,10 +98,13 @@ final class QuotaSetup: ObservableObject {
     var canTryStoredKey: Bool { saved || keyState == .unavailable }
     var canTest: Bool { source.needsKey ? hasInput || canTryStoredKey : source == .claude || executable != nil }
 
-    private func connectionChanged(verified: [QuotaSource: QuotaReading] = [:], draft: QuotaDraft? = nil) {
+    private func connectionChanged(verified: [QuotaSource: QuotaReading] = [:], draft: QuotaDraft? = nil,
+                                   revoked: Bool = false) {
         QuotaRefreshCache.dashboard.invalidate(source, verified: verified, display: draft?.identity,
                                                preferences: draft?.preferences)
-        NotificationCenter.default.post(name: .quotaCredentialChanged, object: source)
+        ProfileStoreModel.shared.quotaConnectionsChanged()
+        // 撤销时由更新后的适配档停用该来源，避免按旧的直连状态再次请求。
+        if !revoked { NotificationCenter.default.post(name: .quotaCredentialChanged, object: source) }
     }
 
     func setClaudeEnabled(_ enabled: Bool, draft: QuotaDraft) async {
@@ -117,7 +120,7 @@ final class QuotaSetup: ObservableObject {
                 if !enabled { try QuotaClaude(home: line.home).clear() }
             }.value
             draft.allowStatusLine(enabled)
-            connectionChanged()
+            connectionChanged(revoked: !enabled)
         } catch { claudeWriteFailed = true }
         claudeState = await Task.detached { line.inspect() }.value
     }
@@ -240,8 +243,8 @@ final class QuotaSetup: ObservableObject {
             key = ""
             keyState = .missing
             removed = true
-            if draft.preferences.access(source) == .direct { draft.connected(source, via: .unconfigured) }
-            connectionChanged()
+            draft.connected(source, via: .unconfigured)
+            connectionChanged(revoked: true)
         } catch {
             keyFailure = .remove
             issue = .keychain

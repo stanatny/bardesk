@@ -141,6 +141,143 @@ struct DisplayBindingLifecycleTests {
         #expect(reopened.profile(for: 20).orderedWidgets(layout: .compact).isEmpty)
     }
 
+    @Test("主屏已有空布局，副屏断开回退、换编号再接回并重启后仍分别记忆")
+    func independentCustomLayoutsSurviveFallbackAndReconnect() throws {
+        let (suite, defaults, store) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let a = DisplaySelectionIdentity(displayID: 10, uuid: "A")
+        let b = DisplaySelectionIdentity(displayID: 20, uuid: "B")
+        store.remember(b)
+        var empty = DisplayProfile()
+        empty.useCustomLayout(layout: .regular)
+        empty.enabledWidgets = []
+        empty.gridColumns = 2
+        empty.gridRows = 4
+        store.save(empty, for: 20)
+
+        store.remember(a)
+        var strip = DisplayProfile()
+        strip.useCustomLayout(layout: .compact)
+        strip.enabledWidgets = [.aiQuota, .cpu, .clock]
+        strip.widgetSpans = [.aiQuota: 2]
+        strip.gridColumns = 4
+        strip.gridRows = 1
+        strip.canvas.mode = .custom
+        strip.canvas.width = 1280
+        strip.canvas.anchor = .topLeft
+        store.save(strip, for: 10)
+        #expect(store.resolveSelection(in: [b]) == nil)
+        store.remember(b, inheritIfNew: true)
+        #expect(store.profile(for: 20) == empty)
+
+        let reopened = DisplayProfileStore(defaults: defaults)
+        let restored = DisplaySelectionIdentity(displayID: 30, uuid: "A")
+        #expect(reopened.resolveSelection(in: [restored, b]) == b)
+        reopened.remember(restored)
+        #expect(reopened.profile(for: 30) == strip)
+        reopened.remember(.init(displayID: 10, uuid: "B"))
+        #expect(reopened.profile(for: 10) == empty)
+        #expect(reopened.profile(for: 10).orderedWidgets(layout: .compact).isEmpty)
+    }
+
+    @Test("明确换屏前保存原屏解锁拖动后的画布，重启后仅原屏恢复")
+    func saveEditedCanvasOnExplicitSwitch() throws {
+        let screen = try #require(NSScreen.screens.first)
+        let (suite, defaults, store) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let binder = DisplayBinder(store: store, screenProvider: { [screen] }, observeSystemChanges: false)
+        binder.bind(to: screen)
+        var profile = DisplayProfile()
+        profile.canvas.cornerRadius = 17
+        profile.gridRows = 3
+        store.save(profile, for: screen.displayID)
+        let edited = NSRect(x: screen.frame.minX + 22, y: screen.frame.minY + 14, width: 420, height: 160)
+        binder.unlockedDisplayID = screen.displayID
+        binder.editedWindowFrame = { _ in edited }
+        let nextID = screen.displayID &+ 1000
+        binder.saveEditedCanvas(beforeSwitchTo: nextID)
+        store.remember(.init(displayID: nextID, uuid: "other-display"))
+        #expect(store.profile(for: nextID) == DisplayProfile())
+
+        let reopened = DisplayProfileStore(defaults: defaults)
+        reopened.remember(screen)
+        profile.canvas = .capture(windowFrame: edited, screenFrame: screen.frame, previous: profile.canvas)
+        #expect(reopened.profile(for: screen.displayID) == profile)
+    }
+
+    @Test("拖动及缩放在手势结束时保存，拔屏并重启后恢复最后一次编辑")
+    func completedEditsSurviveUnplug() throws {
+        _ = NSApplication.shared
+        let screen = try #require(NSScreen.screens.first)
+        let (suite, defaults, store) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var screens = [screen]
+        let binder = DisplayBinder(store: store, screenProvider: { screens }, observeSystemChanges: false)
+        binder.bind(to: screen)
+        let initial = NSRect(x: screen.frame.minX + 50, y: screen.frame.minY + 40, width: 500, height: 240)
+        let window = NSWindow(contentRect: initial, styleMask: [.borderless], backing: .buffered, defer: false)
+        binder.unlockedDisplayID = screen.displayID
+        binder.editedWindowFrame = { _ in window.frame }
+        let editing = WindowEditingController()
+        editing.window = window
+        editing.onEditEnded = { binder.saveEditedCanvas() }
+        editing.beginDrag()
+        editing.drag(translation: CGSize(width: 20, height: 10))
+        #expect(store.profile(for: screen.displayID).canvas.mode == .fullScreen)
+        editing.endDrag()
+        let moved = CanvasConfig.capture(windowFrame: window.frame, screenFrame: screen.frame, previous: .init())
+        #expect(store.profile(for: screen.displayID).canvas == moved)
+
+        editing.beginResize()
+        editing.resize(translation: CGSize(width: -42, height: 20))
+        editing.endResize()
+        let resized = CanvasConfig.capture(windowFrame: window.frame, screenFrame: screen.frame, previous: moved)
+        #expect(resized != moved)
+        #expect(binder.unlockedDisplayID == screen.displayID)
+        screens = []
+        binder.rebind()
+        let reopened = DisplayProfileStore(defaults: defaults)
+        #expect(reopened.profile(for: screen.displayID).canvas == resized)
+    }
+
+    @Test("锁定、同屏、断线、身份不符和临时调试绑定都不写窗口位置")
+    func unsafeCanvasCaptureIsSkipped() throws {
+        let screen = try #require(NSScreen.screens.first)
+        let (suite, defaults, store) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var screens = [screen]
+        let binder = DisplayBinder(store: store, screenProvider: { screens }, observeSystemChanges: false)
+        binder.bind(to: screen)
+        let nextID = screen.displayID &+ 1000
+        var reads = 0
+        binder.editedWindowFrame = { _ in
+            reads += 1
+            return NSRect(x: 0, y: 0, width: 480, height: 160)
+        }
+        binder.saveEditedCanvas(beforeSwitchTo: nextID)
+        binder.unlockedDisplayID = screen.displayID
+        binder.saveEditedCanvas(beforeSwitchTo: screen.displayID)
+        screens = []
+        binder.saveEditedCanvas(beforeSwitchTo: nextID)
+        screens = [screen]
+        store.boundUUID = "reused-display-id"
+        binder.saveEditedCanvas(beforeSwitchTo: nextID)
+        store.remember(screen)
+        #expect(reads == 0)
+        binder.editedWindowFrame = { $0.frame }
+        binder.saveEditedCanvas(beforeSwitchTo: nextID)
+        #expect(store.profile(for: screen.displayID).canvas.mode == .fullScreen)
+        binder.editedWindowFrame = { _ in
+            reads += 1
+            return nil
+        }
+        binder.bind(to: screen, persist: false)
+        binder.unlockedDisplayID = screen.displayID
+        binder.saveEditedCanvas(beforeSwitchTo: nextID)
+        #expect(reads == 0)
+        #expect(store.profile(for: screen.displayID) == DisplayProfile())
+    }
+
     @Test("断屏时不把用户的编辑写到不存在的零号屏幕")
     func noPhantomDisplayProfile() throws {
         let (suite, defaults, store) = try makeStore()

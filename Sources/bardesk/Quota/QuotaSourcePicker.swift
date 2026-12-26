@@ -34,6 +34,11 @@ struct QuotaSourcePicker: View {
                                 )) {
                                     HStack {
                                         Text(source.displayName(zh))
+                                        if draft.isConnected(source) {
+                                            Image(systemName: "link")
+                                                .foregroundStyle(.secondary)
+                                                .help(zh ? "已在本机连接" : "Connected on this Mac")
+                                        }
                                         Spacer()
                                         Text(source.metric(zh) ?? (zh ? "多周期" : "Multiple periods"))
                                             .font(.callout).foregroundStyle(.secondary)

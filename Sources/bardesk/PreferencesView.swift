@@ -40,6 +40,8 @@ final class WindowEditingController: ObservableObject {
     weak var window: NSWindow?
     /// 用户点击「重新锁定」后的回调
     var onLock: (() -> Void)?
+    /// 手势结束时保存位置，窗口仍保持解锁。
+    var onEditEnded: (() -> Void)?
 
     func beginDrag() {
         guard dragBase == nil else { return }
@@ -55,7 +57,9 @@ final class WindowEditingController: ObservableObject {
     }
 
     func endDrag() {
-        dragBase = nil
+        defer { dragBase = nil }
+        guard let dragBase, let window, window.frame.origin != dragBase else { return }
+        onEditEnded?()
     }
 
     func beginResize() {
@@ -75,7 +79,9 @@ final class WindowEditingController: ObservableObject {
     }
 
     func endResize() {
-        resizeBase = nil
+        defer { resizeBase = nil }
+        guard let resizeBase, let window, window.frame != resizeBase else { return }
+        onEditEnded?()
     }
 }
 

@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 final class QuotaDraft: ObservableObject {
     let identity: DisplaySelectionIdentity
+    private let connections: QuotaConnections?
     @Published var preferences: QuotaPreferences
     @Published var span: Int
     @Published var search = ""
@@ -15,27 +16,41 @@ final class QuotaDraft: ObservableObject {
 
     func allowStatusLine(_ enabled: Bool) {
         guard preferences.sources.contains(.claude) else { return }
-        preferences.connections[.claude] = enabled ? .direct : .unconfigured
+        setConnection(.claude, via: enabled ? .direct : .unconfigured)
         verified.remove(.claude)
     }
 
     func connected(_ source: QuotaSource, via mode: QuotaAccess) {
         guard preferences.sources.contains(source) else { return }
-        preferences.connections[source] = mode
+        setConnection(source, via: mode)
         if mode == .unconfigured { verified.remove(source) }
         else { verified.insert(source) }
     }
 
-    init(identity: DisplaySelectionIdentity, profile: DisplayProfile, proposedSpan: Int? = nil) {
+    private func setConnection(_ source: QuotaSource, via mode: QuotaAccess) {
+        preferences.connections[source] = mode
+        if mode == .direct {
+            connections?.connect(source)
+        } else {
+            connections?.forget(source)
+        }
+    }
+
+    func isConnected(_ source: QuotaSource) -> Bool { connections?.saved.access(source) == .direct }
+
+    init(identity: DisplaySelectionIdentity, profile: DisplayProfile, proposedSpan: Int? = nil,
+         store: DisplayProfileStore? = nil) {
         self.identity = identity
-        preferences = profile.quota
+        connections = store?.quotaConnections
+        preferences = connections?.preferences(for: profile.quota) ?? profile.quota
         span = proposedSpan ?? profile.widgetSpans[.aiQuota] ?? WidgetRegistry.descriptor(.aiQuota).defaultSpan
     }
 
     func select(_ source: QuotaSource, enabled: Bool) {
         if enabled {
             guard !preferences.sources.contains(source) else { return }
-            preferences.connections[source] = .unconfigured
+            preferences.connections[source] = isConnected(source) ? .direct : .unconfigured
+            if preferences.periods[source] == nil { preferences.periods[source] = connections?.saved.periods[source] }
             preferences.sources.append(source)
         } else {
             preferences.sources.removeAll { $0 == source }
@@ -48,6 +63,10 @@ final class QuotaDraft: ObservableObject {
         guard let index = preferences.sources.firstIndex(of: source),
               preferences.sources.indices.contains(index + offset) else { return }
         preferences.sources.swapAt(index, index + offset)
+    }
+
+    func saveSelection() {
+        connections?.saveSelection(preferences)
     }
 
     /// 只更新本组件，保留编辑期间发生的其他设置变化。读数、凭据不进入适配档。
@@ -78,7 +97,7 @@ struct QuotaSettings: View {
         self.screen = screen
         original = profile
         _draft = StateObject(wrappedValue: QuotaDraft(identity: screen.selectionIdentity, profile: profile,
-                                                     proposedSpan: proposedSpan))
+                                                     proposedSpan: proposedSpan, store: .shared))
     }
 
     private var zh: Bool { l10n.lang == .zhHans }
@@ -275,10 +294,9 @@ struct QuotaSettings: View {
         } header: {
             Text(zh ? "来源与顺序" : "Sources and order")
         } footer: {
-            if sources.isEmpty {
-                Text(zh ? "仅在本屏显示你选择的来源。移除全部来源并保存将停用组件。"
-                        : "Selections apply to this display only. Remove all sources and save to turn the widget off.")
-            } else if sources.contains(.kimi) {
+            Text(zh ? "所有屏幕共用来源、顺序、周期和刷新设置。只想隐藏本屏的额度，请在组件布局中关闭它。"
+                    : "Sources, order, periods and refresh settings apply across displays. To hide AI Quotas here, turn off the widget in the layout.")
+            if sources.contains(.kimi) {
                 Text(zh ? "Kimi 的「全部额度」会显示账号提供的 5 小时、月度总额和月度代码。"
                         : "Select “All periods” for Kimi’s 5-hour, monthly total and monthly code readings when available.")
             }
@@ -380,7 +398,8 @@ struct QuotaSettings: View {
                 .keyboardShortcut(.cancelAction)
             Button(saveTitle) {
                 guard binder.target?.selectionIdentity == draft.identity else { return }
-                QuotaRefreshCache.dashboard.removeDisconnected(on: draft.identity, preferences: draft.preferences)
+                draft.saveSelection()
+                QuotaRefreshCache.dashboard.removeDisconnected(preferences: draft.preferences)
                 ProfileStoreModel.shared.update(for: screen.displayID) { draft.apply(to: &$0, layout: layout) }
                 dismiss()
             }

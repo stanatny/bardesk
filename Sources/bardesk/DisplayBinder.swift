@@ -133,7 +133,7 @@ struct DisplayProfile: Codable, Equatable {
     var gridColumns: Int = 0                   // 0 = 自动
     var gridRows: Int = 0                      // 0 = 自动
     var canvas: CanvasConfig = CanvasConfig()
-    var quota = QuotaPreferences()  // 仅保存本屏展示选择，不记录读数或账户凭据
+    var quota = QuotaPreferences()  // 保留本屏显示偏好和兼容旧版的快照，不含凭据或读数
     // v0.2.0 背景引擎（按屏独立保存）
     var backgroundMotion: BackgroundMotion = .subtle   // 默认启用轻量动态（Core Animation）
     var motionSpeed: Double = 1.0            // 流速 0.25...3，1 = 设计基准
@@ -426,6 +426,7 @@ struct DisplaySelectionIdentity: Hashable {
 final class DisplayProfileStore {
     static let shared = DisplayProfileStore()
     private let defaults: UserDefaults
+    private(set) lazy var quotaConnections = QuotaConnections(defaults: defaults, preferredProfile: profileKey(for: boundIdentity))
 
     init(defaults: UserDefaults = BardeskDefaults.standard) {
         self.defaults = defaults
@@ -494,14 +495,19 @@ final class DisplayProfileStore {
     func profile(for id: CGDirectDisplayID) -> DisplayProfile {
         guard let key = profileKey(for: id),
               let data = defaults.data(forKey: key),
-              let profile = try? JSONDecoder().decode(DisplayProfile.self, from: data) else {
+              var profile = try? JSONDecoder().decode(DisplayProfile.self, from: data) else {
             return DisplayProfile()
+        }
+        if profile.enabledWidgets.contains(.aiQuota) || !profile.quota.sources.isEmpty {
+            profile.quota = quotaConnections.preferences(for: profile.quota)
         }
         return profile
     }
 
     func save(_ profile: DisplayProfile, for id: CGDirectDisplayID) {
         guard let key = profileKey(for: id), let data = try? JSONEncoder().encode(profile) else { return }
+        // 原档被重置或覆盖前先迁移已存的连接。布局保存不修改共用查询清单。
+        if key.hasPrefix("display.profile."), defaults.data(forKey: key) != nil { _ = quotaConnections }
         defaults.set(data, forKey: key)
     }
 
@@ -593,6 +599,8 @@ final class DisplayBinder: ObservableObject {
     @Published private(set) var screens: [NSScreen]
     /// 正在临时解锁拖动 / 缩放的目标屏（nil = 已锁定）
     @Published var unlockedDisplayID: CGDirectDisplayID?
+    /// 仅在窗口确实发生编辑、且仍在原屏时提供实际矩形。
+    var editedWindowFrame: ((NSScreen) -> NSRect?)?
     /// 启动探测得到的硬件能力：是否有内置电池（nil = 尚未探测），决定电池组件是否自动隐藏
     @Published var hasBattery: Bool? = nil
 
@@ -651,6 +659,7 @@ final class DisplayBinder: ObservableObject {
     /// persist=false 用于调试运行：只绑定本次进程，不改动用户记住的目标屏
     func bind(to screen: NSScreen, persist: Bool = true) {
         if persist {
+            saveEditedCanvas(beforeSwitchTo: screen.displayID)
             transientSelection = nil
             store.remember(screen)
         } else {
@@ -658,6 +667,22 @@ final class DisplayBinder: ObservableObject {
         }
         setTarget(screen)
         Log.info("user selected \(name(screen))\(persist ? "" : " (not persisted)")")
+    }
+
+    /// 手势完成或主动切到另一块屏时提交尚未锁定的画布。拔屏通知可能还在排队，
+    /// 必须重新核对旧屏的身份和几何，避免把系统挪动后的窗口记到旧档。
+    func saveEditedCanvas(beforeSwitchTo nextID: CGDirectDisplayID? = nil) {
+        guard transientSelection == nil, let id = unlockedDisplayID, id != nextID, nextID != 0,
+              target?.displayID == id, store.boundUUID != nil,
+              let screen = screenProvider().first(where: { $0.displayID == id }),
+              screen.selectionIdentity == store.boundIdentity,
+              screen.frame == lastTargetFrame, screen.backingScaleFactor == lastTargetScale,
+              let frame = editedWindowFrame?(screen), !frame.isEmpty else { return }
+        var profile = store.profile(for: id)
+        // 只解锁未拖动时保留整屏模式及因当前分辨率临时受限的尺寸。
+        guard frame != DashboardWindow.resolveFrame(for: screen, canvas: profile.canvas) else { return }
+        profile.canvas = .capture(windowFrame: frame, screenFrame: screen.frame, previous: profile.canvas)
+        store.save(profile, for: id)
     }
 
     private func setTarget(_ screen: NSScreen) {

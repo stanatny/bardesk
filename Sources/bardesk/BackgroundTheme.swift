@@ -274,6 +274,10 @@ final class ProfileStoreModel: ObservableObject {
         DisplayProfileStore.shared.profile(for: id)
     }
 
+    func quotaConnectionsChanged() {
+        revision += 1
+    }
+
     func save(_ profile: DisplayProfile, for id: CGDirectDisplayID) {
         DisplayProfileStore.shared.save(profile, for: id)
         revision += 1

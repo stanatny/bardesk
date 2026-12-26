@@ -186,6 +186,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.onCommandComma = { [weak self] in self?.openPreferences() }
         editing.window = window
         editing.onLock = { [weak self] in self?.lockWindow() }
+        editing.onEditEnded = { [weak self] in self?.binder.saveEditedCanvas() }
+        // 系统边缘缩放不经过浮屏右下角的手柄，同样仅在操作结束时写回。
+        NotificationCenter.default.publisher(for: NSWindow.didEndLiveResizeNotification, object: window)
+            .sink { [weak self] _ in self?.binder.saveEditedCanvas() }
+            .store(in: &cancellables)
+        binder.editedWindowFrame = { [weak self] screen in
+            guard let self, self.overrides.screen == nil, self.overrides.canvas == nil,
+                  !self.overrides.previewData, self.debugScreensOverride == nil,
+                  !self.window.isLocked, self.window.screen?.selectionIdentity == screen.selectionIdentity,
+                  let applied = self.appliedCanvas, applied.displayID == screen.displayID,
+                  applied.screenFrame == screen.frame else { return nil }
+            return self.window.frame
+        }
     }
 
     private var hostingRoot: NSHostingView<AnyView>?

@@ -47,7 +47,7 @@ Open **Settings → Widget Layout**, click **Configure…** beside **AI Quotas**
 
 One cell shows one source per page. Two cells pair sources in your chosen order. A single source across two cells can show two periods or, for one period with a known reset time, a countdown. Pages advance every 15 seconds by default. Click the left half of the widget for the previous page or the right half for the next. Pages wrap in both directions. Paging uses cached readings, which refresh every 15 minutes by default. Both intervals are adjustable.
 
-Verified keys are saved in the macOS Keychain. You can hide amounts on each display. See the [AI Quotas setup guide](docs/AI额度表盘.md) (Chinese).
+Verified keys stay in the macOS Keychain. When you set up AI Quotas on another display, review the connections saved on this Mac and choose **Save and enable**. All displays share the source list, order, periods and refresh settings. You can hide amounts or turn the widget off on each display. See the [AI Quotas setup guide](docs/AI额度表盘.md) (Chinese).
 
 ## Choose a wallpaper
 
@@ -84,7 +84,7 @@ Click the menu-bar icon to open these controls.
 - **Screens → Reselect Screen…** is the first item, separated from the display list.
 - Disconnecting the selected display hides the dashboard. Reconnecting it leaves the dashboard hidden until you choose **Show bardesk** or press the default shortcut `⌥ Esc`.
 - Show restores the last display and its settings. If that display is still disconnected, the dashboard moves to the primary display and remembers it. Reconnecting the old display later leaves the dashboard in place.
-- Each display saves one current layout. If the primary display has no settings when you switch to it this way, it gets a copy of the previous display’s settings. You can edit each display independently. Choosing a preset replaces the current layout on that display.
+- Each display saves one current layout. Moving or resizing the unlocked dashboard saves its position and size when you finish the gesture. If the primary display has no settings when you switch to it this way, it gets a copy of the previous display’s settings. You can edit each display independently. Choosing a preset replaces the current layout on that display.
 - The screen picker stays above the dashboard so it remains reachable.
 - **Launch at login** is available in the main menu and **General**. It starts off when the system login item is disabled and respects an existing system setting. Enable it explicitly if you want bardesk to start when you sign in.
 

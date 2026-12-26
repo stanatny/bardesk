@@ -219,7 +219,7 @@ struct QuotaRefreshTests {
         cache.invalidate(.antigravityClaude, verified: verified, display: both.identity, preferences: both.preferences)
         await cache.fetch(both, at: Date(), force: false) { try await probe.read($0) }
         #expect(await probe.calls.count == 1)
-        cache.removeDisconnected(on: first.identity, preferences: first.preferences)
+        cache.removeDisconnected(preferences: first.preferences)
         #expect(Set(cache.snapshot(both).batch.readings.keys) == [.antigravity])
     }
 

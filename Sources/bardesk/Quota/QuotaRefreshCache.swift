@@ -110,10 +110,10 @@ final class QuotaRefreshCache {
         }
     }
 
-    func removeDisconnected(on display: DisplaySelectionIdentity, preferences: QuotaPreferences) {
+    func removeDisconnected(preferences: QuotaPreferences) {
         let allowed = Set(preferences.sources.filter { preferences.access($0) == .direct })
-        entries = entries.filter { $0.key.display != display || allowed.contains($0.key.source) }
-        pending = pending.filter { $0.key.display != display || allowed.contains($0.key.source) }
+        entries = entries.filter { allowed.contains($0.key.source) }
+        pending = pending.filter { allowed.contains($0.key.source) }
     }
 
     /// 即使表盘未挂载也要清除旧授权。验证结果只能回填本屏已授权、同一次查询返回的模型组。

@@ -79,7 +79,7 @@ struct QuotaPreferencesTests {
         #expect(profile.orderedWidgets(layout: .compact) == DisplayProfile.defaultWidgets(for: .compact))
     }
 
-    @Test("原屏偏好可恢复，首次回退主屏不继承额度授权或来源，已有主屏保留独立配置")
+    @Test("首次回退主屏不启用额度，主动启用后沿用查询清单并保留本屏布局")
     func newScreenIsPrivate() throws {
         let suite = "bardesk.tests.quota.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -110,7 +110,9 @@ struct QuotaPreferencesTests {
         reopened.remember(.init(displayID: 20, uuid: external.uuid))
         #expect(reopened.profile(for: 20) == profile)
         reopened.remember(primary, inheritIfNew: true)
+        local.quota = profile.quota
         #expect(reopened.profile(for: 10) == local)
+        #expect(reopened.profile(for: 10).quota.access(.codex) == .unconfigured)
     }
 
     @Test("无归属的旧数字编号不能将账户授权带给首次关联该编号的设备")
