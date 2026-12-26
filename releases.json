@@ -28,30 +28,30 @@
     ]
   },
   {
-    "tag_name": "v0.2.7-alpha.1",
+    "tag_name": "v0.2.7-alpha.2",
     "draft": false,
     "prerelease": true,
-    "body": "**AI Quotas now shares one source list across displays.** Upgrade from v0.2.6 by enabling **Include Alpha releases** and checking for updates. If you use v0.2.5 or v0.2.6-alpha.2 or earlier, quit bardesk and replace it in Applications using the DMG once to switch signing identities.\n\n- The first upgrade combines connected sources from your existing display profiles. Valid sign-ins and saved API keys carry over. Changing displays alone requires no new credentials.\n- On a new display, open AI Quotas and choose **Save and enable**. Changes to sources, order, periods, rotation and refresh timing apply across displays. To hide the widget on just one screen, turn it off in that display’s layout.\n- Each display keeps its own widget layout, amount visibility and canvas position. Dragging or resizing the unlocked dashboard saves the canvas as soon as you finish.\n\nThe quota helper is unchanged from v0.2.6. macOS may still request Keychain access, and expired sessions need a new sign-in.\n\nRequires Apple Silicon and macOS 14 or later. This build is self-signed and has not been notarized by Apple.\n",
+    "body": "Choose **Screens → All Displays** to show bardesk on every connected display. To update from v0.2.7-alpha.1 or v0.2.6, enable **Include Alpha releases** and check for updates. From v0.2.5 or earlier stable versions, or v0.2.6-alpha.2 or earlier Alphas, quit bardesk and replace the app from the DMG once to switch signing identities.\n\n- Press your shortcut (Option-Esc by default) to show or hide every dashboard together. You can also right-click any dashboard and choose **Hide bardesk**. All Displays stays selected after a restart, with dashboards hidden until you bring them back.\n- Each screen fills its own display using its saved layout, wallpaper and AI Quotas visibility. Select a single screen to restore its original canvas. Shared AI sources reuse the same refreshes across displays.\n- While an All Displays dashboard is visible, bardesk keeps your Mac and displays awake during idle time. Hiding the dashboards, switching back to one screen or quitting releases that request. Your screen saver and lock settings stay unchanged.\n- In Dial Desk, two-cell AI Quotas tiles can show the dial beside the numbers on short, wide displays. Very small tiles keep the text view.\n- A video wallpaper that fails to load no longer disables unrelated videos on other screens.\n\nRequires Apple Silicon and macOS 14 or later. This build uses the same self-signed identity and quota helper as v0.2.7-alpha.1. It has not been notarized by Apple.\n",
     "assets": [
       {
-        "name": "bardesk-0.2.7-alpha.1-macOS-arm64.dmg",
-        "size": 29733073,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.1/bardesk-0.2.7-alpha.1-macOS-arm64.dmg"
+        "name": "bardesk-0.2.7-alpha.2-macOS-arm64.dmg",
+        "size": 29807907,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.2/bardesk-0.2.7-alpha.2-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.7-alpha.1-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.7-alpha.2-macOS-arm64.dmg.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.1/bardesk-0.2.7-alpha.1-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.2/bardesk-0.2.7-alpha.2-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.7-alpha.1-macOS-arm64.zip",
-        "size": 27608921,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.1/bardesk-0.2.7-alpha.1-macOS-arm64.zip"
+        "name": "bardesk-0.2.7-alpha.2-macOS-arm64.zip",
+        "size": 27662220,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.2/bardesk-0.2.7-alpha.2-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.7-alpha.1-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.7-alpha.2-macOS-arm64.zip.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.1/bardesk-0.2.7-alpha.1-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.2/bardesk-0.2.7-alpha.2-macOS-arm64.zip.sha256"
       }
     ]
   }
