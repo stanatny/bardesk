@@ -28,30 +28,30 @@
     ]
   },
   {
-    "tag_name": "v0.2.7-alpha.2",
+    "tag_name": "v0.2.7-alpha.3",
     "draft": false,
     "prerelease": true,
-    "body": "Choose **Screens → All Displays** to show bardesk on every connected display. To update from v0.2.7-alpha.1 or v0.2.6, enable **Include Alpha releases** and check for updates. From v0.2.5 or earlier stable versions, or v0.2.6-alpha.2 or earlier Alphas, quit bardesk and replace the app from the DMG once to switch signing identities.\n\n- Press your shortcut (Option-Esc by default) to show or hide every dashboard together. You can also right-click any dashboard and choose **Hide bardesk**. All Displays stays selected after a restart, with dashboards hidden until you bring them back.\n- Each screen fills its own display using its saved layout, wallpaper and AI Quotas visibility. Select a single screen to restore its original canvas. Shared AI sources reuse the same refreshes across displays.\n- While an All Displays dashboard is visible, bardesk keeps your Mac and displays awake during idle time. Hiding the dashboards, switching back to one screen or quitting releases that request. Your screen saver and lock settings stay unchanged.\n- In Dial Desk, two-cell AI Quotas tiles can show the dial beside the numbers on short, wide displays. Very small tiles keep the text view.\n- A video wallpaper that fails to load no longer disables unrelated videos on other screens.\n\nRequires Apple Silicon and macOS 14 or later. This build uses the same self-signed identity and quota helper as v0.2.7-alpha.1. It has not been notarized by Apple.\n",
+    "body": "**Dial Desk** now aligns the two AI Quotas dials with the rest of the dashboard. Each dial sits in the center of its own grid cell, with the same spacing and divider as the GPU and battery dials.\n\n- Larger dials make Codex credits and Kimi usage easier to read. Values and details appear below the dials when space allows.\n- Short, wide tiles keep the compact layout. Your saved layouts, AI connections and refresh settings stay unchanged.\n\nTo update from v0.2.7-alpha.2 or v0.2.6, enable **Include Alpha releases** and check for updates. If you are on v0.2.5 or an earlier stable version, or v0.2.6-alpha.2 or an earlier Alpha, quit bardesk and replace the app from the DMG once to switch signing identities.\n\nRequires Apple Silicon and macOS 14 or later. This build uses the same self-signed identity and quota helper as v0.2.7-alpha.2. It has not been notarized by Apple.\n",
     "assets": [
       {
-        "name": "bardesk-0.2.7-alpha.2-macOS-arm64.dmg",
-        "size": 29807907,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.2/bardesk-0.2.7-alpha.2-macOS-arm64.dmg"
+        "name": "bardesk-0.2.7-alpha.3-macOS-arm64.dmg",
+        "size": 29845085,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.3/bardesk-0.2.7-alpha.3-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.7-alpha.2-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.7-alpha.3-macOS-arm64.dmg.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.2/bardesk-0.2.7-alpha.2-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.3/bardesk-0.2.7-alpha.3-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.7-alpha.2-macOS-arm64.zip",
-        "size": 27662220,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.2/bardesk-0.2.7-alpha.2-macOS-arm64.zip"
+        "name": "bardesk-0.2.7-alpha.3-macOS-arm64.zip",
+        "size": 27676942,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.3/bardesk-0.2.7-alpha.3-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.7-alpha.2-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.7-alpha.3-macOS-arm64.zip.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.2/bardesk-0.2.7-alpha.2-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.3/bardesk-0.2.7-alpha.3-macOS-arm64.zip.sha256"
       }
     ]
   }
