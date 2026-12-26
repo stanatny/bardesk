@@ -56,7 +56,7 @@ struct BackdropView: View, Equatable {
     private var dynamicContent: some View {
         DynamicWallpaperPoster(scene: dynamicWallpaper)
         if !staticRender {
-            if motion == .video, let videoSource, engineStatus.videoFailure == nil {
+            if motion == .video, let videoSource, engineStatus.videoFailure(for: videoSource) == nil {
                 VideoBackdropView(source: videoSource, paused: dynamicPaused)
             } else if !engineStatus.shaderUnavailable {
                 ProceduralWallpaperView(

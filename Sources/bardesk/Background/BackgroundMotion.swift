@@ -188,7 +188,7 @@ struct BackgroundShuffle {
 
 /// 本地文件的持久化引用：安全范围书签 + 用于界面显示的文件名。
 /// 视频背景与自定义图片背景共用这一种记录。
-struct LocalFileReference: Codable, Equatable {
+struct LocalFileReference: Codable, Hashable {
     var bookmark: Data
     var fileName: String
 
@@ -244,8 +244,8 @@ final class BackgroundEngineStatus: ObservableObject {
 
     /// 着色器不可用的原因（无 Metal 设备或编译失败），本次进程内记住
     @Published private(set) var shaderUnavailableReason: String?
-    /// 视频最近一次无法播放的原因；重新载入视频时清空
-    @Published private(set) var videoFailure: Failure?
+    /// 各屏可能选用同名文件，按含安全范围书签的完整引用记录每个视频的错误。
+    @Published private var videoFailures: [VideoBackdropSource: Failure] = [:]
 
     var shaderUnavailable: Bool { shaderUnavailableReason != nil }
 
@@ -254,14 +254,17 @@ final class BackgroundEngineStatus: ObservableObject {
         shaderUnavailableReason = reason
     }
 
-    func clearVideoFailure() {
-        if videoFailure != nil { videoFailure = nil }
+    func videoFailure(for source: VideoBackdropSource) -> Failure? {
+        videoFailures[source]
     }
 
-    func reportVideoFailure(fileName: String, reason: String) {
-        videoFailure = Failure(fileName: fileName, reason: reason)
+    func clearVideoFailure(for source: VideoBackdropSource) {
+        if videoFailures[source] != nil { videoFailures[source] = nil }
     }
 
+    func reportVideoFailure(for source: VideoBackdropSource, reason: String) {
+        videoFailures[source] = Failure(fileName: source.fileName, reason: reason)
+    }
 }
 
 /// 背景引擎的纯规则：档位降级、轮播序列与电量判定（可在单元测试里直接验证）

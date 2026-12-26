@@ -5,6 +5,15 @@ import SwiftUI
 /// 几何由 lockFrame 锁定到目标屏（或屏内自定义画布）；临时解锁后允许拖动与边缘缩放，再次锁定时写回适配档。
 final class DashboardWindow: NSWindow {
     var onCommandComma: (() -> Void)?
+    var contextMenuProvider: (() -> NSMenu?)?
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .rightMouseDown, let menu = contextMenuProvider?(), let contentView {
+            NSMenu.popUpContextMenu(menu, with: event, for: contentView)
+            return
+        }
+        super.sendEvent(event)
+    }
 
     init(content: NSView) {
         super.init(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -62,7 +71,11 @@ final class DashboardWindow: NSWindow {
 
     /// 贴附到指定屏幕（或其中的自定义画布）并锁定：之后任何 setFrame 都被强制回到该矩形
     func attach(to screen: NSScreen, canvas: CanvasConfig) {
-        let frame = Self.resolveFrame(for: screen, canvas: canvas)
+        attach(to: screen.frame, canvas: canvas)
+    }
+
+    func attach(to screenFrame: NSRect, canvas: CanvasConfig) {
+        let frame = Self.resolveFrame(screenFrame: screenFrame, canvas: canvas)
         lockFrame = frame
         setEditing(false)
         applyShape(canvas: canvas)

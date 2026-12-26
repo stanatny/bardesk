@@ -43,6 +43,7 @@ enum L10nKey: String, CaseIterable {
     // 菜单栏与窗口
     case menuHide, menuShow, menuHotkeyConflict
     case menuSkin, menuBackground, menuScreens, menuLayout, menuReselectScreen, menuKeepOnTop
+    case menuAllScreens, menuAllScreensHelp
     case menuSwitchSkin, menuQuickBackground
     case menuNextBackground, menuUpdateAvailable, menuCheckUpdates, menuCheckUpdatesFormat
     case menuUnlockWindow, menuLockWindow, menuAbout, menuAutoSwitch
@@ -52,6 +53,7 @@ enum L10nKey: String, CaseIterable {
     case backgroundPausedHidden, backgroundDynamicPlaying, backgroundFrozenLowPower, backgroundFrozenReduceMotion, backgroundFrozenUnavailable, backgroundTypeSlideshowHint
     case menuPreferences, menuQuit, menuCheckAuto, menuCheckManual
     case prefsWindowTitle, pickerWindowTitle, pickerTitle, pickerBody, pickerMain, pickerRecommended, pickerPoints, pickerRetina, pickerChoose
+    case pickerChooseAll, pickerAllShortcut, pickerAllMenu
     case skinDial, skinMatrix
     case themeSolid, themeAuroraSoft, themeAurora, themeSynthwave, themeChrome, themeNebula, themeAbyss, themeDatastream
     case themeSolarCorona, themeCyberNight, themeArcticGlacier, themeAmethystDust, themeJadeMist, themeCustomImage
@@ -110,6 +112,7 @@ enum L10nKey: String, CaseIterable {
     case updateFailAccessDenied, updateFailRateLimited, updateFailRateLimitedRetry
     case updateFailChecksum, updateFailArchive, updateFailBundle, updateFailVersion, updateFailSignature, updateFailNoAsset, updateFailNetwork, updateFailGeneric
     case targetScreen, screenUnavailable, layoutPresets, gridColumns, gridRows, autoValue, widgetWidth, widthOneCell, widthTwoCells
+    case allDisplaysCanvasHint, allDisplaysEditingHint
     case widgetOrderHint, batteryAutoHidden, showBatteryAnyway, resetScreen
     case canvasSize, canvasFullScreen, canvasCustom, canvasWidth, canvasHeight, canvasAnchor, canvasOffsetX, canvasOffsetY, canvasCornerRadius
     case unlockWindow, lockWindow, unlockHint, pxUnit
@@ -158,6 +161,8 @@ struct L10nTable: Equatable {
         case .menuScreens: return "屏幕"
         case .menuLayout: return "布局"
         case .menuReselectScreen: return "重新选屏…"
+        case .menuAllScreens: return "全选 · 所有屏幕"
+        case .menuAllScreensHelp: return "保持亮屏，仍可锁屏。右键点按任一仪表盘可全部隐藏。"
         case .menuKeepOnTop: return "保持置顶"
         case .menuNextBackground: return "切换下一张背景"
         case .menuUpdateAvailable: return "发现新版本 %@"
@@ -196,9 +201,12 @@ struct L10nTable: Equatable {
         case .menuPreferences: return "设置…"
         case .menuQuit: return "退出 bardesk"
         case .prefsWindowTitle: return "设置"
-        case .pickerWindowTitle: return "bardesk · 选择要覆盖的屏幕"
-        case .pickerTitle: return "bardesk 要覆盖哪块屏幕？"
-        case .pickerBody: return "所选屏幕会被记住。断开后隐藏；重新连接后，请从菜单手动显示。"
+        case .pickerWindowTitle: return "bardesk · 选择屏幕"
+        case .pickerTitle: return "要在哪些屏幕上显示 bardesk？"
+        case .pickerBody: return "只选一块屏幕时，断开后会隐藏 bardesk。重新连接后请手动显示。"
+        case .pickerChooseAll: return "全选"
+        case .pickerAllShortcut: return "按 %@ 在所有屏幕上同时显示或隐藏"
+        case .pickerAllMenu: return "从菜单栏在所有屏幕上同时显示或隐藏"
         case .pickerMain: return "主屏"
         case .pickerRecommended: return "推荐 · 长条屏"
         case .pickerPoints: return "%d × %d 点"
@@ -325,6 +333,8 @@ struct L10nTable: Equatable {
         case .tabGeneral: return "通用"
         case .targetScreen: return "目标屏幕"
         case .screenUnavailable: return "目标屏幕未连接"
+        case .allDisplaysCanvasHint: return "全选时铺满所有屏幕。选回单块屏幕后恢复原画布。"
+        case .allDisplaysEditingHint: return "正在编辑所选屏幕，其他屏幕保留各自的布局。"
         case .layoutPresets: return "布局预设"
         case .gridColumns: return "网格列数"
         case .gridRows: return "网格行数"
@@ -531,6 +541,8 @@ struct L10nTable: Equatable {
         case .menuScreens: return "Screens"
         case .menuLayout: return "Layout"
         case .menuReselectScreen: return "Reselect Screen…"
+        case .menuAllScreens: return "All Displays"
+        case .menuAllScreensHelp: return "Keeps your Mac and displays awake without disabling lock. Right-click any dashboard to hide them all."
         case .menuKeepOnTop: return "Keep on Top"
         case .menuNextBackground: return "Next Background"
         case .menuUpdateAvailable: return "Update available %@"
@@ -569,9 +581,12 @@ struct L10nTable: Equatable {
         case .menuPreferences: return "Settings…"
         case .menuQuit: return "Quit bardesk"
         case .prefsWindowTitle: return "Settings"
-        case .pickerWindowTitle: return "bardesk · Choose the Screen to Cover"
-        case .pickerTitle: return "Which screen should bardesk cover?"
-        case .pickerBody: return "Your screen is remembered. Disconnecting hides bardesk; reconnecting keeps it hidden until you choose Show."
+        case .pickerWindowTitle: return "bardesk · Choose Displays"
+        case .pickerTitle: return "Where should bardesk appear?"
+        case .pickerBody: return "If you choose one display and it disconnects, bardesk hides. Choose Show after reconnecting."
+        case .pickerChooseAll: return "Select All"
+        case .pickerAllShortcut: return "%@ shows or hides bardesk on all displays"
+        case .pickerAllMenu: return "Use the menu bar to show or hide bardesk on all displays"
         case .pickerMain: return "Main"
         case .pickerRecommended: return "Recommended"
         case .pickerPoints: return "%d × %d pt"
@@ -698,6 +713,8 @@ struct L10nTable: Equatable {
         case .tabGeneral: return "General"
         case .targetScreen: return "Target screen"
         case .screenUnavailable: return "Target screen unavailable"
+        case .allDisplaysCanvasHint: return "In All Displays mode, bardesk fills each screen. Choose one display to restore its saved canvas."
+        case .allDisplaysEditingHint: return "You’re editing the selected display. Other displays keep their own layouts."
         case .layoutPresets: return "Layout presets"
         case .gridColumns: return "Columns"
         case .gridRows: return "Rows"

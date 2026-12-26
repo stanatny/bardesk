@@ -1,6 +1,6 @@
 import Foundation
 
-/// 同一屏幕上的表盘可在换肤、改布局时重建。查询结果和在途请求独立于视图，只保留在本进程。
+/// 表盘重建或全选多屏时复用读数和在途请求。缓存只保留在本进程。
 @MainActor
 final class QuotaRefreshCache {
     static let dashboard = QuotaRefreshCache()
@@ -45,7 +45,7 @@ final class QuotaRefreshCache {
 
     func retryAt(_ source: QuotaSource, in context: QuotaContext) -> Date? {
         guard context.preferences.access(source) == .direct, source != .claude else { return nil }
-        let key = Key(display: context.identity, source: source)
+        let key = Key(display: context.refreshIdentity, source: source)
         guard entries[key]?.issue?.canRetryAutomatically == true else { return nil }
         return deadline(key, preferences: context.preferences)
     }
@@ -53,7 +53,7 @@ final class QuotaRefreshCache {
     // 为当前页标记真正需要查询的来源，不能让别家的请求盖住本页的认证错误。
     func loadingSources(_ context: QuotaContext, at date: Date, force: Bool) -> Set<QuotaSource> {
         let keys = context.preferences.sources.filter { context.preferences.access($0) == .direct }
-            .map { Key(display: context.identity, source: $0) }
+            .map { Key(display: context.refreshIdentity, source: $0) }
         let providers = Set(keys.filter { force || deadline($0, preferences: context.preferences) <= date }
             .map { $0.source.provider })
         return Set(keys.filter { pending[$0] != nil || providers.contains($0.source.provider) }.map(\.source))
@@ -68,7 +68,7 @@ final class QuotaRefreshCache {
                 batch.issues[source] = .unconfigured
                 continue
             }
-            let key = Key(display: context.identity, source: source)
+            let key = Key(display: context.refreshIdentity, source: source)
             batch.readings[source] = entries[key]?.reading
             batch.issues[source] = entries[key]?.issue
             if !loading.contains(source) {
@@ -81,7 +81,7 @@ final class QuotaRefreshCache {
     func fetch(_ context: QuotaContext, at date: Date, force: Bool, read: QuotaRouter.Read?) async {
         let prefs = context.preferences
         let keys = prefs.sources.filter { prefs.access($0) == .direct }
-            .map { Key(display: context.identity, source: $0) }
+            .map { Key(display: context.refreshIdentity, source: $0) }
         // 同一次调用能返回多个模型组。任一组到期时一起更新本屏已授权的组，避免错开轮询。
         let providers = Set(keys.filter { force || deadline($0, preferences: prefs) <= date }.map { $0.source.provider })
         let due = keys.filter { pending[$0] == nil && providers.contains($0.source.provider) }

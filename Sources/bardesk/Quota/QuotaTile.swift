@@ -255,13 +255,13 @@ private struct QuotaDial: View {
         if let reading = page.reading, reading.money != nil || reading.primaryWindow != nil {
             if span == 2, let countdown = p.resetCountdown {
                 HStack(spacing: 0) {
-                    if compact { shortRows(reading, updatedFooter: true) }
+                    if compact { compactContent(reading, updatedFooter: true) }
                     else { column(reading, updatedFooter: true) }
                     QuotaResetDial(countdown: countdown, digits: digits, spacing: spacing)
                         .padding(.bottom, !compact && reading.codexCredits != nil ? creditsSpace : 0)
                 }
             } else if compact {
-                shortRows(reading)
+                compactContent(reading)
             } else if let pair = reading.separatePeriods, span == 2 && width >= 286 {
                 HStack(spacing: 0) {
                     column(pair.session)
@@ -407,7 +407,7 @@ private struct QuotaDial: View {
                     .frame(width: geo.size.width, height: geo.size.height)
             }
             .frame(height: digits * 1.12)
-            Text(reading.planAmounts.map(p.plan) ?? (updatedFooter ? updated(reading.fetchedAt) : p.footer(reading)))
+            Text(footer(reading, updatedFooter: updatedFooter))
                 .font(SkinText.zh(14, .medium)).monospacedDigit().foregroundStyle(label)
                 .frame(maxWidth: .infinity)
             if reading.codexCredits != nil {
@@ -480,11 +480,60 @@ private struct QuotaDial: View {
         zh ? "\(p.time(date)) 更新" : "Updated \(p.time(date))"
     }
 
+    private func footer(_ reading: QuotaReading, updatedFooter: Bool) -> String {
+        reading.planAmounts.map(p.plan) ?? (updatedFooter ? updated(reading.fetchedAt) : p.footer(reading))
+    }
+
+    /// 竖排放不下时按本列的实际空间尝试横排，给中英文明细至少留 168 点。
+    private func compactContent(_ reading: QuotaReading, updatedFooter: Bool = false) -> some View {
+        GeometryReader { geo in
+            let gap: CGFloat = 12
+            let diameter = min(160, geo.size.height, geo.size.width - gap - 168)
+            if diameter >= 100 {
+                let width = min(224, geo.size.width - diameter - gap)
+                // 小盘内只放来源名，5 小时读数和重置时间随明细移到右侧。
+                let mini = diameter < 136
+                HStack(spacing: gap) {
+                    graphic(reading, diameter, calendar: false, mini: mini, horizontal: true)
+                    if mini {
+                        shortRows(reading, updatedFooter: updatedFooter, showBrand: false)
+                            .frame(width: width)
+                    } else {
+                        horizontalReadout(reading, width: width, updatedFooter: updatedFooter)
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+            } else {
+                shortRows(reading, updatedFooter: updatedFooter)
+            }
+        }
+    }
+
+    private func horizontalReadout(_ reading: QuotaReading, width: CGFloat, updatedFooter: Bool) -> some View {
+        let size = min(digits, 46)
+        return VStack(spacing: 4) {
+            Text(p.title(reading))
+            value(reading, size: size, width: width).frame(height: size * 1.12)
+            Text(footer(reading, updatedFooter: updatedFooter)).monospacedDigit()
+            // 两列都为附加周期或积分留一行，避免主读数上下跳动。
+            VStack(spacing: 2) {
+                details(reading, brief: width < 210)
+                QuotaCreditsLine(presentation: p, matrix: false, size: 14, showsUpdate: !updatedFooter)
+            }
+            .frame(minHeight: creditsHeight)
+        }
+        .padding(.top, 12)
+        .font(SkinText.zh(14, .medium)).foregroundStyle(label)
+        .frame(width: width)
+    }
+
     /// 矮格优先保留名称、各周期剩余量及重置时间。
-    private func shortRows(_ reading: QuotaReading, updatedFooter: Bool = false) -> some View {
+    private func shortRows(_ reading: QuotaReading, updatedFooter: Bool, showBrand: Bool = true) -> some View {
         VStack(spacing: 2) {
-            Text(reading.source.title).font(SkinText.zh(18, .bold)).foregroundStyle(Theme.text)
-                .frame(maxWidth: .infinity).minimumScaleFactor(0.6)
+            if showBrand {
+                Text(reading.source.title).font(SkinText.zh(18, .bold)).foregroundStyle(Theme.text)
+                    .frame(maxWidth: .infinity).minimumScaleFactor(0.6)
+            }
             if let session = reading.session, reading.hasLongTerm {
                 detail("5h", session, showReset: true, brief: true)
             }
@@ -505,7 +554,8 @@ private struct QuotaDial: View {
         }.font(SkinText.zh(13, .medium)).foregroundStyle(label).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func graphic(_ reading: QuotaReading, _ d: CGFloat, calendar: Bool, mini: Bool = false) -> some View {
+    private func graphic(_ reading: QuotaReading, _ d: CGFloat, calendar: Bool, mini: Bool = false,
+                         horizontal: Bool = false) -> some View {
         let window = reading.session ?? reading.primaryWindow
         let k = d / 188
         let color = tone(window)
@@ -533,7 +583,7 @@ private struct QuotaDial: View {
                         Text("%").font(SkinText.caption(15 * k))
                     }.foregroundStyle(color)
                     Text(p.reset(session, brief: true)).font(SkinText.zh(15 * k, .medium)).monospacedDigit()
-                        .frame(width: d * 0.64)
+                        .frame(width: d * (horizontal ? 0.54 : 0.64))
                 }.foregroundStyle(label).offset(y: 6 * k)
             } else {
                 VStack(spacing: 7 * k) {
@@ -542,7 +592,7 @@ private struct QuotaDial: View {
                             .font(.system(size: 23 * k, weight: .medium))
                     }
                     brand((reading.source.title.count <= 6 ? 32 : 26) * k, width: d * 0.69)
-                    if !p.subtitle.isEmpty && !p.isEstimate {
+                    if !horizontal && !p.subtitle.isEmpty && !p.isEstimate {
                         Text(p.subtitle).font(SkinText.zh(17 * k, .semibold)).frame(width: d * 0.68)
                     }
                     if reading.remaining != nil {

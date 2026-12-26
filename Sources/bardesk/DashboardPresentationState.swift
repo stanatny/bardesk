@@ -3,6 +3,20 @@ struct DashboardPresentationState {
     private(set) var hasTarget = false
     private(set) var isVisible = true
 
+    /// 记住全选，但登录后须由用户唤起，避免启动即盖住桌面或整晚阻止休眠。
+    mutating func start(available: Bool, allDisplays: Bool) {
+        hasTarget = available
+        isVisible = available && !allDisplays
+    }
+
+    mutating func targetLost(allDisplays: Bool, hasOtherScreens: Bool) {
+        targetChanged(available: allDisplays && hasOtherScreens)
+    }
+
+    func keepAwake(allDisplays: Bool, suspended: Bool, onScreen: Bool) -> Bool {
+        allDisplays && hasTarget && isVisible && onScreen && !suspended
+    }
+
     mutating func targetChanged(available: Bool) {
         hasTarget = available
         if !available { isVisible = false }

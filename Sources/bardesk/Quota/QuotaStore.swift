@@ -12,6 +12,9 @@ struct QuotaContext: Equatable {
     var identity: DisplaySelectionIdentity { .init(displayID: display, uuid: displayUUID) }
     var preferences = QuotaPreferences()
     var preview: QuotaPage?
+    // 全选时只合并查询和缓存，显示偏好与翻页仍使用本屏身份。
+    var sharedRefreshIdentity: DisplaySelectionIdentity? = nil
+    var refreshIdentity: DisplaySelectionIdentity { sharedRefreshIdentity ?? identity }
 }
 
 private enum QuotaKey: EnvironmentKey {
@@ -215,10 +218,13 @@ final class QuotaStore: ObservableObject {
         let previous = request
         let old = request?.context
         let prefs = input.context.preferences
-        if input.context.identity != old?.identity || prefs.sources != old?.preferences.sources
-            || prefs.connections != old?.preferences.connections {
+        let selectionChanged = input.context.identity != old?.identity || prefs.sources != old?.preferences.sources
+            || prefs.connections != old?.preferences.connections
+        if selectionChanged || input.context.refreshIdentity != old?.refreshIdentity {
             generation = UUID()
             loadingSources = []
+        }
+        if selectionChanged {
             index = 0
         } else if let previous, previous.span != input.span {
             // 宽度变化仍包含原先查看的来源，不作废缓存或重复发起正在进行的查询。

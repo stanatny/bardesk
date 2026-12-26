@@ -426,14 +426,23 @@ struct DisplaySelectionIdentity: Hashable {
 final class DisplayProfileStore {
     static let shared = DisplayProfileStore()
     private let defaults: UserDefaults
+    private var connectedDisplays: [CGDirectDisplayID: DisplaySelectionIdentity] = [:]
     private(set) lazy var quotaConnections = QuotaConnections(defaults: defaults, preferredProfile: profileKey(for: boundIdentity))
 
     init(defaults: UserDefaults = BardeskDefaults.standard) {
         self.defaults = defaults
     }
 
+    fileprivate var allDisplays: Bool {
+        get { defaults.bool(forKey: "display.allDisplays") }
+        set {
+            if !newValue { connectedDisplays.removeAll() }
+            defaults.set(newValue, forKey: "display.allDisplays")
+        }
+    }
+
     var hasRememberedSelection: Bool {
-        boundUUID != nil || boundDisplayID != nil || (boundName != nil && boundSize != nil)
+        allDisplays || boundUUID != nil || boundDisplayID != nil || (boundName != nil && boundSize != nil)
     }
 
     /// 同时出现过相同 UUID 的设备，后续即使只剩一台也要核对编号，不能把另一台当成原屏。
@@ -453,10 +462,31 @@ final class DisplayProfileStore {
             }
         }
         let previous = boundIdentity
+        if allDisplays { indexConnectedDisplays(available) }
+        let selected: DisplaySelectionIdentity?
         if let uuid = previous.uuid, defaults.bool(forKey: "display.sharedUUID.\(uuid)") {
-            return available.first { $0 == previous }
+            selected = available.first { $0 == previous }
+        } else {
+            selected = previous.resolve(in: available)
         }
-        return previous.resolve(in: available)
+        // 全选时绑定记录仅标记正在编辑的屏，原屏离线时可直接编辑首屏。
+        return selected ?? (allDisplays ? available.first : nil)
+    }
+
+    /// 全选时副屏也会直接读写配置。先确认离线旧屏的数字档归属，再按本次清单索引，
+    /// 避免编号复用时误读旧屏，也不为访问副屏而切换编辑对象。
+    private func indexConnectedDisplays(_ available: [DisplaySelectionIdentity]) {
+        migrateLegacyProfile(for: boundIdentity)
+        connectedDisplays.removeAll(keepingCapacity: true)
+        for identity in available {
+            guard let id = identity.displayID, id != 0 else { continue }
+            connectedDisplays[id] = identity
+            migrateLegacyProfile(for: identity)
+            // 记录副屏最后无歧义的编号，供日后首次发现相同 UUID 时拆分原配置。
+            if let uuid = identity.uuid, !defaults.bool(forKey: "display.sharedUUID.\(uuid)") {
+                defaults.set(NSNumber(value: id), forKey: "display.lastID.\(uuid)")
+            }
+        }
     }
 
     /// 屏幕编号可被系统回收。已绑定的屏优先读 UUID 档，旧版数字档仅在归属一致时迁入。
@@ -488,6 +518,7 @@ final class DisplayProfileStore {
     }
 
     private func profileKey(for id: CGDirectDisplayID) -> String? {
+        if let connected = connectedDisplays[id] { return profileKey(for: connected) }
         let uuid = id == boundDisplayID ? boundUUID : defaults.string(forKey: "display.owner.\(id)")
         return profileKey(for: DisplaySelectionIdentity(displayID: id, uuid: uuid))
     }
@@ -570,7 +601,7 @@ final class DisplayProfileStore {
         boundUUID = identity.uuid
     }
 
-    /// 只解析可确认的原屏，不用名称、尺寸把另一块同型号屏当作已记住的屏。
+    /// 单屏只解析可确认的原屏，全部屏幕则确定当前编辑对象。
     func resolveBound(in screens: [NSScreen]) -> NSScreen? {
         guard let match = resolveSelection(in: screens.map(\.selectionIdentity)) else { return nil }
         return screens.first { $0.displayID == match.displayID }
@@ -597,6 +628,15 @@ extension NSScreen {
 final class DisplayBinder: ObservableObject {
     @Published private(set) var target: NSScreen?
     @Published private(set) var screens: [NSScreen]
+    /// 全选时 target 仍代表设置和菜单正在编辑的那块屏。
+    @Published private(set) var allDisplays: Bool
+    /// 设置里切换编辑屏不应重建窗口、轮播或额度请求。整次全选沿用最初的查询身份。
+    private(set) var groupOrigin: DisplaySelectionIdentity?
+    var dashboardScreen: NSScreen? {
+        guard allDisplays, let groupOrigin else { return target }
+        return screens.first { $0.selectionIdentity == groupOrigin } ?? screens.first
+    }
+
     /// 正在临时解锁拖动 / 缩放的目标屏（nil = 已锁定）
     @Published var unlockedDisplayID: CGDirectDisplayID?
     /// 仅在窗口确实发生编辑、且仍在原屏时提供实际矩形。
@@ -628,6 +668,7 @@ final class DisplayBinder: ObservableObject {
         self.store = store
         self.screenProvider = screenProvider
         self.screens = screenProvider()
+        self.allDisplays = store.allDisplays
         guard observeSystemChanges else { return }
         // 屏幕参数变化、显示器唤醒、从睡眠恢复：都重新解析绑定并通知重贴附
         let screenParams = NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
@@ -639,7 +680,7 @@ final class DisplayBinder: ObservableObject {
             .store(in: &cancellables)
     }
 
-    /// 启动时只解析已记住的屏；找不到时保持 nil，首次选屏与已记住但缺席由上层区分。
+    /// 启动时恢复选择。单屏缺席或全选时没有任何显示器，均保持 nil。
     @discardableResult
     func bindInitial() -> Bool {
         screens = screenProvider()
@@ -658,15 +699,55 @@ final class DisplayBinder: ObservableObject {
 
     /// persist=false 用于调试运行：只绑定本次进程，不改动用户记住的目标屏
     func bind(to screen: NSScreen, persist: Bool = true) {
+        select(screen, all: false, persist: persist)
+    }
+
+    /// 设置中切换编辑对象不退出全选。单屏模式沿用明确选屏的行为。
+    func selectForEditing(_ screen: NSScreen) {
+        guard allDisplays else { return bind(to: screen) }
+        // 设置页可能仍列着刚拔掉的屏。先核对最新清单，避免恢复过期的目标。
+        guard let current = screenProvider().first(where: { $0.selectionIdentity == screen.selectionIdentity }) else {
+            rebind()
+            return
+        }
+        guard current.selectionIdentity != store.boundIdentity || target == nil else { return }
+        select(current, all: true, persist: true)
+    }
+
+    private func select(_ screen: NSScreen, all: Bool, persist: Bool) {
         if persist {
-            saveEditedCanvas(beforeSwitchTo: screen.displayID)
+            saveEditedCanvas(beforeSwitchTo: allDisplays != all ? nil : screen.displayID)
             transientSelection = nil
+            store.allDisplays = all
             store.remember(screen)
         } else {
             transientSelection = screen.selectionIdentity
         }
+        unlockedDisplayID = nil
+        if !all { groupOrigin = nil }
+        if allDisplays != all { allDisplays = all }
         setTarget(screen)
-        Log.info("user selected \(name(screen))\(persist ? "" : " (not persisted)")")
+        Log.info("user selected \(name(screen)) allDisplays=\(all)\(persist ? "" : " (not persisted)")")
+    }
+
+    /// 即使清单暂时为空，也保留全选意图，等屏幕重新出现时再确定编辑对象。
+    @discardableResult
+    func bindAll() -> Bool {
+        saveEditedCanvas()
+        unlockedDisplayID = nil
+        // 从临时选屏转为用户明确的全选时，以当前仍在线的屏幕为编辑对象。
+        if transientSelection != nil, let target, currentTargetIsPresent(in: screenProvider()) {
+            store.remember(target)
+        }
+        transientSelection = nil
+        store.allDisplays = true
+        if !allDisplays {
+            groupOrigin = target?.selectionIdentity
+            allDisplays = true
+        }
+        rebind()
+        Log.info("user selected all displays; screens=\(describe(screens))")
+        return target != nil
     }
 
     /// 手势完成或主动切到另一块屏时提交尚未锁定的画布。拔屏通知可能还在排队，
@@ -686,12 +767,13 @@ final class DisplayBinder: ObservableObject {
     }
 
     private func setTarget(_ screen: NSScreen) {
+        if allDisplays && groupOrigin == nil { groupOrigin = screen.selectionIdentity }
         lastTargetFrame = screen.frame
         lastTargetScale = screen.backingScaleFactor
         target = screen
     }
 
-    /// 仅菜单、快捷键等主动显示入口可改用主屏。系统通知仍只负责恢复原选择。
+    /// 单屏模式下仅主动显示入口可改用主屏。
     var canShow: Bool {
         target != nil || (transientSelection == nil && hasRememberedSelection && !screens.isEmpty)
     }
@@ -711,11 +793,11 @@ final class DisplayBinder: ObservableObject {
     /// 自动候选：宽高比 ≥ 2.2 或高度 < 600 的屏（长条屏）
     func autoCandidate(in availableScreens: [NSScreen]? = nil) -> NSScreen? {
         let screens = availableScreens ?? screens
-        return screens.first { DisplayProfile.autoLayout(for: $0) == .compact && $0 != NSScreen.main }
+        return screens.first { DisplayProfile.autoLayout(for: $0) == .compact && $0.displayID != NSScreen.main?.displayID }
             ?? screens.first { DisplayProfile.autoLayout(for: $0) == .compact }
     }
 
-    /// 屏幕缺席时立即发布 nil，避免系统把旧窗口挪到其他屏；恢复只重选原屏，不决定显示。
+    /// 单屏缺席时立即发布 nil，全选则在其余屏幕中确定编辑对象。可见性由上层控制。
     func rebind() {
         let list = screenProvider()
         let listChanged = !sameList(list, screens)
@@ -732,9 +814,11 @@ final class DisplayBinder: ObservableObject {
         }
         if let screen {
             let idChanged = target?.displayID != screen.displayID
+                || (transientSelection == nil && store.boundIdentity != screen.selectionIdentity)
             let frameChanged = lastTargetFrame != screen.frame || lastTargetScale != screen.backingScaleFactor
             if idChanged || frameChanged {
                 let wasMissing = target == nil
+                if idChanged { unlockedDisplayID = nil }
                 if transientSelection == nil { store.remember(screen) }
                 setTarget(screen)
                 Log.info("rebind -> \(name(screen))\(wasMissing ? " (recovered, visibility unchanged)" : (frameChanged ? " (frame-changed)" : ""))")

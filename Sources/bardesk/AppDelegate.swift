@@ -22,6 +22,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let overrides = LaunchOverrides.current
     private let editing = WindowEditingController()
     private var window: DashboardWindow!
+    private let companions = DashboardCompanions()
+    private let wakeLock = DashboardWakeLock()
+    private var companionCarousels: [DisplaySelectionIdentity: BackgroundCarousel] = [:]
     private var picker: ScreenPickerCoordinator?
     private var prefsWindow: NSWindow?
     private let prefsState = PrefsState()
@@ -91,14 +94,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             network.start()
         }
 
-        picker = ScreenPickerCoordinator(table: l10n) { [weak self] screen in
-            guard let self else { return }
-            guard let available = self.binder.screens.first(where: { $0.displayID == screen.displayID }) else { return }
-            self.presentation.userSelectedTarget()
-            self.binder.bind(to: available)
-            self.applyWindowGeometry()
-            self.window.show()
-            self.rebuildMenu()
+        picker = ScreenPickerCoordinator(table: l10n, onSelectAll: { [weak self] in
+            self?.selectAllScreens()
+        }) { [weak self] screen in
+            self?.selectScreen(screen.displayID)
         }
 
         scheduleDebugCapturesIfRequested()
@@ -129,6 +128,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        visible = false
+        wakeLock.update(active: false)
         debugFrameRecorder?.cancel()
         HotkeyService.shared.unregister()
         metrics.stop()
@@ -175,15 +176,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - 装配
 
-    private func setupWindow() {
-        let root = DashboardRoot(metrics: metrics, binder: binder, editing: editing)
+    private func makeWindow(for display: DisplaySelectionIdentity? = nil) -> DashboardWindow {
+        let root = DashboardRoot(metrics: metrics, binder: binder, editing: editing, fixedDisplay: display)
             .environment(\.bardeskOpenPrefs, { [weak self] in self?.openPreferences() })
             .environmentObject(editing)
         let hosting = NSHostingView(rootView: AnyView(root))
-        hostingRoot = hosting
-        window = DashboardWindow(content: hosting)
-        window.pinned = isPinned
-        window.onCommandComma = { [weak self] in self?.openPreferences() }
+        if display == nil { hostingRoot = hosting }
+        let dashboard = DashboardWindow(content: hosting)
+        dashboard.pinned = isPinned
+        dashboard.onCommandComma = { [weak self] in self?.openPreferences() }
+        // 全屏置顶时可能盖住所有菜单栏。右键提供不依赖全局热键的退出入口。
+        dashboard.contextMenuProvider = { [weak self] in
+            guard let self, self.binder.allDisplays else { return nil }
+            let menu = NSMenu()
+            menu.addItem(withTitle: self.l10n.t(.menuHide), action: #selector(AppDelegate.toggleVisible),
+                         keyEquivalent: "").target = self
+            menu.addItem(withTitle: self.l10n.t(.menuReselectScreen), action: #selector(AppDelegate.showPickerAction),
+                         keyEquivalent: "").target = self
+            return menu
+        }
+        return dashboard
+    }
+
+    private func setupWindow() {
+        window = makeWindow()
         editing.window = window
         editing.onLock = { [weak self] in self?.lockWindow() }
         editing.onEditEnded = { [weak self] in self?.binder.saveEditedCanvas() }
@@ -323,7 +339,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         menu.addItem(.separator())
 
-        let currentProfile = binder.target.map { profiles.profile(for: $0.displayID) } ?? DisplayProfile()
+        let currentProfile = activeProfile() ?? DisplayProfile()
 
         let skinItem = NSMenuItem(title: t.t(.menuSwitchSkin), action: nil, keyEquivalent: "")
         let skinMenu = NSMenu()
@@ -386,7 +402,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(layoutItem)
 
         if visible, let screen = binder.target, !currentProfile.quota.sources.isEmpty {
-            let size = window?.frame.size ?? currentProfile.canvasSize(of: screen)
+            let size = binder.allDisplays ? screen.frame.size : (window?.frame.size ?? currentProfile.canvasSize(of: screen))
             let mode = currentProfile.resolveLayout(for: size)
             let grid = GridLayoutEngine.resolve(
                 widgets: currentProfile.effectiveWidgets(layout: mode, hasBattery: binder.hasBattery), layout: mode,
@@ -421,25 +437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         languageItem.submenu = languageMenu
         menu.addItem(languageItem)
 
-        let screensItem = NSMenuItem(title: t.t(.menuScreens), action: nil, keyEquivalent: "")
-        let screensMenu = NSMenu()
-        let reselect = NSMenuItem(title: t.t(.menuReselectScreen), action: #selector(showPickerAction), keyEquivalent: "")
-        reselect.target = self
-        screensMenu.addItem(reselect)
-        if !binder.screens.isEmpty { screensMenu.addItem(.separator()) }
-        for screen in binder.screens {
-            let item = NSMenuItem(
-                title: "\(screen.displayName(t)) · \(Int(screen.frame.width))×\(Int(screen.frame.height))",
-                action: #selector(switchScreen(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = screen.displayID
-            item.state = screen.displayID == binder.target?.displayID ? .on : .off
-            screensMenu.addItem(item)
-        }
-        screensItem.submenu = screensMenu
-        menu.addItem(screensItem)
+        Self.addScreenMenu(to: menu, table: t, binder: binder, target: self)
 
         let pin = NSMenuItem(title: t.t(.menuKeepOnTop), action: #selector(togglePinned), keyEquivalent: "")
         pin.target = self
@@ -451,7 +449,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         login.state = settings.launchAtLoginNeedsApproval ? .mixed : (settings.launchAtLogin ? .on : .off)
         menu.addItem(login)
 
-        if binder.target != nil {
+        if binder.target != nil, !binder.allDisplays {
             let unlocked = binder.unlockedDisplayID != nil
             let lock = NSMenuItem(title: unlocked ? t.t(.menuLockWindow) : t.t(.menuUnlockWindow), action: #selector(toggleWindowLock), keyEquivalent: "")
             lock.target = self
@@ -476,6 +474,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 独立保存菜单，避免系统沿用图标重排前的自动弹出位置。
         statusMenu = menu
+    }
+
+    static func addScreenMenu(to menu: NSMenu, table t: L10nTable, binder: DisplayBinder, target: AnyObject) {
+        let screensItem = NSMenuItem(title: t.t(.menuScreens), action: nil, keyEquivalent: "")
+        let screensMenu = NSMenu()
+        let reselect = NSMenuItem(title: t.t(.menuReselectScreen), action: #selector(AppDelegate.showPickerAction), keyEquivalent: "")
+        reselect.target = target
+        screensMenu.addItem(reselect)
+        let all = screensMenu.addItem(withTitle: t.t(.menuAllScreens), action: #selector(AppDelegate.selectAllScreens), keyEquivalent: "")
+        all.target = target
+        all.toolTip = t.t(.menuAllScreensHelp)
+        all.state = binder.allDisplays ? .on : .off
+        if !binder.screens.isEmpty { screensMenu.addItem(.separator()) }
+        for screen in binder.screens {
+            let item = NSMenuItem(
+                title: "\(screen.displayName(t)) · \(Int(screen.frame.width))×\(Int(screen.frame.height))",
+                action: #selector(AppDelegate.switchScreen(_:)),
+                keyEquivalent: ""
+            )
+            item.target = target
+            item.representedObject = screen.displayID
+            item.state = !binder.allDisplays && screen.displayID == binder.target?.displayID ? .on : .off
+            screensMenu.addItem(item)
+        }
+        screensItem.submenu = screensMenu
+        menu.addItem(screensItem)
     }
 
     private func addAutoSwitchItem(to menu: NSMenu, kind: WallpaperKind, profile: DisplayProfile) {
@@ -658,51 +682,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func observe() {
         // 在首条异步通知到达前就记录缺屏，避免启动时快速重连被误当成已显示。
-        presentation.targetChanged(available: binder.target != nil)
+        presentation.start(available: binder.target != nil, allDisplays: binder.allDisplays)
+        MotionEnvironment.shared.setWindowVisible(visible)
         binder.$target
             .receive(on: RunLoop.main)
             .sink { [weak self] screen in
-                guard let self else { return }
-                guard self.presentation.acceptTargetChange(screen?.displayID, current: self.binder.target?.displayID) else {
-                    Log.info("ignored obsolete target notification")
-                    return
-                }
-                if let screen {
-                    let profile = self.profiles.profile(for: screen.displayID)
-                    Log.info("display \(screen.displayID) profile: skin=\(profile.skin.rawValue) background=\(profile.background) motion=\(profile.backgroundMotion.rawValue) layout=\(profile.layout.rawValue) scale=\(profile.scale) canvas=\(profile.canvas.mode.rawValue) widgets=\(profile.enabledWidgets.count)")
-                    self.binder.unlockedDisplayID = nil
-                    self.applyWindowGeometry()
-                    if self.visible && !self.window.isVisible {
-                        self.window.show()
-                        Log.info("window shown on \(screen.localizedName)")
-                    }
-                    MotionEnvironment.shared.setWindowVisible(self.visible)
-                } else {
-                    self.window.hide()
-                    MotionEnvironment.shared.setWindowVisible(false)
-                    Log.warn("window hidden (no target)")
-                }
-                self.updateRequiredMetrics()
-                self.rebuildMenu()
-                self.syncCarousel()
+                guard let self, self.presentation.acceptTargetChange(screen?.displayID, current: self.binder.target?.displayID)
+                else { return }
+                self.binder.unlockedDisplayID = nil
+                self.syncDashboards()
             }
             .store(in: &cancellables)
 
-        // 屏幕清单由 MainActor 发布：在目标解析前立即隐藏，避免窗口被系统搬到其他屏幕。
         binder.$screens
             .sink { [weak self] screens in
                 guard let self else { return }
-                if self.binder.target != nil, !self.binder.currentTargetIsPresent(in: screens) {
-                    self.presentation.targetChanged(available: false)
+                // 拔屏时立即移除失效窗口；其余屏保留显隐意图。等绑定器重选编辑目标后再排布。
+                let connected = Set(screens.map(\.selectionIdentity))
+                self.companions.removeMissing(from: connected)
+                let lostWindow = self.binder.allDisplays
+                    ? self.binder.dashboardScreen.map { !connected.contains($0.selectionIdentity) } ?? false
+                    : self.binder.target != nil && !self.binder.currentTargetIsPresent(in: screens)
+                if lostWindow {
+                    self.presentation.targetLost(allDisplays: self.binder.allDisplays, hasOtherScreens: !screens.isEmpty)
                     self.appliedCanvas = nil
                     self.window.hide()
-                    MotionEnvironment.shared.setWindowVisible(false)
-                    Log.info("dashboard hidden immediately: selected display unavailable")
+                    MotionEnvironment.shared.setWindowVisible(self.visible)
+                    self.updateWakeLock()
                 }
                 self.picker?.refresh(screens: screens, recommended: self.binder.autoCandidate(in: screens))
-                // @Published 在 willSet 通知：菜单延后一轮读取新清单，隐藏动作仍同步完成。
-                DispatchQueue.main.async { [weak self] in self?.rebuildMenu() }
+                DispatchQueue.main.async { [weak self] in self?.syncDashboards() }
             }
+            .store(in: &cancellables)
+
+        MotionEnvironment.shared.$suspended.sink { [weak self] suspended in
+            self?.updateWakeLock(suspended: suspended)
+        }.store(in: &cancellables)
+        NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)
+            .filter { $0.object is DashboardWindow }
+            .sink { [weak self] _ in self?.updateWakeLock() }
             .store(in: &cancellables)
 
         settings.$launchAtLogin
@@ -727,10 +745,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                self.applyWindowGeometry()
-                self.updateRequiredMetrics()
-                self.rebuildMenu()
-                self.syncCarousel()
+                self.syncDashboards()
             }
             .store(in: &cancellables)
 
@@ -741,6 +756,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] pinned in
                 guard let self else { return }
                 self.window.pinned = self.isPinned
+                for peer in self.companions.windows.values { peer.pinned = self.isPinned }
                 Log.info("pinned=\(pinned)")
                 self.rebuildMenu()
             }
@@ -761,7 +777,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$hotkeyIndex
             .dropFirst()
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.rebuildMenu() }
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.rebuildMenu()
+                self.picker?.refresh(screens: self.binder.screens, recommended: self.binder.autoCandidate())
+            }
             .store(in: &cancellables)
 
         // 语言切换：菜单栏、选屏面板、偏好窗口标题即时刷新（仪表盘经 AppSettings 环境自行刷新）
@@ -793,36 +813,91 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - 窗口几何与数据源
 
-    /// 当前目标屏实际生效的适配档（叠加调试覆盖）
+    /// 所有入口共用显隐意图；额外窗口只在全选并显示时存在。
+    private func syncDashboards(bringForward: Bool = false) {
+        let showing = visible && binder.target != nil
+        MotionEnvironment.shared.setWindowVisible(showing)
+        let screens = showing && binder.allDisplays ? binder.screens.map {
+            DashboardDisplay(identity: $0.selectionIdentity, frame: $0.frame)
+        } : []
+        companions.reconcile(screens, excluding: binder.dashboardScreen?.selectionIdentity, pinned: isPinned) {
+            makeWindow(for: $0)
+        }
+        applyWindowGeometry()
+        if showing && (bringForward || !window.isVisible) { window.show() }
+        if !showing && window.isVisible { window.hide() }
+        updateWakeLock()
+        updateRequiredMetrics()
+        syncCarousel()
+        rebuildMenu()
+    }
+
+    private func updateWakeLock(suspended: Bool? = nil) {
+        func onScreen(_ dashboard: DashboardWindow) -> Bool {
+            dashboard.isVisible && dashboard.occlusionState.contains(.visible)
+        }
+        let showing = onScreen(window) || companions.windows.values.contains(where: onScreen)
+        wakeLock.update(active: presentation.keepAwake(
+            allDisplays: binder.allDisplays,
+            suspended: suspended ?? MotionEnvironment.shared.suspended, onScreen: showing))
+    }
+
+    /// 单屏保留原有后台轮播，隐藏全选时停止所有屏幕的任务。
+    private var dashboardScreens: [NSScreen] {
+        guard let target = binder.target else { return [] }
+        if !binder.allDisplays { return [target] }
+        return visible ? binder.screens : []
+    }
+
     private func activeProfile() -> DisplayProfile? {
-        guard let screen = binder.target else { return nil }
-        var profile = profiles.profile(for: screen.displayID).applying(overrides)
-        if BackgroundCarousel.shared.hasAdvanced {
-            profile.background = profiles.profile(for: screen.displayID).background
-            profile.dynamicWallpaper = profiles.profile(for: screen.displayID).dynamicWallpaper
-        }
-        return profile
+        binder.target.map { effectiveProfile(for: $0) }
     }
 
-    /// 按目标屏的轮播配置重排计时器
+    private func effectiveProfile(for screen: NSScreen) -> DisplayProfile {
+        DashboardRoot.resolvedProfile(id: screen.displayID).forDashboard(allDisplays: binder.allDisplays)
+    }
+
     private func syncCarousel() {
-        guard let screen = binder.target else {
-            BackgroundCarousel.shared.stopScheduling()
-            return
+        let screens = dashboardScreens
+        let peers = Set(companions.windows.keys)
+        for identity in companionCarousels.keys where !peers.contains(identity) {
+            companionCarousels.removeValue(forKey: identity)?.stopScheduling()
         }
-        guard let profile = activeProfile(), !profile.usesVideoWallpaper else {
-            BackgroundCarousel.shared.stopScheduling()
-            return
+        if screens.isEmpty { BackgroundCarousel.shared.stopScheduling() }
+        for screen in screens {
+            let identity = screen.selectionIdentity
+            let carousel: BackgroundCarousel
+            if peers.contains(identity) {
+                carousel = companionCarousels[identity] ?? BackgroundCarousel()
+                companionCarousels[identity] = carousel
+                carousel.start()
+                carousel.onAdvance = { [weak self, weak carousel] reason in
+                    guard let self, let carousel, self.companions.windows[identity] != nil,
+                          let current = self.binder.screens.first(where: { $0.selectionIdentity == identity }) else { return }
+                    self.advanceBackground(for: current, carousel: carousel, reason: reason)
+                }
+            } else {
+                carousel = .shared
+            }
+            let profile = effectiveProfile(for: screen)
+            if profile.usesVideoWallpaper {
+                carousel.stopScheduling()
+            } else {
+                carousel.schedule(displayID: screen.displayID, config: profile.activeSlideshow,
+                                  current: profile.activeWallpaperID, kind: profile.wallpaperKind)
+            }
         }
-        BackgroundCarousel.shared.schedule(displayID: screen.displayID, config: profile.activeSlideshow, current: profile.activeWallpaperID, kind: profile.wallpaperKind)
     }
 
-    /// 切到轮播序列的下一张（定时 / 唤醒 / 菜单手动触发）：写回适配档，设置页与菜单随之同步
     func advanceBackground(reason: String) {
-        guard let screen = binder.target else { return }
-        guard let profile = activeProfile() else { return }
+        guard let screen = binder.dashboardScreen else { return }
+        advanceBackground(for: screen, carousel: .shared, reason: reason)
+    }
+
+    private func advanceBackground(for screen: NSScreen, carousel: BackgroundCarousel, reason: String) {
+        let profile = effectiveProfile(for: screen)
         guard !profile.usesVideoWallpaper else { return }
-        let next = BackgroundCarousel.shared.nextWallpaper(after: profile.activeWallpaperID, kind: profile.wallpaperKind, config: profile.activeSlideshow)
+        let next = carousel.nextWallpaper(after: profile.activeWallpaperID, kind: profile.wallpaperKind, config: profile.activeSlideshow)
         BackgroundCarousel.shared.markAdvanced()
         guard next != profile.activeWallpaperID else { return }
         profiles.update(for: screen.displayID) {
@@ -834,9 +909,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 让窗口跟随目标屏的画布配置；解锁态或画布未变化时不重复 setFrame
     private func applyWindowGeometry() {
-        guard let screen = binder.target else { return }
+        guard let screen = binder.dashboardScreen else { return }
         if binder.unlockedDisplayID == screen.displayID { return }
-        guard let profile = activeProfile() else { return }
+        let profile = effectiveProfile(for: screen)
         if let applied = appliedCanvas, applied.displayID == screen.displayID,
            applied.screenFrame == screen.frame, applied.canvas == profile.canvas, window.isLocked,
            window.frame == DashboardWindow.resolveFrame(for: screen, canvas: profile.canvas) {
@@ -846,15 +921,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appliedCanvas = (screen.displayID, screen.frame, profile.canvas)
     }
 
-    /// 只为当前屏幕启用的组件启动数据源；停用的组件立即停止轮询
+    /// 各屏取并集，共享同一份采样。
     private func updateRequiredMetrics() {
         guard !overrides.previewData else { return }
-        guard let screen = binder.target, let profile = activeProfile() else {
-            metrics.updateRequiredMetrics([])
-            return
-        }
         let hasBattery = metrics.capabilities.hasBattery ?? overrides.hasBattery
-        metrics.updateRequiredMetrics(profile.requiredMetrics(layout: profile.resolveLayout(for: screen), hasBattery: hasBattery))
+        var required = Set<MetricKind>()
+        for screen in dashboardScreens {
+            let profile = effectiveProfile(for: screen)
+            required.formUnion(profile.requiredMetrics(layout: profile.resolveLayout(for: screen), hasBattery: hasBattery))
+        }
+        metrics.updateRequiredMetrics(required)
     }
 
     // MARK: - 窗口解锁与锁定
@@ -868,7 +944,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func unlockWindow() {
-        guard let screen = binder.target else { return }
+        guard !binder.allDisplays, let screen = binder.target else { return }
         binder.unlockedDisplayID = screen.displayID
         window.unlockForEditing()
         Log.info("window unlocked for drag/resize on display \(screen.displayID)")
@@ -876,7 +952,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 把用户拖动 / 缩放出的窗口位置写回适配档（尺寸 + 九宫格锚点 + 偏移）并重新锁定
     private func lockWindow() {
-        guard let screen = binder.target else { return }
+        guard !binder.allDisplays, let screen = binder.target else { return }
         let canvas = CanvasConfig.capture(windowFrame: window.frame, screenFrame: screen.frame, previous: profiles.profile(for: screen.displayID).canvas)
         profiles.update(for: screen.displayID) { $0.canvas = canvas }
         binder.unlockedDisplayID = nil
@@ -1227,10 +1303,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let panel = picker?.presentedWindow
         let actualPickerVisible = panel?.isVisible == true
         let above = !actualPickerVisible || (panel!.level.rawValue > window.level.rawValue)
-        let rootReselectAbsent = statusMenu?.items.contains { $0.title == l10n.t(.menuReselectScreen) } == false
+        let screenActionsNested = statusMenu?.items.contains {
+            $0.title == l10n.t(.menuReselectScreen) || $0.title == l10n.t(.menuAllScreens)
+        } == false
         let submenu = statusMenu?.items.first(where: { $0.title == l10n.t(.menuScreens) })?.submenu
         let topReselect = submenu?.items.first?.title == l10n.t(.menuReselectScreen)
-        let separated = binder.screens.isEmpty || (submenu?.items.dropFirst().first?.isSeparatorItem == true)
+        let separated = submenu?.items.dropFirst().first?.title == l10n.t(.menuAllScreens)
+            && (binder.screens.isEmpty || submenu?.items.dropFirst(2).first?.isSeparatorItem == true)
         let showEnabled = statusMenu?.items.first(where: { $0.action == #selector(AppDelegate.toggleVisible) })?.isEnabled == true
         let frameMatches = binder.target.map { screen in
             window.frame == DashboardWindow.resolveFrame(for: screen, canvas: activeProfile()?.canvas ?? CanvasConfig())
@@ -1243,7 +1322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      "pickerVisible": actualPickerVisible, "pickerAboveDashboard": above,
                                      "screensMenu": submenu?.items.map { $0.isSeparatorItem ? "---" : $0.title } ?? [],
                                      "passed": binder.target?.displayID == target && window.isVisible == visible
-                                         && actualPickerVisible == pickerVisible && above && rootReselectAbsent && topReselect && separated]
+                                         && actualPickerVisible == pickerVisible && above && screenActionsNested && topReselect && separated]
         debugScreenProbeResults.append(record)
         if let data = try? JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: directory.appendingPathComponent(stage + ".json"), options: .atomic)
@@ -1263,22 +1342,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggleVisible() {
         if visible && binder.target != nil {
             visible = false
-            window.hide()
         } else if binder.prepareForShow() {
-            // 绑定通知会延后一轮送达。先同步可见状态和画布，避免窗口在旧位置闪现。
             presentation.userSelectedTarget()
             picker?.hide()
             appliedCanvas = nil
-            applyWindowGeometry()
-            window.show()
         } else {
             presentation.targetChanged(available: false)
-            window.hide()
             if !binder.hasRememberedSelection { showPicker() }
         }
-        MotionEnvironment.shared.setWindowVisible(visible)
+        syncDashboards()
         Log.info("toggle visible=\(visible) display=\(binder.target?.displayID.description ?? "none")")
-        rebuildMenu()
     }
 
     /// 常驻进程被用户从访达再次打开时也视作主动显示，已显示时不反向隐藏。
@@ -1297,12 +1370,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings.launchAtLoginMessage != nil { showPreferences(initialTab: .general) }
     }
 
+    @objc private func selectAllScreens() {
+        let wasVisible = visible && binder.target != nil
+        picker?.hide()
+        let available = binder.bindAll()
+        presentation.targetChanged(available: available)
+        visible = wasVisible
+        syncDashboards()
+    }
+
     @objc private func switchScreen(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? CGDirectDisplayID,
-              let screen = binder.screens.first(where: { $0.displayID == id }) else { return }
-        presentation.userSelectedTarget()
+        guard let id = sender.representedObject as? CGDirectDisplayID else { return }
+        selectScreen(id)
+    }
+
+    private func selectScreen(_ id: CGDirectDisplayID) {
+        guard let screen = binder.screens.first(where: { $0.displayID == id }) else { return }
         picker?.hide()
         binder.bind(to: screen)
+        presentation.userSelectedTarget()
+        syncDashboards(bringForward: true)
     }
 
     @objc private func switchSkin(_ sender: NSMenuItem) {
@@ -1351,7 +1438,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openCustomLayout() {
         if let screen = binder.target {
-            let layout = profiles.profile(for: screen.displayID).resolveLayout(for: screen)
+            let layout = effectiveProfile(for: screen).resolveLayout(for: screen)
             profiles.update(for: screen.displayID) { $0.useCustomLayout(layout: layout) }
         }
         showPreferences(initialTab: .widgets)
@@ -1425,6 +1512,7 @@ struct DashboardRoot: View {
     let metrics: MetricsService
     @ObservedObject var binder: DisplayBinder
     @ObservedObject var editing: WindowEditingController
+    var fixedDisplay: DisplaySelectionIdentity? = nil
     @ObservedObject private var profiles = ProfileStoreModel.shared
     @ObservedObject private var settings = AppSettings.shared
     @Environment(\.bardeskOpenPrefs) private var openPrefs
@@ -1433,7 +1521,7 @@ struct DashboardRoot: View {
 
     /// 目标屏适配档叠加调试覆盖；轮播切换过之后，背景以写回适配档的值为准（调试覆盖只决定起始主题）
     @MainActor
-    private static func resolvedProfile(id: CGDirectDisplayID) -> DisplayProfile {
+    static func resolvedProfile(id: CGDirectDisplayID) -> DisplayProfile {
         var profile = ProfileStoreModel.shared.profile(for: id).applying(overrides)
         if BackgroundCarousel.shared.hasAdvanced {
             profile.background = ProfileStoreModel.shared.profile(for: id).background
@@ -1446,7 +1534,8 @@ struct DashboardRoot: View {
         let table = L10nTable(lang: settings.resolvedLanguage)
         GeometryReader { geo in
             let _ = profiles.revision
-            let id = binder.target?.displayID ?? 0
+            let identity = fixedDisplay ?? binder.dashboardScreen?.selectionIdentity
+            let id = identity?.displayID ?? 0
             let profile = Self.resolvedProfile(id: id)
             // 以实际窗口内容尺寸解析布局：自定义画布按画布自身的宽高比判断紧凑 / 常规
             let layout = profile.resolveLayout(for: geo.size)
@@ -1462,7 +1551,7 @@ struct DashboardRoot: View {
             )
             let unit = grid.cellUnit(canvas: geo.size, scale: profile.scale)
             let netPref = Self.overrides.networkPreference ?? settings.networkDisplay
-            let radius: CGFloat = profile.canvas.mode == .custom ? CGFloat(profile.canvas.clamped().cornerRadius) : 0
+            let radius: CGFloat = !binder.allDisplays && profile.canvas.mode == .custom ? CGFloat(profile.canvas.clamped().cornerRadius) : 0
 
             MetricsPage(
                 metrics: metrics,
@@ -1484,8 +1573,10 @@ struct DashboardRoot: View {
                 customImage: profile.customImage,
                 presetTitle: profile.preset?.title(table)
             )
+            .id(identity)
             .environment(\.quotaContext, QuotaPreview.context() ?? QuotaContext(
-                display: id, displayUUID: binder.target?.displayUUID, preferences: profile.quota))
+                display: id, displayUUID: identity?.uuid, preferences: profile.quota,
+                sharedRefreshIdentity: binder.groupOrigin))
             .environment(\.quotaClickEnabled, binder.unlockedDisplayID == nil)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {

@@ -155,7 +155,7 @@ private struct WidgetsTab: View {
     @Environment(\.l10n) private var l10n
 
     private var targetID: CGDirectDisplayID { binder.target?.displayID ?? 0 }
-    private var profile: DisplayProfile { profiles.profile(for: targetID) }
+    private var profile: DisplayProfile { profiles.profile(for: targetID).forDashboard(allDisplays: binder.allDisplays) }
     private var layout: LayoutMode {
         binder.target.map { profile.resolveLayout(for: $0) } ?? .compact
     }
@@ -168,7 +168,7 @@ private struct WidgetsTab: View {
                     get: { binder.target?.displayID ?? 0 },
                     set: { id in
                         if let screen = binder.screens.first(where: { $0.displayID == id }) {
-                            binder.bind(to: screen)
+                            binder.selectForEditing(screen)
                         }
                     }
                 )) {
@@ -180,6 +180,9 @@ private struct WidgetsTab: View {
                     }
                 }
                 .labelsHidden()
+                if binder.allDisplays {
+                    Text(l10n.t(.allDisplaysEditingHint)).font(.caption).foregroundStyle(.secondary)
+                }
             }
 
             if binder.target != nil { widgetControls }
@@ -648,7 +651,7 @@ private struct CanvasBackgroundTab: View {
     @Environment(\.l10n) private var l10n
 
     private var targetID: CGDirectDisplayID { binder.target?.displayID ?? 0 }
-    private var profile: DisplayProfile { profiles.profile(for: targetID) }
+    private var profile: DisplayProfile { profiles.profile(for: targetID).forDashboard(allDisplays: binder.allDisplays) }
     private var unlocked: Bool { binder.unlockedDisplayID != nil }
 
     var body: some View {
@@ -752,12 +755,16 @@ private struct CanvasBackgroundTab: View {
             "\($0.displayName(l10n)) · \(Int($0.frame.width)) × \(Int($0.frame.height))"
         } ?? "—"
         return Section {
-            canvasModePicker
-            if profile.canvas.mode == .custom {
-                // 解锁拖动期间以窗口实际位置为准，重新锁定后才可编辑数值。
-                canvasFields
+            if binder.allDisplays {
+                Text(l10n.t(.allDisplaysCanvasHint)).foregroundStyle(.secondary)
+            } else {
+                canvasModePicker
+                if profile.canvas.mode == .custom {
+                    // 解锁拖动期间以窗口实际位置为准，重新锁定后才可编辑数值。
+                    canvasFields
+                }
+                unlockRow
             }
-            unlockRow
         } header: {
             HStack {
                 Text(l10n.t(.prefsCanvasSection))
@@ -939,7 +946,7 @@ private struct CanvasBackgroundTab: View {
             }
             if profile.usesVideoWallpaper {
                 Button(l10n.t(.videoChoose)) { ui.pickingCustomMedia = true }
-                if let failure = engineStatus.videoFailure {
+                if let source = profile.videoSource, let failure = engineStatus.videoFailure(for: source) {
                     Label(l10n.f(.videoUnplayable, failure.reason), systemImage: "exclamationmark.triangle")
                         .font(.caption)
                         .foregroundColor(.orange)
@@ -1067,7 +1074,7 @@ private struct CanvasBackgroundTab: View {
             return
         }
         guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true else { return }
-        BackgroundEngineStatus.shared.clearVideoFailure()
+        engineStatus.clearVideoFailure(for: reference)
         profiles.update(for: targetID) { profile in
             profile.wallpaperKind = .dynamic
             profile.videoSource = reference

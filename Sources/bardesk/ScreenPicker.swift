@@ -9,6 +9,7 @@ final class ScreenPickerCoordinator: NSObject {
     private var window: NSWindow?
     private var coveredDisplayID: CGDirectDisplayID?
     var presentedWindow: NSWindow? { window }
+    private let onSelectAll: (() -> Void)?
     private let onSelect: (NSScreen) -> Void
     private var flash: FlashWindow?
     /// 当前界面语言（随偏好即时更新）
@@ -16,8 +17,9 @@ final class ScreenPickerCoordinator: NSObject {
         didSet { refreshTitle() }
     }
 
-    init(table: L10nTable, onSelect: @escaping (NSScreen) -> Void) {
+    init(table: L10nTable, onSelectAll: (() -> Void)? = nil, onSelect: @escaping (NSScreen) -> Void) {
         self.table = table
+        self.onSelectAll = onSelectAll
         self.onSelect = onSelect
     }
 
@@ -53,12 +55,18 @@ final class ScreenPickerCoordinator: NSObject {
             screens: screens,
             recommended: recommended,
             onHover: { [weak self] screen in self?.flash(screen, briefly: true) },
+            onSelectAll: onSelectAll.map { selectAll in
+                { [weak self] in
+                    self?.hide()
+                    selectAll()
+                }
+            },
             onSelect: { [weak self] screen in
                 self?.hide()
                 self?.onSelect(screen)
             }
         ).environment(\.l10n, table)
-        let height = max(240, 128 + 78 * CGFloat(screens.count))
+        let height = max(240, (onSelectAll == nil ? 128 : 166) + 76 * CGFloat(screens.count))
         if window == nil {
             let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: height),
                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -115,21 +123,25 @@ struct ScreenPickerView: View {
     let screens: [NSScreen]
     let recommended: NSScreen?
     let onHover: (NSScreen) -> Void
+    let onSelectAll: (() -> Void)?
     let onSelect: (NSScreen) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(l10n.t(.pickerTitle)).font(.title3.bold())
-            Text(l10n.t(.pickerBody))
-                .font(.caption)
-                .foregroundColor(.secondary)
             ScrollView {
-                VStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let onSelectAll {
+                        allDisplaysRow(action: onSelectAll)
+                    }
+                    Text(l10n.t(.pickerBody))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     ForEach(screens, id: \.displayID) { screen in
                         ScreenRow(
                             screen: screen,
-                            isRecommended: screen == recommended,
-                            isMain: screen == NSScreen.main,
+                            isRecommended: screen.displayID == recommended?.displayID,
+                            isMain: screen.displayID == NSScreen.main?.displayID,
                             onHover: { onHover(screen) },
                             onSelect: { onSelect(screen) }
                         )
@@ -138,6 +150,25 @@ struct ScreenPickerView: View {
             }
         }
         .padding(20)
+    }
+
+    private func allDisplaysRow(action: @escaping () -> Void) -> some View {
+        let hotkey = HotkeyService.shared
+        let hint = hotkey.registrationFailed ? l10n.t(.pickerAllMenu) : l10n.f(.pickerAllShortcut, hotkey.current.label)
+        return HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(hint).font(.headline)
+                Text(l10n.t(.menuAllScreensHelp))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(l10n.t(.pickerChooseAll), action: action)
+                .buttonStyle(.borderedProminent)
+                .fixedSize()
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.10)))
     }
 }
 

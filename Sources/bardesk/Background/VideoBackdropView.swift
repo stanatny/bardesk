@@ -84,12 +84,15 @@ final class VideoHostView: NSView {
     private func sync() {
         guard window != nil, requestedSource != currentSource else { return }
         teardown()
-        BackgroundEngineStatus.shared.clearVideoFailure()
         currentSource = requestedSource
         guard let source = currentSource else { return }
         let url = source.resolveURL()
         guard !url.path.isEmpty, FileManager.default.isReadableFile(atPath: url.path) else {
-            report("file is not readable", for: source.fileName)
+            // 等当前视图更新结束后再发布错误，避免在 SwiftUI 布局过程中切换背景。
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.player == nil, self.currentSource == source else { return }
+                self.report("file is not readable", for: source)
+            }
             return
         }
         scopedURL = url
@@ -103,12 +106,13 @@ final class VideoHostView: NSView {
         looper = AVPlayerLooper(player: queue, templateItem: item)
         player = queue
         playerLayer.player = queue
-        statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
-            let status = item.status
+        statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self, weak queue] item, _ in
+            guard item.status == .failed else { return }
             let detail = item.error?.localizedDescription ?? "no error detail"
-            DispatchQueue.main.async { [weak self] in
-                guard let self, status == .failed else { return }
-                self.report("playback failed: \(detail)", for: self.currentSource?.fileName ?? "")
+            DispatchQueue.main.async { [weak self, weak queue] in
+                // 切屏或重新加载后，旧播放器延迟送达的失败不能停掉新播放器。
+                guard let self, let queue, self.player === queue, self.currentSource == source else { return }
+                self.report("playback failed: \(detail)", for: source)
             }
         }
         applyPausedState()
@@ -124,9 +128,9 @@ final class VideoHostView: NSView {
         Log.info("video backdrop \(paused ? "paused" : "playing") muted=\(player.isMuted) file=\(currentSource?.fileName ?? "-")")
     }
 
-    private func report(_ reason: String, for fileName: String) {
-        Log.warn("video backdrop unavailable file=\(fileName): \(reason)")
-        BackgroundEngineStatus.shared.reportVideoFailure(fileName: fileName, reason: reason)
+    private func report(_ reason: String, for source: VideoBackdropSource) {
+        Log.warn("video backdrop unavailable file=\(source.fileName): \(reason)")
+        BackgroundEngineStatus.shared.reportVideoFailure(for: source, reason: reason)
         stopPlayback()
     }
 
