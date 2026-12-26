@@ -1048,6 +1048,39 @@ struct NetworkSymbol: View {
 
 // MARK: - A 皮肤布局
 
+/// 硬件与 AI 额度使用相同的单列参考、读数高度和分隔线，跨格只扩展可用宽度。
+struct DialCellMetrics {
+    let unit: CGFloat
+    let isRegular: Bool
+    var textScale: CGFloat = 1
+
+    var inset: CGFloat { unit * (isRegular ? 1 : 0.85) }
+    var spacing: CGFloat { unit * (isRegular ? 0.32 : 0.35) }
+    var titleSize: CGFloat { max(17, unit * (isRegular ? 0.92 : 1) * 0.96) }
+    var numSize: CGFloat { unit * (isRegular ? 2.45 : 3.05) * min(textScale, 1.24) }
+    var captionSize: CGFloat { max(14, unit * (isRegular ? 0.60 : 0.72) * min(textScale, isRegular ? 1.15 : 1.18)) }
+    var readoutHeight: CGFloat {
+        let base = unit * (isRegular ? max(2.2, 2.45 * min(textScale, 1.3)) : max(2.7, 2.9 * min(textScale, 1.35)))
+        return max(base, numSize * 1.12)
+    }
+
+    static func clockSize(width: CGFloat, height: CGFloat) -> CGFloat {
+        min(width * 0.80, height * 0.87)
+    }
+
+    static func diameter(width: CGFloat, height: CGFloat) -> CGFloat {
+        clockSize(width: width, height: height) * 0.991
+    }
+
+    var divider: some View {
+        Rectangle()
+            .fill(LinearGradient(colors: [.clear, Color.white.opacity(isRegular ? 0.14 : 0.18), .clear],
+                                 startPoint: .top, endPoint: .bottom))
+            .frame(width: 1)
+            .padding(.vertical, unit * (isRegular ? 0.8 : 1.2))
+    }
+}
+
 /// 皮肤 A 页面：顶部品牌栏 +（宽屏）页首时钟 + 自由网格单元格。
 /// 顶层只订阅一次指标快照；各单元图形按显示量预量化并遵循 Equatable，数值不变时跳过重绘。
 struct DialSkinPage: View {
@@ -1074,7 +1107,7 @@ struct DialSkinPage: View {
     @ObservedObject private var engineStatus = BackgroundEngineStatus.shared
 
     private var isRegular: Bool { layout == .regular }
-    private var cellHorizontalPadding: CGFloat { unit * (isRegular ? 1.0 : 0.85) }
+    private var cell: DialCellMetrics { .init(unit: unit, isRegular: isRegular, textScale: textScale) }
     /// 每列宽度低于阈值时，组件标题改用短写
     private var narrowColumns: Bool { size.width / CGFloat(max(grid.columns, 1)) < WidgetDescriptor.narrowColumnWidth }
 
@@ -1101,12 +1134,6 @@ struct DialSkinPage: View {
     private var textScale: CGFloat { max(0.75, min(scale, 1.45)) }
     /// 画布基准单位：页首时钟、品牌栏等不按行数等分的元素使用
     private var heroUnit: CGFloat { grid.heroUnit(canvas: size, scale: Double(scale)) }
-    private var numSize: CGFloat { unit * (isRegular ? 2.45 : 3.05) * min(textScale, 1.24) }
-    private var captionSize: CGFloat { max(14, unit * (isRegular ? 0.60 : 0.72) * min(textScale, isRegular ? 1.15 : 1.18)) }
-    private var readoutHeight: CGFloat {
-        let base = unit * (isRegular ? max(2.2, 2.45 * min(textScale, 1.3)) : max(2.7, 2.9 * min(textScale, 1.35)))
-        return max(base, numSize * 1.12)
-    }
     private var showLiveNet: Bool { metrics.snapshot.shouldShowLiveTraffic(preference: networkPreference) }
     private var netColor: Color {
         let state = metrics.snapshot.networkState
@@ -1258,7 +1285,7 @@ struct DialSkinPage: View {
         let descriptor = WidgetRegistry.descriptor(placement.widget)
         let u = unit
         let showCaption = grid.density != .minimal
-        return VStack(alignment: .leading, spacing: isRegular ? u * 0.32 : u * 0.35) {
+        return VStack(alignment: .leading, spacing: cell.spacing) {
             // 列不够宽时标题与代号用短写（设计板 05 的 6 列）
             DialColumnHeader(
                 zh: descriptor.title(l10n, narrow: narrowColumns),
@@ -1268,7 +1295,7 @@ struct DialSkinPage: View {
                 .equatable()
             GeometryReader { geo in
                 // 跨列可扩展读数与留白；所有图形仍以同一单列宽度和时钟可见外径为基准。
-                let singleWidth = max(1, (geo.size.width + 2 * cellHorizontalPadding) / CGFloat(placement.span) - 2 * cellHorizontalPadding)
+                let singleWidth = max(1, (geo.size.width + 2 * cell.inset) / CGFloat(placement.span) - 2 * cell.inset)
                 dialStage(placement.widget, avail: geo.size, referenceWidth: singleWidth)
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
                     .help(placement.widget.canonical == .thermalPower ? thermalPowerHelp : "")
@@ -1276,18 +1303,18 @@ struct DialSkinPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             dialReadout(placement.widget)
                 .frame(maxWidth: .infinity, alignment: .center)
-                .frame(height: readoutHeight)
+                .frame(height: cell.readoutHeight)
             DashboardCaption(text: showCaption ? dialCaption(placement.widget) : " ",
                              widget: placement.widget, snapshot: metrics.snapshot, l10n: l10n)
-                .font(SkinText.zh(captionSize, .medium))
+                .font(SkinText.zh(cell.captionSize, .medium))
                 .foregroundColor(Theme.textMuted)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .minimumScaleFactor(min(1, 12 / captionSize))
+                .minimumScaleFactor(min(1, 12 / cell.captionSize))
                 .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, cellHorizontalPadding)
+        .padding(.horizontal, cell.inset)
         .padding(.vertical, isRegular ? u * 0.75 : 0)
         .padding(.top, isRegular ? 0 : u * 0.45)
     }
@@ -1296,12 +1323,13 @@ struct DialSkinPage: View {
     private func dialCell(_ placement: WidgetPlacement) -> some View {
         Group {
             if placement.widget == .aiQuota {
-                QuotaHost(span: placement.span, unit: unit, regular: isRegular, matrix: false)
+                QuotaHost(span: placement.span, unit: unit, regular: isRegular, matrix: false,
+                          dialTextScale: textScale)
             } else {
                 GeometryReader { proxy in
                     if DashboardCellSizing.needsShortRow(height: proxy.size.height, unit: unit,
                                                           regular: isRegular, matrix: false,
-                                                          readoutHeight: readoutHeight, captionSize: captionSize) {
+                                                          readoutHeight: cell.readoutHeight, captionSize: cell.captionSize) {
                         DashboardShortRow(widget: placement.widget, snapshot: metrics.snapshot,
                                           caption: dialCaption(placement.widget), rule: nil) {
                             dialReadout(placement.widget, shortRow: true)
@@ -1314,11 +1342,7 @@ struct DialSkinPage: View {
         }
         .overlay(alignment: .leading) {
             if placement.column > 0 {
-                if isRegular {
-                    gridVerticalDivider
-                } else {
-                    verticalDivider
-                }
+                cell.divider
             }
         }
         .overlay(alignment: .top) {
@@ -1333,8 +1357,8 @@ struct DialSkinPage: View {
     private func dialStage(_ id: WidgetID, avail: CGSize, referenceWidth: CGFloat) -> some View {
         let s = metrics.snapshot
         // 时钟保持用户认可的尺寸；其他组件按真实图形边界换算，而非按含空白的设计画布缩放。
-        let clockSize = min(referenceWidth * 0.80, avail.height * 0.87)
-        let diameter = clockSize * 0.991
+        let clockSize = DialCellMetrics.clockSize(width: referenceWidth, height: avail.height)
+        let diameter = DialCellMetrics.diameter(width: referenceWidth, height: avail.height)
         let gpuScale = diameter / 186
         let thermalScale = diameter / 182
         let memoryScale = diameter / 228.4
@@ -1446,7 +1470,7 @@ struct DialSkinPage: View {
     @ViewBuilder
     private func dialReadout(_ id: WidgetID, shortRow: Bool = false) -> some View {
         let s = metrics.snapshot
-        let num = shortRow ? min(28, max(22, numSize)) : numSize
+        let num = shortRow ? min(28, max(22, cell.numSize)) : cell.numSize
         switch id.canonical {
         case .aiQuota: EmptyView()
         case .clock:
@@ -1621,22 +1645,6 @@ struct DialSkinPage: View {
         case .fair: return DialV2Palette.yellow
         case .serious, .critical: return DialV2Palette.red
         }
-    }
-
-    // MARK: 分隔线
-
-    private var verticalDivider: some View {
-        Rectangle()
-            .fill(LinearGradient(colors: [.clear, Color.white.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom))
-            .frame(width: 1)
-            .padding(.vertical, unit * 1.2)
-    }
-
-    private var gridVerticalDivider: some View {
-        Rectangle()
-            .fill(LinearGradient(colors: [.clear, Color.white.opacity(0.14), .clear], startPoint: .top, endPoint: .bottom))
-            .frame(width: 1)
-            .padding(.vertical, unit * 0.8)
     }
 }
 

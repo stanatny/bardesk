@@ -8,6 +8,7 @@ struct QuotaTile: View {
     let regular: Bool
     let matrix: Bool
     var companion: QuotaPage? = nil
+    var dialTextScale: CGFloat = 1
 
     @Environment(\.l10n) private var l10n
 
@@ -25,8 +26,21 @@ struct QuotaTile: View {
                 .minimumScaleFactor(0.72)
             } else if matrix {
                 QuotaMatrix(page: page, span: span, unit: unit, regular: regular, companion: companion)
+            } else if let companion {
+                // 先平分整块，再给每列加内边距；与上排网格和左右翻页热区使用相同的中线。
+                let cell = DialCellMetrics(unit: unit, isRegular: regular, textScale: dialTextScale)
+                let half = geo.size.width / 2
+                HStack(spacing: 0) {
+                    QuotaDial(page: page, span: 1, unit: unit, regular: regular, zh: zh)
+                        .pairedPanel(cell, showIndex: false)
+                        .frame(width: half)
+                    QuotaDial(page: companion, span: 1, unit: unit, regular: regular, zh: zh)
+                        .pairedPanel(cell, showIndex: true)
+                        .frame(width: half)
+                        .overlay(alignment: .leading) { cell.divider }
+                }
             } else {
-                QuotaDial(page: page, span: span, unit: unit, regular: regular, companion: companion, zh: zh)
+                QuotaDial(page: page, span: span, unit: unit, regular: regular, zh: zh)
             }
         }
     }
@@ -180,7 +194,6 @@ private struct QuotaDial: View {
     let span: Int
     let unit: CGFloat
     let regular: Bool
-    var companion: QuotaPage? = nil
     private typealias Ink = DialV2Palette
     let zh: Bool
     private var p: QuotaPresentation { .init(page: page, zh: zh) }
@@ -198,17 +211,7 @@ private struct QuotaDial: View {
             let compact = isCompact(geo.size)
             VStack(spacing: compact ? 2 : spacing) {
                 header(compact: compact, width: geo.size.width)
-                if let companion {
-                    // 两侧各持有自己的语义与隐私设置，不能把右侧读数塞入左页的绘制上下文。
-                    HStack(alignment: .top, spacing: spacing) {
-                        QuotaDial(page: page, span: 1, unit: unit, regular: regular, zh: zh)
-                            .pairedPanel(reserveCredits: companion.reading?.codexCredits != nil)
-                        QuotaDial(page: companion, span: 1, unit: unit, regular: regular, zh: zh)
-                            .pairedPanel(reserveCredits: page.reading?.codexCredits != nil)
-                    }
-                } else {
-                    sourceContent(compact: compact, width: geo.size.width)
-                }
+                sourceContent(compact: compact, width: geo.size.width)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -225,30 +228,92 @@ private struct QuotaDial: View {
         size.height < digits * 1.12 + 184 || size.width < 136
     }
 
-    /// 双来源共享组件标题，各自的分组、加载与旧数据状态在本列展示。
-    private func pairedPanel(reserveCredits: Bool) -> some View {
+    /// 双来源各占一个完整网格。标题说明主读数的周期，积分和附加周期留在说明行。
+    func pairedPanel(_ cell: DialCellMetrics, showIndex: Bool) -> some View {
         GeometryReader { geo in
-            let compact = isCompact(geo.size)
-            VStack(spacing: compact ? 2 : spacing) {
-                HStack(spacing: 4) {
-                    if let caption = p.estimateCaption {
-                        Text(caption).minimumScaleFactor(0.65).help(p.captionHelp)
-                    } else if !p.subtitle.isEmpty, compact || page.reading?.separatePeriods != nil {
-                        Text(p.subtitle).minimumScaleFactor(0.55)
+            let width = geo.size.width - 2 * cell.inset
+            let short = DashboardCellSizing.needsShortRow(height: geo.size.height, unit: unit, regular: regular,
+                                                         matrix: false, readoutHeight: cell.readoutHeight,
+                                                         captionSize: cell.captionSize)
+            let compact = short || width < 130
+            VStack(spacing: compact ? 2 : cell.spacing) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(zh ? "AI 额度" : "AI QUOTA")
+                        .font(SkinText.zh(compact ? 13 : cell.titleSize, .semibold)).foregroundStyle(Theme.text)
+                    if !compact, width >= 200, let reading = page.reading {
+                        Text(p.title(reading)).font(SkinText.zh(cell.captionSize, .medium))
                     }
                     Spacer(minLength: 0)
-                    if !p.isEstimate { refreshState }
+                    if showIndex && page.count > 1 {
+                        Text("\(page.index + 1)/\(page.count)").font(SkinText.caption(compact ? 12 : 14))
+                    }
                 }
-                .font(SkinText.zh(12, .medium))
                 .foregroundStyle(label)
-                .frame(height: 16)
-                sourceContent(compact: compact, width: geo.size.width)
-                    .padding(.bottom, !compact && reserveCredits ? creditsSpace : 0)
+                if !compact, width < 200, let reading = page.reading {
+                    Text(p.title(reading)).font(SkinText.zh(13, .medium)).foregroundStyle(label)
+                }
+                if !compact, let reading = page.reading, reading.money != nil || reading.primaryWindow != nil,
+                   !page.preferences.stackedPeriods || reading.separatePeriods == nil {
+                    alignedColumn(reading, cell: cell, width: width)
+                } else {
+                    pairedStatus
+                    sourceContent(compact: compact, width: width)
+                }
             }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .accessibilityElement(children: .combine)
+            .padding(.horizontal, cell.inset)
+            .padding(.vertical, regular ? unit * 0.75 : 0)
+            .padding(.top, regular ? 0 : unit * 0.45)
         }
+        .foregroundStyle(Theme.text)
+        .lineLimit(1)
+        .minimumScaleFactor(0.65)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var pairedStatus: some View {
+        HStack(spacing: 4) {
+            if let caption = p.estimateCaption {
+                Text(caption).minimumScaleFactor(0.65).help(p.captionHelp)
+            } else if !p.subtitle.isEmpty {
+                Text(p.subtitle).minimumScaleFactor(0.55)
+            }
+            Spacer(minLength: 0)
+            if !p.isEstimate { refreshState }
+        }
+        .font(SkinText.zh(12, .medium))
+        .foregroundStyle(label)
+        .frame(height: 16)
+    }
+
+    @ViewBuilder private func alignedColumn(_ reading: QuotaReading, cell: DialCellMetrics, width: CGFloat) -> some View {
+        // 窄格在盘下单独放一行明细；两列留白相同，积分和月度代码不会改变盘心或读数基线。
+        let narrow = width < 340
+        let extra = Group {
+            details(reading, brief: width < 230)
+            QuotaCreditsLine(presentation: p, matrix: false, size: width < 400 ? 12 : 14)
+        }
+        GeometryReader { geo in
+            let h = geo.size.height
+            let diameter = DialCellMetrics.diameter(width: width, height: h)
+            let room = h - 2 * max(0, creditsHeight - cell.spacing)
+            let d = narrow ? min(diameter, max(1, room)) : diameter
+            graphic(reading, d, calendar: false, horizontal: true)
+                .frame(width: width, height: h)
+        }
+        .overlay(alignment: .top) { pairedStatus }
+        .overlay(alignment: .bottom) {
+            if narrow { HStack(spacing: 4) { extra }.offset(y: cell.spacing) }
+        }
+        value(reading, size: cell.numSize, width: width)
+            .frame(height: cell.readoutHeight)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(footer(reading, updatedFooter: false)).monospacedDigit()
+            if !narrow { extra }
+        }
+        .font(SkinText.zh(cell.captionSize, .medium))
+        .foregroundStyle(label)
         .frame(maxWidth: .infinity)
+        .frame(height: max(18, cell.captionSize * 1.2))
     }
 
     @ViewBuilder private func sourceContent(compact: Bool, width: CGFloat) -> some View {
@@ -316,7 +381,7 @@ private struct QuotaDial: View {
         let showGroup = !p.subtitle.isEmpty
             && (compact || (span == 1 && page.reading?.separatePeriods != nil))
             && (page.reading == nil || (!page.failed && !page.loading))
-        let showSubtitle = companion == nil && (estimate != nil || showGroup)
+        let showSubtitle = estimate != nil || showGroup
         let subtitle = Text(estimate ?? p.subtitle)
             .font(SkinText.zh(small ? 12 : 14, .medium)).help(p.captionHelp)
         // 窄格把来源分组和刷新状态放在第二行，保留完整标题和页码。
@@ -326,13 +391,13 @@ private struct QuotaDial: View {
                     .foregroundStyle(Theme.text)
                 if showSubtitle && !wrapped { subtitle }
                 Spacer(minLength: 0)
-                if companion == nil && !wrapped && estimate == nil { refreshState }
+                if !wrapped && estimate == nil { refreshState }
                 if page.count > 1 {
                     Text("\(page.index + 1)/\(page.count)").font(SkinText.caption(small ? 12 : 14)).layoutPriority(1)
                 }
             }
             .frame(height: small ? 16 : 21)
-            if wrapped && companion == nil {
+            if wrapped {
                 if showSubtitle { subtitle }
                 else { refreshState }
             }
@@ -583,7 +648,9 @@ private struct QuotaDial: View {
                         Text("%").font(SkinText.caption(15 * k))
                     }.foregroundStyle(color)
                     Text(p.reset(session, brief: true)).font(SkinText.zh(15 * k, .medium)).monospacedDigit()
+                        .minimumScaleFactor(0.55)
                         .frame(width: d * (horizontal ? 0.54 : 0.64))
+                        .offset(y: horizontal ? 6 * k : 0)
                 }.foregroundStyle(label).offset(y: 6 * k)
             } else {
                 VStack(spacing: 7 * k) {

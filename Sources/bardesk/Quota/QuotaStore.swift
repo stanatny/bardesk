@@ -59,6 +59,7 @@ struct QuotaHost: View {
     let regular: Bool
     let matrix: Bool
     var contentMaxHeight: CGFloat? = nil
+    var dialTextScale: CGFloat = 1
     @Environment(\.quotaClickEnabled) private var clickEnabled
     @Environment(\.quotaContext) private var context
     @Environment(\.bardeskStaticRender) private var staticRender
@@ -72,7 +73,7 @@ struct QuotaHost: View {
         let spread = QuotaPreview.spread(context: context, span: span) ?? store.spread(for: request)
         let tile = { (value: QuotaSpread) in
             QuotaTile(page: value.first, span: span, unit: unit, regular: regular, matrix: matrix,
-                      companion: value.second)
+                      companion: value.second, dialTextScale: dialTextScale)
         }
         // 生命周期和通知订阅放在过渡之外，旧页移除时不能暂停新页的计时器。
         ZStack {
