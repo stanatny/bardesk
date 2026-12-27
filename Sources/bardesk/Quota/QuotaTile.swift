@@ -1,5 +1,34 @@
 import SwiftUI
 
+/// 实际操作由翻页层上方的原生按钮处理。加载时保留位置，防止连按误翻页。
+struct QuotaLoginRetry: View {
+    let page: QuotaPage
+    let zh: Bool
+    var compact = false
+    @Environment(\.quotaClickEnabled) private var clickEnabled
+
+    var body: some View {
+        if clickEnabled, page.issue == .signIn, let source = page.source, page.preferences.access(source) == .direct {
+            HStack(spacing: 5) {
+                Image(systemName: page.loading ? "hourglass" : "arrow.clockwise")
+                Text(page.loading ? (zh ? "拉取中…" : "Fetching…") : (zh ? "重新拉取" : "Refresh"))
+            }
+            .font(SkinText.zh(compact ? 12 : 14, .semibold))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(maxWidth: compact ? 88 : 108, minHeight: compact ? 24 : 30)
+            .background(.black.opacity(0.36), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.48), lineWidth: 1))
+            .opacity(page.loading ? 0.72 : 1)
+            .accessibilityHidden(true)
+            .anchorPreference(key: QuotaLoginTargets.self, value: .bounds) {
+                [source: .init(bounds: $0, loading: page.loading)]
+            }
+        }
+    }
+}
+
 /// 来源名与读数同处表盘内，标题行只保留组件、分组、刷新状态和页码。
 struct QuotaTile: View {
     let page: QuotaPage
@@ -83,7 +112,9 @@ struct QuotaTile: View {
                 QuotaCreditsLine(presentation: p, matrix: matrix, size: 12)
             } else {
                 Text(p.placeholder.title).lineLimit(2)
-                if let detail = p.placeholder.detail { Text(detail).foregroundStyle(label).lineLimit(2) }
+                if page.issue == .signIn {
+                    QuotaLoginRetry(page: page, zh: zh, compact: true)
+                } else if let detail = p.placeholder.detail { Text(detail).foregroundStyle(label).lineLimit(2) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -440,7 +471,9 @@ private struct QuotaDial: View {
                 .frame(width: geo.size.width, height: geo.size.height)
             }
             Text(state.title).font(SkinText.zh(compact ? 16 : 22, .semibold)).lineLimit(2).multilineTextAlignment(.center)
-            if let detail = state.detail {
+            if page.issue == .signIn {
+                QuotaLoginRetry(page: page, zh: zh, compact: compact)
+            } else if let detail = state.detail {
                 Text(detail).font(SkinText.zh(compact ? 12 : 14, .medium)).foregroundStyle(label)
                     .lineLimit(2).multilineTextAlignment(.center)
             }

@@ -547,8 +547,12 @@ private struct QuotaMatrixSingle: View {
                     QuotaMatrixGlyph(kind: stateGlyph).fill(label).frame(width: 38, height: 30)
                     Text(presentation.placeholder.title).font(SkinText.zh(16, .semibold)).lineLimit(3)
                 }
-                Text(presentation.placeholder.detail ?? " ")
-                    .font(SkinText.zh(layout.captionSize, .medium)).foregroundStyle(label).lineLimit(3)
+                if page.issue == .signIn {
+                    QuotaLoginRetry(page: page, zh: zh, compact: true)
+                } else {
+                    Text(presentation.placeholder.detail ?? " ")
+                        .font(SkinText.zh(layout.captionSize, .medium)).foregroundStyle(label).lineLimit(3)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         } else {
@@ -564,10 +568,16 @@ private struct QuotaMatrixSingle: View {
                     .font(SkinText.zh(min(23, layout.nameSize), .bold))
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, minHeight: layout.readoutHeight, alignment: .bottomLeading)
-                Text(presentation.placeholder.detail ?? " ")
-                    .font(SkinText.zh(layout.captionSize, .medium)).foregroundStyle(label)
-                    .lineLimit(2)
-                    .frame(height: layout.footerHeight, alignment: .topLeading)
+                Group {
+                    if page.issue == .signIn {
+                        QuotaLoginRetry(page: page, zh: zh)
+                    } else {
+                        Text(presentation.placeholder.detail ?? " ")
+                            .font(SkinText.zh(layout.captionSize, .medium)).foregroundStyle(label)
+                            .lineLimit(2)
+                    }
+                }
+                .frame(height: layout.footerHeight, alignment: .topLeading)
             }
         }
     }

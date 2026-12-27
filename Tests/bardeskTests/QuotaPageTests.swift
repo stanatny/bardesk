@@ -272,6 +272,54 @@ struct QuotaStoreTests {
         #expect(store.spread(for: request).sources == Array(sources.dropFirst(span).prefix(span)))
     }
 
+    @Test("登录重试按钮在翻页层之上，单页、双格和两种皮肤都能第一次点击生效", arguments: [false, true])
+    func loginRetryHitTest(matrix: Bool) throws {
+        _ = NSApplication.shared
+        for span in [1, 2] {
+            let sources: [QuotaSource] = span == 1 ? [.antigravity] : [.codex, .antigravity, .kimi]
+            let prefs = QuotaPreferences(sources: sources, connections: [.antigravity: .direct])
+            let spread = QuotaSpread.make(preferences: prefs, index: 0, span: span, readings: [:], issues: [.antigravity: .signIn])
+            var retried: [QuotaSource] = []
+            var turns: [Int] = []
+            let width = CGFloat(span * 270)
+            let tile = QuotaTile(page: spread.first, span: span, unit: 14, regular: true,
+                                 matrix: matrix, companion: spread.second)
+                .frame(width: width, height: 300)
+                .overlay { if span == 2 { QuotaPageControls { turns.append($0) } } }
+                .modifier(QuotaLoginControls { retried.append($0) })
+                .environment(\.quotaClickEnabled, true)
+                .environment(\.l10n, L10nTable(lang: matrix ? .en : .zhHans))
+            let host = NSHostingView(rootView: tile)
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: 300),
+                                  styleMask: .borderless, backing: .buffered, defer: false)
+            window.contentView = host
+            defer { window.contentView = nil }
+            host.layoutSubtreeIfNeeded()
+            func buttons(_ view: NSView) -> [NSButton] {
+                if let button = view as? NSButton { return [button] }
+                return view.subviews.flatMap(buttons)
+            }
+            let retry = try #require(buttons(host).first { $0.toolTip?.contains("Antigravity") == true })
+            let frame = retry.convert(retry.bounds, to: host)
+            #expect(frame.minX > width - 270 && frame.maxX < width)
+            #expect(frame.height >= 22 && frame.minY >= 0 && frame.maxY <= 300)
+            #expect(retry.acceptsFirstMouse(for: nil))
+            #expect(retry.toolTip?.contains(matrix ? "Refresh" : "重新拉取") == true)
+            // hitTest 接收父视图坐标。NSHostingView 的垂直坐标方向与窗口相反。
+            let point = host.convert(CGPoint(x: frame.midX, y: frame.midY), to: host.superview)
+            let hit = try #require(host.hitTest(point) as? NSButton)
+            #expect(hit === retry)
+            hit.performClick(nil)
+            #expect(retried == [.antigravity])
+            #expect(turns.isEmpty)
+            if span == 2 {
+                let side = try #require(host.hitTest(CGPoint(x: width - 10, y: 150)) as? NSButton)
+                side.performClick(nil)
+                #expect(turns == [1])
+            }
+        }
+    }
+
     @Test("手动翻页也有过渡，隐藏、节能、减弱动态效果或单页时不动画")
     func transitionEligibility() {
         let prefs = QuotaPreferences(sources: [.codex, .kimi], rotationSeconds: 0)

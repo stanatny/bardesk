@@ -47,6 +47,8 @@ Open **Settings → Widget Layout**, click **Configure…** beside **AI Quotas**
 
 One cell shows one source per page. Two cells pair sources in your chosen order. A single source across two cells can show two periods or, for one period with a known reset time, a countdown. Pages advance every 15 seconds by default. Click the left half of the widget for the previous page or the right half for the next. Pages wrap in both directions. Paging uses cached readings, which refresh every 15 minutes by default. Both intervals are adjustable.
 
+In v0.2.7-alpha.6, if a quota card says **Sign in again**, sign in through the service and click **Refresh** on the card. This checks only that service’s connected model groups. If the dashboard is hidden, open the source in **Settings → Widget Layout → AI Quotas → Configure…** and click **Test connection**.
+
 Verified keys stay in the macOS Keychain. When you set up AI Quotas on another display, review the connections saved on this Mac and choose **Save and enable**. All displays share the source list, order, periods and refresh settings. You can hide amounts or turn the widget off on each display. See the [AI Quotas setup guide](docs/AI额度表盘.md) (Chinese).
 
 ## Choose a wallpaper

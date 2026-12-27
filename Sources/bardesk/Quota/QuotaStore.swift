@@ -54,6 +54,11 @@ struct QuotaTransitionScope: Hashable {
 }
 
 struct QuotaHost: View {
+    private struct LoginRetry {
+        let identity: DisplaySelectionIdentity
+        let source: QuotaSource
+    }
+
     let span: Int
     let unit: CGFloat
     let regular: Bool
@@ -93,9 +98,20 @@ struct QuotaHost: View {
                 QuotaPageControls { store.turn($0) }
             }
         }
+        .modifier(QuotaLoginControls { source in
+            guard request.active, clickEnabled, spread.sources.contains(source) else { return }
+            let retry = LoginRetry(identity: context.refreshIdentity, source: source)
+            NotificationCenter.default.post(name: .quotaRefreshRequested, object: retry)
+        })
         .onChange(of: request, initial: true) { _, next in store.configure(next) }
         .onDisappear { store.pause() }
-        .onReceive(NotificationCenter.default.publisher(for: .quotaRefreshRequested)) { _ in store.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .quotaRefreshRequested)) { event in
+            if let retry = event.object as? LoginRetry {
+                if retry.identity == context.refreshIdentity { store.refresh(afterSignIn: retry.source) }
+            } else if event.object == nil {
+                store.refresh()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .quotaCredentialChanged)) { event in
             if let source = event.object as? QuotaSource { store.credentialChanged(source) }
         }
@@ -106,28 +122,30 @@ struct QuotaHost: View {
 }
 
 struct QuotaPageControls: View {
+    @Environment(\.l10n) private var l10n
     let turn: (Int) -> Void
 
     var body: some View {
+        let zh = l10n.lang == .zhHans
         HStack(spacing: 0) {
-            QuotaPageButton(direction: .backward, turn: turn)
-            QuotaPageButton(direction: .forward, turn: turn)
+            QuotaHitButton(label: zh ? "查看上一页 AI 额度" : "Show previous AI quota page") { turn(-1) }
+            QuotaHitButton(label: zh ? "查看下一页 AI 额度" : "Show next AI quota page") { turn(1) }
         }
         .environment(\.layoutDirection, .leftToRight)
     }
 }
 
-/// 原生按钮处理按下和释放，浮屏未获得焦点时第一次点击也能翻页。
-private struct QuotaPageButton: NSViewRepresentable {
-    @Environment(\.l10n) private var l10n
-    let direction: QuotaTurnDirection
-    let turn: (Int) -> Void
+/// 原生按钮处理按下和释放，浮屏未获得焦点时第一次点击也能生效。
+private struct QuotaHitButton: NSViewRepresentable {
+    let label: String
+    var busy = false
+    let action: () -> Void
 
     final class Button: NSButton {
         var onPress: (() -> Void)?
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
-        @objc func turnPage() { onPress?() }
+        @objc func press() { onPress?() }
     }
 
     func makeNSView(context: Context) -> Button {
@@ -136,22 +154,55 @@ private struct QuotaPageButton: NSViewRepresentable {
         button.isTransparent = true
         button.title = ""
         button.target = button
-        button.action = #selector(Button.turnPage)
+        button.action = #selector(Button.press)
         return button
     }
 
     func updateNSView(_ button: Button, context: Context) {
-        let previous = direction == .backward
-        button.onPress = { turn(previous ? -1 : 1) }
-        let label = l10n.lang == .zhHans
-            ? (previous ? "查看上一页 AI 额度" : "查看下一页 AI 额度")
-            : (previous ? "Show previous AI quota page" : "Show next AI quota page")
+        button.onPress = busy ? nil : action
+        button.isEnabled = !busy
         button.setAccessibilityLabel(label)
         button.toolTip = label
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: Button, context: Context) -> CGSize? {
         proposal.replacingUnspecifiedDimensions()
+    }
+}
+
+/// 由各皮肤上报按钮的实际位置，避免为不同屏幕尺寸重复计算命中区域。
+struct QuotaLoginTargets: PreferenceKey {
+    struct Target {
+        let bounds: Anchor<CGRect>
+        let loading: Bool
+    }
+    static let defaultValue: [QuotaSource: Target] = [:]
+    static func reduce(value: inout [QuotaSource: Target], nextValue: () -> [QuotaSource: Target]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+struct QuotaLoginControls: ViewModifier {
+    @Environment(\.l10n) private var l10n
+    let retry: (QuotaSource) -> Void
+
+    func body(content: Content) -> some View {
+        content.overlayPreferenceValue(QuotaLoginTargets.self) { targets in
+            if !targets.isEmpty {
+                GeometryReader { geo in
+                    ForEach(targets.keys.sorted(by: { $0.rawValue < $1.rawValue })) { source in
+                        if let target = targets[source] {
+                            let frame = geo[target.bounds]
+                            let label = l10n.lang == .zhHans
+                                ? "重新拉取 \(source.title) 额度" : "Refresh \(source.title) quota"
+                            QuotaHitButton(label: label, busy: target.loading) { retry(source) }
+                                .frame(width: frame.width, height: frame.height)
+                                .position(x: frame.midX, y: frame.midY)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -307,10 +358,15 @@ final class QuotaStore: ObservableObject {
         scheduleTick()
     }
 
-    // 只有用户选择「立即刷新」可跳过间隔，已在查询的来源仍共用同一个任务。
-    func refresh(force: Bool = true, at date: Date = Date()) {
+    // 菜单手动刷新全部，卡片重试只查询已授权的同服务模型组。重复点击仍复用在途请求。
+    func refresh(force: Bool = true, afterSignIn source: QuotaSource? = nil, at date: Date = Date()) {
         guard let request, request.active, canRead() else { return }
-        let sources = cache.loadingSources(request.context, at: date, force: force).subtracting(loadingSources)
+        var scope = request.context
+        if let source {
+            guard failures[source] == .signIn, scope.preferences.access(source) == .direct else { return }
+            scope.preferences.sources.removeAll { $0.provider != source.provider }
+        }
+        let sources = cache.loadingSources(scope, at: date, force: force).subtracting(loadingSources)
         guard !sources.isEmpty else {
             // 另一个组件可能已经替本屏完成刷新，更新本地计时，避免按旧期限反复唤醒。
             if date >= nextRefresh { applySnapshot(request.context, at: date) }
@@ -319,6 +375,11 @@ final class QuotaStore: ObservableObject {
         if readings.isEmpty && failures.isEmpty { nextRotation = .distantFuture }
         loadingSources.formUnion(sources)
         applySnapshot(request.context, at: date)
+        if source != nil && spread(for: request).sources.contains(where: sources.contains) {
+            // 用户点击时重新计时，避免临近自动翻页，看不到重试结果。
+            scheduleRotation()
+            scheduleTick()
+        }
         let id = generation
 
         // 按服务独立写回和计时。钥匙串等待授权时，其他服务仍可按期更新或手动刷新。

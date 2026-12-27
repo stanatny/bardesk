@@ -104,6 +104,7 @@ private struct QuotaPrismFrame: View, Animatable {
                 .clipped()
             }
             .allowsHitTesting(false)
+            .transformPreference(QuotaLoginTargets.self) { $0.removeAll() }
         } else {
             tile(spread)
         }

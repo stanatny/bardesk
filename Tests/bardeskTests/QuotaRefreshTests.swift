@@ -50,6 +50,73 @@ struct QuotaRefreshTests {
         Issue.record("Timed out waiting for mock quota query")
     }
 
+    @Test("登录后手动重拉当前服务，两屏共用一次请求，不影响其他账号或当前页")
+    func retryAfterSignIn() async throws {
+        let probe = Probe()
+        let cache = QuotaRefreshCache()
+        let read: QuotaRouter.Read = { try await probe.read($0) }
+        var a = context([.codex, .antigravity, .antigravityClaude, .kimi], minutes: 60)
+        a.preferences.connections[.kimi] = .unconfigured
+        a.sharedRefreshIdentity = a.identity
+        var b = a
+        b.display = 2
+        b.displayUUID = "B"
+        await probe.fail(.antigravity, with: .signIn)
+        await cache.fetch(a, at: Date(), force: false, read: read)
+        let one = QuotaStore(cache: cache, reader: read)
+        let two = QuotaStore(cache: cache, reader: read)
+        let first = QuotaStore.Request(context: a, active: true)
+        let second = QuotaStore.Request(context: b, active: true, span: 2)
+        one.configure(first)
+        two.configure(second)
+        defer { one.pause(); two.pause() }
+        one.refresh(afterSignIn: .codex)
+        one.refresh(afterSignIn: .kimi)
+        #expect(!one.page(for: first).loading)
+        one.turn(1)
+        #expect(one.page(for: first).issue == .signIn)
+        #expect(two.spread(for: second).second?.issue == .signIn)
+        #expect(cache.snapshot(a).next > Date().addingTimeInterval(3500))
+        await probe.hold(true)
+        await probe.fail(.antigravity, with: nil)
+        one.refresh(afterSignIn: .antigravity)
+        two.refresh(afterSignIn: .antigravity)
+        one.refresh(afterSignIn: .antigravityClaude)
+        #expect(one.page(for: first).loading)
+        #expect(two.spread(for: second).second?.loading == true)
+        #expect(!two.spread(for: second).first.loading)
+        try await waitUntil { await probe.calls.count >= 3 }
+        await probe.hold(false)
+        try await waitUntil { !one.page(for: first).loading && two.spread(for: second).second?.reading != nil }
+        #expect(one.page(for: first).reading?.source == .antigravity)
+        #expect(one.page(for: first).issue == nil)
+        #expect(cache.snapshot(a).batch.readings[.antigravityClaude] != nil)
+        #expect(cache.snapshot(a).batch.issues[.kimi] == .unconfigured)
+        #expect(await probe.calls.last == [.antigravity, .antigravityClaude])
+        #expect(await probe.calls.count == 3)
+    }
+
+    @Test("单页登录仍失效时可再次拉取，未授权的同服务组不查询")
+    func repeatedSignInFailure() async throws {
+        let probe = Probe()
+        var context = context([.antigravity, .antigravityClaude])
+        context.preferences.connections[.antigravityClaude] = .unconfigured
+        let input = QuotaStore.Request(context: context, active: true, span: 2)
+        let store = QuotaStore(reader: { try await probe.read($0) })
+        await probe.fail(.antigravity, with: .signIn)
+        store.configure(input)
+        defer { store.pause() }
+        try await waitUntil { store.page(for: input).issue == .signIn }
+        #expect(!input.canAdvance)
+        store.refresh(afterSignIn: .antigravity)
+        try await waitUntil { !store.page(for: input).loading }
+        #expect(store.page(for: input).issue == .signIn)
+        await probe.fail(.antigravity, with: nil)
+        store.refresh(afterSignIn: .antigravity)
+        try await waitUntil { store.page(for: input).reading != nil }
+        #expect(await probe.calls == [[.antigravity], [.antigravity], [.antigravity]])
+    }
+
     @Test("查询间隔可保存，缺省值仍为 15 分钟", arguments: [1, 5, 15, 30, 60])
     func preference(minutes: Int) throws {
         #expect(QuotaPreferences().refreshMinutes == 15)
