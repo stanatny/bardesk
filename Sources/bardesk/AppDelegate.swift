@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: DashboardWindow!
     private let companions = DashboardCompanions()
     private let wakeLock = DashboardWakeLock()
+    private let returnGate = DesktopReturnGate()
     private var companionCarousels: [DisplaySelectionIdentity: BackgroundCarousel] = [:]
     private var picker: ScreenPickerCoordinator?
     private var prefsWindow: NSWindow?
@@ -51,7 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var l10n: L10nTable { L10nTable(lang: settings.resolvedLanguage) }
     /// 调试运行可用 BARDESK_PINNED 覆盖置顶状态（不写入设置）
-    private var isPinned: Bool { overrides.pinned ?? settings.pinned }
+    private var isPinned: Bool { (overrides.pinned ?? settings.pinned) || protectingReturn }
+    private var showingAll: Bool { binder.allDisplays && visible && binder.target != nil }
+    private var protectingReturn: Bool { showingAll && returnGate.isEnabled }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.info("launch version=\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") log=\(Log.logURL.path)")
@@ -129,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         visible = false
+        returnGate.cancel()
         wakeLock.update(active: false)
         debugFrameRecorder?.cancel()
         HotkeyService.shared.unregister()
@@ -437,10 +441,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         languageItem.submenu = languageMenu
         menu.addItem(languageItem)
 
-        Self.addScreenMenu(to: menu, table: t, binder: binder, target: self)
+        Self.addScreenMenu(to: menu, table: t, binder: binder, gate: returnGate, target: self)
 
         let pin = NSMenuItem(title: t.t(.menuKeepOnTop), action: #selector(togglePinned), keyEquivalent: "")
         pin.target = self
+        if protectingReturn {
+            pin.action = nil
+            pin.isEnabled = false
+        }
         pin.state = isPinned ? .on : .off
         menu.addItem(pin)
 
@@ -476,14 +484,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu = menu
     }
 
-    static func addScreenMenu(to menu: NSMenu, table t: L10nTable, binder: DisplayBinder, target: AnyObject) {
+    static func addScreenMenu(to menu: NSMenu, table t: L10nTable, binder: DisplayBinder,
+                              gate: DesktopReturnGate, target: AnyObject) {
         let screensItem = NSMenuItem(title: t.t(.menuScreens), action: nil, keyEquivalent: "")
         let screensMenu = NSMenu()
         let reselect = NSMenuItem(title: t.t(.menuReselectScreen), action: #selector(AppDelegate.showPickerAction), keyEquivalent: "")
         reselect.target = target
         screensMenu.addItem(reselect)
-        let all = screensMenu.addItem(withTitle: t.t(.menuAllScreens), action: #selector(AppDelegate.selectAllScreens), keyEquivalent: "")
-        all.target = target
+        let all = screensMenu.addItem(withTitle: t.t(.menuAllScreens), action: nil, keyEquivalent: "")
+        all.submenu = returnModeMenu(table: t, active: binder.allDisplays, gate: gate, target: target)
         all.toolTip = t.t(.menuAllScreensHelp)
         all.state = binder.allDisplays ? .on : .off
         if !binder.screens.isEmpty { screensMenu.addItem(.separator()) }
@@ -500,6 +509,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         screensItem.submenu = screensMenu
         menu.addItem(screensItem)
+    }
+
+    /// 单屏时保留上次偏好，但只有当前使用所有屏幕时才标记回桌方式。
+    private static func returnModeMenu(table: L10nTable, active: Bool, gate: DesktopReturnGate,
+                                       target: AnyObject) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let status = gate.status
+        let verified = gate.isEnabled
+        let direct = menu.addItem(withTitle: table.t(.returnDirectly), action: #selector(selectDirectReturn), keyEquivalent: "")
+        direct.target = target
+        direct.isEnabled = !gate.isPending
+        direct.state = active && !verified ? .on : .off
+
+        let verify = menu.addItem(withTitle: table.t(.verifyReturn), action: #selector(selectVerifiedReturn), keyEquivalent: "")
+        verify.target = target
+        verify.isEnabled = !gate.isPending && status == .configured
+        verify.state = active && verified ? .on : .off
+        switch status {
+        case .configured: verify.toolTip = table.t(.verifyReturnHelp)
+        case .notSet: verify.toolTip = table.t(.verifyReturnNeedsPassword)
+        case .unavailable: verify.toolTip = table.t(.verifyReturnUnavailable)
+        }
+        return menu
     }
 
     private func addAutoSwitchItem(to menu: NSMenu, kind: WallpaperKind, profile: DisplayProfile) {
@@ -650,7 +683,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if updateWindow == nil {
             let view = UpdateWindowView(
                 updater: updater,
-                onInstall: { ReleaseUpdater.shared.downloadAndInstall() },
+                onInstall: { [weak self] in
+                    self?.verifyReturn { owner in
+                        if owner.protectingReturn { owner.hideDashboards() }
+                        owner.updater.downloadAndInstall()
+                    }
+                },
                 onLater: { [weak self] in self?.updateWindow?.close() }
             )
             let window = NSWindow(
@@ -698,6 +736,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] screens in
                 guard let self else { return }
                 // 拔屏时立即移除失效窗口；其余屏保留显隐意图。等绑定器重选编辑目标后再排布。
+                if screens.isEmpty { self.returnGate.cancel() }
                 let connected = Set(screens.map(\.selectionIdentity))
                 self.companions.removeMissing(from: connected)
                 let lostWindow = self.binder.allDisplays
@@ -716,6 +755,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
 
         MotionEnvironment.shared.$suspended.sink { [weak self] suspended in
+            if suspended { self?.returnGate.cancel() }
             self?.updateWakeLock(suspended: suspended)
         }.store(in: &cancellables)
         NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)
@@ -816,6 +856,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 所有入口共用显隐意图；额外窗口只在全选并显示时存在。
     private func syncDashboards(bringForward: Bool = false) {
         let showing = visible && binder.target != nil
+        if !showingAll { returnGate.cancel() }
+        // 验证开启时临时置顶，离开全选或隐藏后恢复原偏好。
+        if window.pinned != isPinned { window.pinned = isPinned }
         MotionEnvironment.shared.setWindowVisible(showing)
         let screens = showing && binder.allDisplays ? binder.screens.map {
             DashboardDisplay(identity: $0.selectionIdentity, frame: $0.frame)
@@ -1339,10 +1382,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.post(name: .quotaRefreshRequested, object: nil)
     }
 
+    /// 所有主动离开全选的入口都先验证，再执行原动作。不能把异步回调当成第二次切换。
+    private func verifyReturn(_ reason: L10nKey = .verifyReturnReason, action: @escaping (AppDelegate) -> Void) {
+        returnGate.perform(protected: showingAll, reason: l10n.t(reason), failure: { [weak self] in
+            guard let self else { return }
+            let alert = NSAlert()
+            alert.messageText = self.l10n.t(.verifyReturnFailed)
+            alert.window.level = ScreenPickerCoordinator.presentationLevel
+            alert.runModal()
+        }) { [weak self] in
+            if let self { action(self) }
+        }
+    }
+
+    @objc private func selectDirectReturn() {
+        // 受保护的仪表盘还在显示时，验证成功后才能改变偏好。
+        verifyReturn(.verifyDisableReason) { owner in
+            owner.returnGate.setEnabled(false)
+            owner.selectAllScreens()
+        }
+    }
+
+    @objc private func selectVerifiedReturn() {
+        // 菜单展开后密码状态可能变化。无法启用时不切换屏幕。
+        guard returnGate.setEnabled(true) else { rebuildMenu(); return }
+        selectAllScreens()
+    }
+
+    private func hideDashboards() {
+        visible = false
+        syncDashboards()
+        Log.info("toggle visible=false display=\(binder.target?.displayID.description ?? "none")")
+    }
+
     @objc private func toggleVisible() {
         if visible && binder.target != nil {
-            visible = false
-        } else if binder.prepareForShow() {
+            verifyReturn { $0.hideDashboards() }
+            return
+        }
+        if binder.prepareForShow() {
             presentation.userSelectedTarget()
             picker?.hide()
             appliedCanvas = nil
@@ -1370,9 +1448,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings.launchAtLoginMessage != nil { showPreferences(initialTab: .general) }
     }
 
-    @objc private func selectAllScreens() {
-        let wasVisible = visible && binder.target != nil
+    private func selectAllScreens() {
+        guard !returnGate.isPending else { return }
         picker?.hide()
+        if binder.allDisplays {
+            syncDashboards()
+            return
+        }
+        let wasVisible = visible && binder.target != nil
         let available = binder.bindAll()
         presentation.targetChanged(available: available)
         visible = wasVisible
@@ -1385,11 +1468,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func selectScreen(_ id: CGDirectDisplayID) {
-        guard let screen = binder.screens.first(where: { $0.displayID == id }) else { return }
+        guard let identity = binder.screens.first(where: { $0.displayID == id })?.selectionIdentity else { return }
         picker?.hide()
-        binder.bind(to: screen)
-        presentation.userSelectedTarget()
-        syncDashboards(bringForward: true)
+        verifyReturn { owner in
+            // 验证期间屏幕可能被换走，数字编号也可能被系统复用。
+            guard let screen = owner.binder.screens.first(where: { $0.selectionIdentity == identity }) else { return }
+            owner.binder.bind(to: screen)
+            owner.presentation.userSelectedTarget()
+            owner.syncDashboards(bringForward: true)
+        }
     }
 
     @objc private func switchSkin(_ sender: NSMenuItem) {
@@ -1501,8 +1588,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 
     @objc private func quit() {
-        Log.info("quit")
-        NSApp.terminate(nil)
+        verifyReturn(.verifyQuitReason) { _ in
+            Log.info("quit")
+            NSApp.terminate(nil)
+        }
     }
 }
 

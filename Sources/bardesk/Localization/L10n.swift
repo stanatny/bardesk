@@ -44,6 +44,8 @@ enum L10nKey: String, CaseIterable {
     case menuHide, menuShow, menuHotkeyConflict
     case menuSkin, menuBackground, menuScreens, menuLayout, menuReselectScreen, menuKeepOnTop
     case menuAllScreens, menuAllScreensHelp
+    case returnDirectly, verifyReturn, verifyReturnHelp, verifyReturnNeedsPassword, verifyReturnUnavailable
+    case verifyReturnReason, verifyDisableReason, verifyQuitReason, verifyReturnFailed
     case menuSwitchSkin, menuQuickBackground
     case menuNextBackground, menuUpdateAvailable, menuCheckUpdates, menuCheckUpdatesFormat
     case menuUnlockWindow, menuLockWindow, menuAbout, menuAutoSwitch
@@ -161,8 +163,17 @@ struct L10nTable: Equatable {
         case .menuScreens: return "屏幕"
         case .menuLayout: return "布局"
         case .menuReselectScreen: return "重新选屏…"
-        case .menuAllScreens: return "全选 · 所有屏幕"
+        case .menuAllScreens: return "所有屏幕"
         case .menuAllScreensHelp: return "保持亮屏，仍可锁屏。右键点按任一仪表盘可全部隐藏。"
+        case .returnDirectly: return "直接回桌"
+        case .verifyReturn: return "验证后回桌"
+        case .verifyReturnHelp: return "返回桌面前由 macOS 验证身份。此功能不能代替系统锁屏。"
+        case .verifyReturnNeedsPassword: return "请先为当前 Mac 账户设置登录密码。"
+        case .verifyReturnUnavailable: return "需要 macOS 15 或更高版本，且系统能确认已设置登录密码。"
+        case .verifyReturnReason: return "验证身份以返回桌面。"
+        case .verifyDisableReason: return "验证身份以切换到直接回桌。"
+        case .verifyQuitReason: return "验证身份以退出 bardesk。"
+        case .verifyReturnFailed: return "macOS 未能验证身份。请重试。"
         case .menuKeepOnTop: return "保持置顶"
         case .menuNextBackground: return "切换下一张背景"
         case .menuUpdateAvailable: return "发现新版本 %@"
@@ -543,6 +554,15 @@ struct L10nTable: Equatable {
         case .menuReselectScreen: return "Reselect Screen…"
         case .menuAllScreens: return "All Displays"
         case .menuAllScreensHelp: return "Keeps your Mac and displays awake without disabling lock. Right-click any dashboard to hide them all."
+        case .returnDirectly: return "Return Directly"
+        case .verifyReturn: return "Verify on Return"
+        case .verifyReturnHelp: return "Verify with macOS before leaving All Displays. This does not lock your Mac."
+        case .verifyReturnNeedsPassword: return "Set a login password for this Mac account first."
+        case .verifyReturnUnavailable: return "Requires macOS 15 or later and a detectable login password."
+        case .verifyReturnReason: return "Verify your identity to return to the desktop."
+        case .verifyDisableReason: return "Verify your identity to turn off Verify on Return."
+        case .verifyQuitReason: return "Verify your identity to quit bardesk."
+        case .verifyReturnFailed: return "macOS could not verify your identity. Please try again."
         case .menuKeepOnTop: return "Keep on Top"
         case .menuNextBackground: return "Next Background"
         case .menuUpdateAvailable: return "Update available %@"
