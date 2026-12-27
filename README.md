@@ -8,7 +8,7 @@ An always-on-top system dashboard for your Mac. Put it on an ultra-wide strip mo
 
 Requires an **Apple Silicon Mac with macOS 14 or later**. Developed by **Stan Shan**.
 
-Screenshots show the native **v0.2.6-alpha.1** interface in English with sample data.
+The English screenshots use sample data. The dashboard and settings show **v0.2.6-alpha.1**. The Tips window shows **v0.2.7-alpha.5**.
 
 ![Dial Desk with Canal Lights and seven widgets](docs/assets/v0.2.6-alpha.1/dashboard-still-en.png)
 
@@ -77,7 +77,9 @@ Click the menu-bar icon to open these controls.
 | **Launch at login** | Start when you sign in, off by default |
 | **Keep on Top / Unlock Window** | Window level, dragging and resizing |
 | **Language** | System, 简体中文 or English |
-| **Check for update / About bardesk** | Software updates, version and build information |
+| **Check for update** | Check for a newer version |
+| **Tips…** (v0.2.7-alpha.5) | Browse illustrated tips and copy a prompt for an AI agent |
+| **About bardesk** | Version and build information |
 
 ### Displays and startup
 
@@ -87,6 +89,18 @@ Click the menu-bar icon to open these controls.
 - Each display saves one current layout. Moving or resizing the unlocked dashboard saves its position and size when you finish the gesture. If the primary display has no settings when you switch to it this way, it gets a copy of the previous display’s settings. You can edit each display independently. Choosing a preset replaces the current layout on that display.
 - The screen picker stays above the dashboard so it remains reachable.
 - **Launch at login** is available in the main menu and **General**. It starts off when the system login item is disabled and respects an existing system setting. Enable it explicitly if you want bardesk to start when you sign in.
+
+### Tips
+
+In v0.2.7-alpha.5, click the bardesk menu bar icon and choose **Tips…**. The window opens to **Keyboard Shortcut** the first time. The sidebar groups seven topics under **Display Controls**, **Customization** and **Automation**.
+
+| AI Quota Pages | AI Agents |
+| --- | --- |
+| ![AI Quota Pages showing where to click for the previous and next pages](docs/assets/tips/quota-en.png) | ![AI Agents with a prompt you can copy into a chat](docs/assets/tips/agent-en.png) |
+
+Choose **AI Agents** and click **Copy Prompt**. When you see **Copied**, paste the text into the chat you choose. If copying fails, select the text and copy it manually. bardesk leaves your agent’s settings untouched and sends nothing on your behalf.
+
+> Do not quit or hide bardesk, turn off Keep on Top, or change the selected displays without my explicit permission. If bardesk is in the way, try operating the target window directly. If you still can’t continue, stop and explain why.
 
 ## Install
 

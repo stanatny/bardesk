@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let prefsState = PrefsState()
     private var updateWindow: NSWindow?
     private var aboutWindow: NSWindow?
+    private var tipsWindow: NSWindow?
+    private let tipsState = TipsState()
     /// 仅调试录制时持有；取样、编码与严格定时均在独立串行队列完成。
     private var debugFrameRecorder: DebugFrameRecorder?
     private let updater = ReleaseUpdater.shared
@@ -471,6 +473,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let check = NSMenuItem(title: t.t(.menuCheckUpdates), action: #selector(checkUpdatesAction), keyEquivalent: "")
         check.target = self
         menu.addItem(check)
+        menu.addItem(withTitle: t.t(.menuTips), action: #selector(openTips), keyEquivalent: "").target = self
 
         menu.addItem(.separator())
         let about = NSMenuItem(title: t.t(.menuAbout), action: #selector(openAbout), keyEquivalent: "")
@@ -836,6 +839,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.prefsWindow?.title = self.l10n.t(.prefsWindowTitle)
                 self.updateWindow?.title = self.l10n.t(.updateWindowTitle)
                 self.aboutWindow?.title = self.l10n.t(.menuAbout)
+                self.tipsWindow?.title = self.l10n.t(.tipsTitle)
                 self.rebuildMenu()
             }
             .store(in: &cancellables)
@@ -1529,6 +1533,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             profiles.update(for: screen.displayID) { $0.useCustomLayout(layout: layout) }
         }
         showPreferences(initialTab: .widgets)
+    }
+
+    @objc private func openTips() {
+        if tipsWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 778, height: 482),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
+            )
+            window.contentView = NSHostingView(rootView: TipsView(state: tipsState, settings: settings))
+            window.contentMinSize = NSSize(width: 690, height: 320)
+            window.center()
+            window.isReleasedWhenClosed = false
+            tipsWindow = window
+        }
+        tipsWindow?.title = l10n.t(.tipsTitle)
+        tipsWindow?.level = ScreenPickerCoordinator.presentationLevel
+        NSApp.activate(ignoringOtherApps: true)
+        tipsWindow?.makeKeyAndOrderFront(nil)
     }
 
     @objc private func openAbout() {

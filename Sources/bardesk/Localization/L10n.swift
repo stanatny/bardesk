@@ -123,6 +123,7 @@ enum L10nKey: String, CaseIterable {
     case networkTile, networkAuto, networkStatusOnly, netLiveSuffix, netUploadFormat
     case languageLabel, langSystem
     case hotkeySection, hotkeyBossKey, hotkeyTaken, hotkeyHint
+    case menuTips, tipsTitle, agentTipPaste, agentTipPrompt, agentTipHint, agentTipCopy, agentTipCopied, agentTipCopyFailed
     case unlockBarHint, layoutLabel, scaleLabel, autoScale, reorderStart, reorderDone, gridOverflow, displayFallback, layoutCustom
 }
 
@@ -389,6 +390,14 @@ struct L10nTable: Equatable {
         case .hotkeyBossKey: return "回桌键（显示 / 隐藏）"
         case .hotkeyTaken: return "快捷键被其他应用占用，请换一个"
         case .hotkeyHint: return "窗口内按 ⌘ , 打开本面板；菜单栏图标可随时访问。"
+        case .menuTips: return "使用技巧…"
+        case .tipsTitle: return "使用技巧"
+        case .agentTipPaste: return "现在可以粘贴到指定对话中。"
+        case .agentTipPrompt: return "未经我明确同意，不得退出或隐藏 bardesk、取消置顶或更改选屏。遇到遮挡，优先直接操作目标窗口。仍无法继续就停下说明原因。"
+        case .agentTipHint: return "只复制文字，不会自动发送。"
+        case .agentTipCopy: return "复制提示"
+        case .agentTipCopied: return "已复制"
+        case .agentTipCopyFailed: return "复制失败，请选中上方文字手动复制。"
         case .unlockBarHint: return "按住拖动窗口"
         case .displayFallback: return "显示器"
         case .layoutLabel: return "布局"
@@ -778,6 +787,14 @@ struct L10nTable: Equatable {
         case .hotkeyBossKey: return "Show or hide bardesk"
         case .hotkeyTaken: return "Another app uses this shortcut. Choose a different one."
         case .hotkeyHint: return "Press ⌘, in bardesk or use the menu bar icon to open Settings."
+        case .menuTips: return "Tips…"
+        case .tipsTitle: return "Tips"
+        case .agentTipPaste: return "Paste the prompt into the chat of your choice."
+        case .agentTipPrompt: return "Do not quit or hide bardesk, turn off Keep on Top, or change the selected displays without my explicit permission. If bardesk is in the way, try operating the target window directly. If you still can’t continue, stop and explain why."
+        case .agentTipHint: return "Copies text only. Nothing is sent."
+        case .agentTipCopy: return "Copy Prompt"
+        case .agentTipCopied: return "Copied"
+        case .agentTipCopyFailed: return "Copy failed. Select the text above and copy it manually."
         case .unlockBarHint: return "Drag to move"
         case .displayFallback: return "Display"
         case .layoutLabel: return "Layout"
