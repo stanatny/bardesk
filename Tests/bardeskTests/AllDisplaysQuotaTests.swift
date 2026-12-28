@@ -64,6 +64,7 @@ struct AllDisplaysQuotaTests {
         #expect(store.page(for: before).loading)
         store.turn(1)
         store.configure(after)
+        store.didPresent(store.turnID)
         #expect(store.page(for: after).source == .kimi)
         store.turn(-1)
         #expect(store.page(for: after).reading == reading)

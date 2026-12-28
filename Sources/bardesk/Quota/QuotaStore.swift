@@ -76,6 +76,8 @@ struct QuotaHost: View {
                                          active: !staticRender && motion.renderingAllowed && context.display != 0 && context.preview == nil,
                                          span: span)
         let spread = QuotaPreview.spread(context: context, span: span) ?? store.spread(for: request)
+        // 捕获这一页的标识，旧动画结束不能放行新一轮翻页。
+        let turnID = store.turnID
         let tile = { (value: QuotaSpread) in
             QuotaTile(page: value.first, span: span, unit: unit, regular: regular, matrix: matrix,
                       companion: value.second, dialTextScale: dialTextScale)
@@ -84,10 +86,13 @@ struct QuotaHost: View {
         ZStack {
             if !staticRender, let scope = QuotaTransitionScope(request, reduceMotion: motion.reduceMotion,
                                                               lowPower: motion.lowPower) {
-                QuotaPrism(spread: spread, direction: store.direction, tile: tile)
-                    .id(scope)
+                QuotaPrism(spread: spread, direction: store.direction, tile: tile) {
+                    store.didPresent(turnID)
+                }
+                .id(scope)
             } else {
                 tile(spread)
+                    .onChange(of: turnID, initial: true) { _, id in store.didPresent(id) }
             }
         }
         .frame(maxHeight: contentMaxHeight)
@@ -228,6 +233,7 @@ final class QuotaStore: ObservableObject {
     private var generation = UUID()
     private var loadingSources: Set<QuotaSource> = []
     private var index = 0
+    private(set) var turnID: UUID?
     private(set) var direction: QuotaTurnDirection = .forward
     private var readings: [QuotaSource: QuotaReading] = [:]
     private var failures: [QuotaSource: QuotaIssue] = [:]
@@ -276,6 +282,10 @@ final class QuotaStore: ObservableObject {
             generation = UUID()
             loadingSources = []
         }
+        // 与转场视图的身份保持一致。单独改变共享查询身份时，原来的翻页仍在进行。
+        if selectionChanged || prefs != old?.preferences || input.span != previous?.span || !input.active {
+            turnID = nil
+        }
         if selectionChanged {
             index = 0
         } else if let previous, previous.span != input.span {
@@ -315,6 +325,7 @@ final class QuotaStore: ObservableObject {
     func pause() {
         ticker?.invalidate()
         ticker = nil
+        turnID = nil
         request?.active = false
     }
 
@@ -329,19 +340,35 @@ final class QuotaStore: ObservableObject {
     }
 
     func turn(_ delta: Int, at date: Date = Date()) {
-        guard let request, request.canAdvance else { return }
+        // 先占用本组件的翻页机会，连同 SwiftUI 更新前同一轮事件里的点击一起拦住。
+        guard let request, request.canAdvance, turnID == nil else { return }
         let count = request.pageCount
         let step = delta % count
-        if step != 0 { direction = step > 0 ? .forward : .backward }
+        guard step != 0 else { return }
+        turnID = UUID()
+        direction = step > 0 ? .forward : .backward
         index = (index + step + count) % count
         now = date
         scheduleRotation()
         scheduleTick()
     }
 
+    func didPresent(_ id: UUID?) {
+        guard let id, id == turnID else { return }
+        turnID = nil
+    }
+
     func tick(at date: Date) {
         guard request?.active == true else { return }
-        if date >= nextRotation { turn(1, at: date) }
+        if date >= nextRotation {
+            if turnID == nil {
+                turn(1, at: date)
+            } else {
+                // 显示延迟跨过自动翻页期限时跳过本次，不补翻或反复唤醒。
+                now = date
+                scheduleRotation()
+            }
+        }
         if date >= nextRefresh { refresh(force: false, at: date) }
         if date.timeIntervalSince(now) >= 30 { now = date }
         scheduleTick()

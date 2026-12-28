@@ -24,7 +24,7 @@ struct QuotaFold {
     }
 }
 
-/// 过渡只保留正在展示的两面。连按时合并中间请求，下一次从当前落定的页面开始转。
+/// 只保留正在展示的两面。转场期间的读数变化不会结束或追加翻页。
 @MainActor
 private final class QuotaTurnState: ObservableObject {
     struct Turn {
@@ -36,12 +36,12 @@ private final class QuotaTurnState: ObservableObject {
 
     @Published private(set) var turn: Turn?
     @Published private(set) var phase: CGFloat = 0
-    private var pending: (spread: QuotaSpread, direction: QuotaTurnDirection)?
 
-    func change(from: QuotaSpread, to: QuotaSpread, direction: QuotaTurnDirection) {
-        guard from.sources != to.sources else { return }
-        if let turn {
-            pending = to.sources == turn.to.sources ? nil : (to, direction)
+    func change(from: QuotaSpread, to: QuotaSpread, direction: QuotaTurnDirection,
+                didPresent: @escaping () -> Void) {
+        guard turn == nil else { return }
+        guard from.sources != to.sources else {
+            didPresent()
             return
         }
         turn = Turn(from: from, to: to, direction: direction, reversed: phase == 1)
@@ -51,10 +51,7 @@ private final class QuotaTurnState: ObservableObject {
         } completion: { [weak self] in
             guard let self else { return }
             self.turn = nil
-            if let next = self.pending {
-                self.pending = nil
-                self.change(from: to, to: next.spread, direction: next.direction)
-            }
+            didPresent()
         }
     }
 }
@@ -63,12 +60,13 @@ struct QuotaPrism: View {
     let spread: QuotaSpread
     let direction: QuotaTurnDirection
     let tile: (QuotaSpread) -> QuotaTile
+    let didPresent: () -> Void
     @StateObject private var state = QuotaTurnState()
 
     var body: some View {
         QuotaPrismFrame(spread: spread, turn: state.turn, phase: state.phase, tile: tile)
-            .onChange(of: spread) { old, new in
-                state.change(from: old, to: new, direction: direction)
+            .onChange(of: spread, initial: true) { old, new in
+                state.change(from: old, to: new, direction: direction, didPresent: didPresent)
             }
     }
 }

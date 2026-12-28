@@ -231,6 +231,7 @@ struct QuotaStoreTests {
         defer { first.pause(); second.pause() }
         for source in [QuotaSource.kimi, .deepseek, .codex] {
             first.turn(1)
+            first.didPresent(first.turnID)
             #expect(first.page(for: a).source == source)
             #expect(second.page(for: b).source == .codex)
         }
@@ -265,11 +266,82 @@ struct QuotaStoreTests {
         left.performClick(nil)
         #expect(store.direction == .backward)
         #expect(store.spread(for: request).sources == [.deepseek])
+        let firstTurn = try #require(store.turnID)
+        left.performClick(nil)
+        #expect(store.spread(for: request).sources == [.deepseek])
+        right.performClick(nil)
+        #expect(store.direction == .backward)
+        #expect(store.spread(for: request).sources == [.deepseek])
+        #expect(store.turnID == firstTurn)
+        store.didPresent(firstTurn)
         right.performClick(nil)
         #expect(store.direction == .forward)
         #expect(store.spread(for: request).sources == Array(sources.prefix(span)))
+        store.didPresent(store.turnID)
         right.performClick(nil)
         #expect(store.spread(for: request).sources == Array(sources.dropFirst(span).prefix(span)))
+    }
+
+    @Test("转场前后连点不排队，忽略的点击不影响轮播时间，自动翻页也等画面就绪", arguments: [1, 2])
+    func waitForPresentation(span: Int) throws {
+        let prefs = QuotaPreferences(sources: [.codex, .kimi, .claude, .antigravity, .deepseek])
+        let input = QuotaStore.Request(context: .init(display: 1, preferences: prefs), active: true, span: span)
+        let store = QuotaStore(canRead: { false })
+        store.configure(input)
+        defer { store.pause() }
+
+        let start = store.page(for: input).now
+        store.turn(input.pageCount, at: start)
+        #expect(store.turnID == nil)
+        store.turn(1, at: start)
+        let id = try #require(store.turnID)
+        let next = store.spread(for: input)
+        #expect(next.first.index == 1)
+        for i in 0..<20 {
+            store.turn(i.isMultiple(of: 2) ? 1 : -1, at: start.addingTimeInterval(Double(i) / 10))
+            #expect(store.spread(for: input) == next)
+            #expect(store.direction == .forward)
+        }
+        store.didPresent(id)
+        #expect(store.spread(for: input) == next)
+        store.tick(at: start.addingTimeInterval(15))
+        let automatic = try #require(store.turnID)
+        store.turn(-1)
+        #expect(store.page(for: input).index == 2)
+        // 即使显示异常慢，也不在上一页落定的瞬间补翻。
+        store.tick(at: start.addingTimeInterval(30))
+        store.didPresent(automatic)
+        store.tick(at: start.addingTimeInterval(31))
+        #expect(store.page(for: input).index == 2)
+        store.turn(-1)
+        #expect(store.page(for: input).index == 1)
+    }
+
+    @Test("换屏及暂停取消旧翻页，迟到的完成回调不能提前放行新页")
+    func interruptedTurn() throws {
+        let prefs = QuotaPreferences(sources: [.codex, .kimi, .claude], rotationSeconds: 0)
+        var input = QuotaStore.Request(context: .init(display: 1, preferences: prefs), active: true)
+        let store = QuotaStore(canRead: { false })
+        store.configure(input)
+        defer { store.pause() }
+        store.turn(1)
+        let old = try #require(store.turnID)
+        input = .init(context: .init(display: 2, preferences: prefs), active: true)
+        store.configure(input)
+        #expect(store.turnID == nil)
+        store.turn(-1)
+        let current = try #require(store.turnID)
+        store.didPresent(old)
+        store.turn(1)
+        #expect(store.turnID == current)
+        #expect(store.page(for: input).source == .claude)
+        store.pause()
+        #expect(store.turnID == nil)
+        store.configure(input)
+        store.turn(1)
+        #expect(store.page(for: input).source == .codex)
+        store.didPresent(current)
+        #expect(store.turnID != nil)
     }
 
     @Test("登录重试按钮在翻页层之上，单页、双格和两种皮肤都能第一次点击生效", arguments: [false, true])
@@ -362,12 +434,15 @@ struct QuotaStoreTests {
         store.turn(-1)
         #expect(store.page(for: input).source == sources.last)
         #expect(store.direction == .backward)
+        store.didPresent(store.turnID)
         store.turn(1)
         #expect(store.page(for: input).source == sources.first)
         #expect(store.direction == .forward)
+        store.didPresent(store.turnID)
         store.turn(1)
         #expect(store.page(for: input).source == .kimi)
         #expect(store.direction == .forward)
+        store.didPresent(store.turnID)
         store.turn(-1)
         #expect(store.page(for: input).source == .codex)
         #expect(store.direction == .backward)
@@ -381,6 +456,7 @@ struct QuotaStoreTests {
         store.configure(input)
         let start = store.page(for: input).now
         store.turn(-1, at: start)
+        store.didPresent(store.turnID)
         for delta in [0, prefs.sources.count] {
             store.turn(delta, at: start)
             #expect(store.page(for: input).source == .deepseek)
@@ -405,6 +481,7 @@ struct QuotaStoreTests {
         for (step, source) in [QuotaSource.codex, .kimi, .deepseek].enumerated() {
             store.tick(at: start.addingTimeInterval(15 * Double(step)))
             #expect(store.page(for: input).source == source)
+            store.didPresent(store.turnID)
             store.tick(at: start.addingTimeInterval(15 * Double(step) + 14.9))
             #expect(store.page(for: input).source == source)
         }
@@ -450,6 +527,7 @@ struct QuotaStoreTests {
         store.configure(input)
         let manual = Date().addingTimeInterval(7)
         store.turn(1, at: manual)
+        store.didPresent(store.turnID)
         let interval = TimeInterval(seconds == 0 ? 120 : seconds)
         store.tick(at: manual.addingTimeInterval(interval - 0.1))
         #expect(store.page(for: input).source == .codex)
@@ -499,6 +577,7 @@ struct QuotaStoreTests {
         #expect(probe.calls == 1)
         store.tick(at: Date().addingTimeInterval(16))
         #expect(store.page(for: request).source == .antigravityClaude)
+        store.didPresent(store.turnID)
         store.turn(-1)
         #expect(store.page(for: request).source == .antigravity)
         #expect(probe.calls == 1)
@@ -506,6 +585,7 @@ struct QuotaStoreTests {
         try await wait()
         #expect(store.page(for: request).reading?.week?.percent == 15)
         #expect(store.page(for: request).failed)
+        store.didPresent(store.turnID)
         store.turn(1)
         #expect(store.page(for: request).reading?.week?.percent == 2)
         store.pause()

@@ -137,7 +137,11 @@ struct QuotaRefreshTests {
         store.configure(input)
         try await waitUntil { cache.snapshot(input.context).batch.readings.count == 2 }
         let deadline = cache.snapshot(input.context).next
-        for _ in 0..<100 { store.turn(1) }
+        for _ in 0..<100 {
+            store.turn(1)
+            #expect(store.turnID != nil)
+            store.didPresent(store.turnID)
+        }
         store.pause()
         store.configure(input)
         let other = QuotaStore.Request(context: context([.kimi, .codex], minutes: 1), active: true)

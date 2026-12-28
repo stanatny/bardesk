@@ -147,13 +147,16 @@ struct QuotaSpreadStoreTests {
         let expected: [[QuotaSource]] = [[.codex, .kimi], [.claude, .antigravity], [.deepseek, .openrouter], [.huggingface]]
         for (index, pair) in expected.enumerated() {
             store.tick(at: start.addingTimeInterval(Double(index * 15)))
+            store.didPresent(store.turnID)
             #expect(store.spread(for: request).sources == pair)
             #expect(store.page(for: request).index == index && store.page(for: request).count == 4)
         }
         store.tick(at: start.addingTimeInterval(60))
         #expect(store.spread(for: request).sources == expected[0] && store.direction == .forward)
+        store.didPresent(store.turnID)
         store.turn(-1)
         #expect(store.spread(for: request).sources == expected[3] && store.direction == .backward)
+        store.didPresent(store.turnID)
         store.turn(1)
         #expect(store.spread(for: request).sources == expected[0] && store.direction == .forward)
     }
