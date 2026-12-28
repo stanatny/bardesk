@@ -28,30 +28,30 @@
     ]
   },
   {
-    "tag_name": "v0.2.7-alpha.7",
+    "tag_name": "v0.2.7-alpha.8",
     "draft": false,
     "prerelease": true,
-    "body": "To update from v0.2.7-alpha.6 or v0.2.6, enable **Include Alpha releases** and check for updates. If you use v0.2.5 or an earlier stable release, or v0.2.6-alpha.2 or an earlier Alpha, quit bardesk and replace the app from the DMG once to switch signing identities.\n\n**Away Mode** replaces the All Displays option. Choose **Start Away Mode** from the menu bar or press Control–Option–L to cover all displays. Press the shortcut again or right-click any display to return to your previous view.\n\n- In **Settings → Away Mode**, identify your displays and choose what each one shows. You can use a background alone, a clock or a custom set of widgets. Choose a still or dynamic wallpaper for one display or all of them.\n- Your everyday layouts stay separate. Both modes share AI quota accounts, sources and refresh settings.\n- New setups return directly without a password. If you already enabled **Verify on Return**, your choice is preserved. Optional system verification requires macOS 15 or later and a login password. Away Mode does not lock your Mac.\n- If you used All Displays, your dashboard starts hidden after the upgrade. Use **Start Away Mode** when you step away.\n\nYou can also drag AI quota sources between pages. Save to apply the new order across displays, or cancel to keep the previous order.\n\nRequires Apple Silicon and macOS 14 or later. This build is self-signed and has not been notarized by Apple.\n",
+    "body": "To update from v0.2.7-alpha.7 or v0.2.6, enable **Include Alpha releases** and check for updates. If you use v0.2.5 or an earlier stable release, or v0.2.6-alpha.2 or an earlier Alpha, quit bardesk and replace the app from the DMG once to switch signing identities.\n\n**Away Mode can now rotate wallpapers.** Open Settings → Away Mode, click Change next to Away background, and turn on Auto-switch. Existing setups keep their fixed backgrounds until you opt in.\n\n- Choose **All displays** to keep every display on the same wallpaper, even when shuffling. To make an exception, apply the shared setup first, then select one display and give it a fixed background or its own rotation.\n- Still and dynamic wallpapers remember separate selections, intervals and play orders. Use **Edit rotation** to choose two or more built-in wallpapers. For still images you can also adjust the fade duration.\n- Selecting a single wallpaper, image or video pauses rotation for that category. Returning to the desktop stops the Away rotation and restores your usual dashboard.\n\nRequires Apple Silicon and macOS 14 or later. This build is self-signed and has not been notarized by Apple.\n",
     "assets": [
       {
-        "name": "bardesk-0.2.7-alpha.7-macOS-arm64.dmg",
-        "size": 32095898,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.7/bardesk-0.2.7-alpha.7-macOS-arm64.dmg"
+        "name": "bardesk-0.2.7-alpha.8-macOS-arm64.dmg",
+        "size": 32155765,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.8/bardesk-0.2.7-alpha.8-macOS-arm64.dmg"
       },
       {
-        "name": "bardesk-0.2.7-alpha.7-macOS-arm64.dmg.sha256",
+        "name": "bardesk-0.2.7-alpha.8-macOS-arm64.dmg.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.7/bardesk-0.2.7-alpha.7-macOS-arm64.dmg.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.8/bardesk-0.2.7-alpha.8-macOS-arm64.dmg.sha256"
       },
       {
-        "name": "bardesk-0.2.7-alpha.7-macOS-arm64.zip",
-        "size": 29887609,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.7/bardesk-0.2.7-alpha.7-macOS-arm64.zip"
+        "name": "bardesk-0.2.7-alpha.8-macOS-arm64.zip",
+        "size": 29945548,
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.8/bardesk-0.2.7-alpha.8-macOS-arm64.zip"
       },
       {
-        "name": "bardesk-0.2.7-alpha.7-macOS-arm64.zip.sha256",
+        "name": "bardesk-0.2.7-alpha.8-macOS-arm64.zip.sha256",
         "size": 104,
-        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.7/bardesk-0.2.7-alpha.7-macOS-arm64.zip.sha256"
+        "browser_download_url": "https://github.com/stanatny/bardesk/releases/download/v0.2.7-alpha.8/bardesk-0.2.7-alpha.8-macOS-arm64.zip.sha256"
       }
     ]
   }
