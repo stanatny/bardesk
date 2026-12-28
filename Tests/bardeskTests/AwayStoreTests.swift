@@ -1,0 +1,195 @@
+import Foundation
+import Testing
+@testable import bardesk
+
+@MainActor
+@Suite("离席布局与日常配置")
+struct AwayStoreTests {
+    private let a = DisplaySelectionIdentity(displayID: 1, uuid: "display-A")
+    private let b = DisplaySelectionIdentity(displayID: 2, uuid: "display-B")
+
+    private func withStore(_ body: (UserDefaults, DisplayProfileStore, AwayStore) throws -> Void) throws {
+        let suite = "bardesk.tests.away.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let daily = DisplayProfileStore(defaults: defaults)
+        try body(defaults, daily, AwayStore(defaults: defaults, profileStore: daily))
+    }
+
+    private func screens(_ ids: DisplaySelectionIdentity...) -> [DashboardDisplay] {
+        ids.map { DashboardDisplay(identity: $0, frame: .zero) }
+    }
+
+    @Test("日常布局不带入离席，交换系统编号和重启后按屏恢复")
+    func separateModes() throws {
+        try withStore { defaults, daily, away in
+            daily.remember(a)
+            var normal = DisplayProfile()
+            normal.selectDynamicWallpaper(.mist)
+            normal.canvas.width = 1430
+            normal.enableWidget(.gpu, layout: .compact)
+            daily.save(normal, for: 1)
+            away.reconcile(screens(a, b))
+            var clock = away.configuration(for: a)
+            #expect(clock.mode == .background)
+            #expect(clock.profile.wallpaperKind == .still)
+            #expect(clock.profile.background == BackgroundTheme.blueHour.rawValue)
+            #expect(clock.profile.orderedWidgets(layout: .regular).isEmpty)
+            clock.mode = .clock
+            clock.showSeconds = true
+            clock.showDate = true
+            away.save(clock, for: a)
+            var strip = away.configuration(for: b)
+            strip.mode = .widgets
+            strip.profile.enableWidget(.battery, layout: .compact)
+            strip.profile.enableWidget(.cpu, layout: .compact)
+            strip.profile.swapWidgets(0, 1, layout: .compact)
+            strip.profile.widgetSpans[.cpu] = 2
+            away.save(strip, for: b)
+            #expect(daily.profile(for: 1) == normal)
+            #expect(daily.boundIdentity == a)
+            #expect(defaults.data(forKey: "display.profile.display-B") == nil)
+
+            let next = AwayStore(defaults: defaults)
+            let newA = DisplaySelectionIdentity(displayID: b.displayID, uuid: a.uuid)
+            let newB = DisplaySelectionIdentity(displayID: a.displayID, uuid: b.uuid)
+            next.reconcile(screens(newB, newA))
+            #expect(next.configuration(for: newA) == clock)
+            #expect(next.configuration(for: newB) == strip)
+            #expect(next.profile(for: newB).effectiveWidgets(layout: .compact, hasBattery: false) == [.battery, .cpu])
+            #expect(next.profile(for: newB).widgetSpans[.cpu] == 2)
+        }
+    }
+
+    @Test("来源、连接和刷新间隔即时共用。离席保存和隐藏不会覆盖新清单或撤销账号")
+    func sharedQuota() throws {
+        try withStore { defaults, daily, away in
+            daily.remember(a)
+            let connections = daily.quotaConnections
+            connections.connect(.codex)
+            connections.connect(.kimi)
+            var prefs = QuotaPreferences(sources: [.codex, .kimi], refreshMinutes: 5)
+            connections.saveSelection(prefs)
+            var normal = DisplayProfile()
+            normal.enableWidget(.aiQuota, layout: .compact)
+            daily.save(normal, for: 1)
+
+            var value = away.configuration(for: b)
+            value.mode = .widgets
+            value.profile.enableWidget(.aiQuota, layout: .regular)
+            value.profile.widgetSpans[.aiQuota] = 1
+            away.save(value, for: b)
+            value = away.configuration(for: b)
+            #expect(value.profile.quota.sources == [.codex, .kimi])
+            #expect(value.profile.quota.refreshMinutes == 5)
+            #expect(value.profile.quota.access(.codex) == .direct)
+            prefs.sources.reverse()
+            prefs.periods[.kimi] = .monthly
+            prefs.refreshMinutes = 30
+            connections.saveSelection(prefs)
+            value.profile.quota.stackedPeriods = true
+            value.profile.quota.hideMoney = true
+            away.save(value, for: b)
+            let quota = away.profile(for: b).quota
+            #expect(quota.refreshMinutes == 30 && quota.sources == [.kimi, .codex])
+            #expect(quota.periods[.kimi] == .monthly && quota.stackedPeriods && quota.hideMoney)
+            #expect(!daily.profile(for: 1).quota.stackedPeriods)
+            let data = try #require(defaults.data(forKey: "away.settings.v1"))
+            let json = String(decoding: data, as: UTF8.self)
+            #expect(!json.contains("codex") && !json.contains("kimi") && !json.contains("connections"))
+            connections.forget(.kimi)
+            #expect(away.profile(for: b).quota.access(.kimi) == .unconfigured)
+            value.mode = .background
+            away.save(value, for: b)
+            #expect(away.profile(for: b).quota.sources.isEmpty)
+            #expect(away.profile(for: b).orderedWidgets(layout: .regular).isEmpty)
+            #expect(away.configuration(for: b).profile.enabledWidgets == [.aiQuota])
+            value.mode = .widgets
+            value.profile.disableWidget(.aiQuota, layout: .regular)
+            away.save(value, for: b)
+            #expect(away.profile(for: b).quota.sources.isEmpty)
+            var restored = away.configuration(for: b)
+            restored.profile.enableWidget(.aiQuota, layout: .regular)
+            away.save(restored, for: b)
+            #expect(away.profile(for: b).quota.hideMoney && away.profile(for: b).quota.stackedPeriods)
+            #expect(daily.profile(for: 1).enabledWidgets.contains(.aiQuota))
+            #expect(daily.profile(for: 1).quota.access(.codex) == .direct)
+            #expect(connections.saved.sources == [.kimi, .codex])
+        }
+    }
+
+    @Test("局部背景仅影响目标。统一更换覆盖离线屏和新屏，但保留时钟和其他屏幕的组件")
+    func wallpaperScope() throws {
+        try withStore { defaults, _, away in
+            away.reconcile(screens(a, b))
+            var value = away.configuration(for: a)
+            value.mode = .clock
+            value.showDate = true
+            away.save(value, for: a)
+            var strip = away.configuration(for: b)
+            strip.mode = .widgets
+            strip.profile.enabledWidgets = [.cpu, .memory]
+            away.save(strip, for: b)
+            var background = DisplayProfile()
+            background.selectStillWallpaper(.customImage)
+            background.customImage = CustomImageSource(bookmark: Data([1, 2]), fileName: "test.jpg")
+            background.enabledWidgets = [.network]
+            away.applyBackground(background, to: b)
+            #expect(away.configuration(for: a) == value)
+            let restored = AwayStore(defaults: defaults)
+            #expect(restored.profile(for: b).customImage == background.customImage)
+            #expect(restored.profile(for: b).enabledWidgets == [.cpu, .memory])
+
+            away.reconcile(screens(a))
+            background.selectDynamicWallpaper(.mist)
+            background.backgroundDimming = 1.25
+            away.applyBackground(background, to: nil)
+            let c = DisplaySelectionIdentity(displayID: 3, uuid: "display-C")
+            let next = AwayStore(defaults: defaults)
+            next.reconcile(screens(c, a, b))
+            for id in [a, b, c] {
+                let profile = next.profile(for: id)
+                #expect(profile.wallpaperKind == .dynamic && profile.dynamicWallpaper == .mist)
+                #expect(profile.backgroundDimming == 1.25)
+            }
+            #expect(next.configuration(for: a).showDate && next.configuration(for: a).mode == .clock)
+            #expect(next.profile(for: b).enabledWidgets == [.cpu, .memory])
+            #expect(next.configuration(for: c).mode == .background)
+            background.backgroundMotion = .video
+            background.videoSource = VideoBackdropSource(bookmark: Data([3]), fileName: "test.mp4")
+            next.applyBackground(background, to: nil)
+            let finalProfile = AwayStore(defaults: defaults).profile(for: b)
+            #expect(finalProfile.usesVideoWallpaper && finalProfile.videoSource == background.videoSource)
+        }
+    }
+
+    @Test("重复 UUID 和无 UUID 只保留当前连接的选择，断开或重启后不把内容分给编号相同的另一块屏")
+    func uncertainIdentities() throws {
+        try withStore { defaults, _, away in
+            let twin = DisplaySelectionIdentity(displayID: 4, uuid: a.uuid)
+            let missing = DisplaySelectionIdentity(displayID: 5, uuid: nil)
+            var value = AwayConfiguration()
+            value.mode = .widgets
+            value.profile.enabledWidgets = [.cpu, .aiQuota]
+            away.reconcile(screens(a))
+            away.save(value, for: a)
+            away.reconcile(screens(a, twin, missing))
+            for id in [a, twin, missing] { #expect(away.configuration(for: id).mode == .background) }
+            away.save(value, for: twin)
+            away.save(value, for: missing)
+            #expect(away.configuration(for: twin).mode == .widgets)
+            #expect(away.configuration(for: missing).mode == .widgets)
+            #expect(away.configuration(for: a).mode == .background)
+            away.reconcile([])
+            away.save(value, for: twin)
+            away.reconcile(screens(twin, missing))
+            #expect(away.configuration(for: twin).mode == .background)
+            #expect(away.configuration(for: missing).mode == .background)
+            let next = AwayStore(defaults: defaults)
+            next.reconcile(screens(a))
+            #expect(next.configuration(for: a).mode == .background)
+            next.save(value, for: a)
+            #expect(AwayStore(defaults: defaults).configuration(for: a).mode == .background)
+        }
+    }
+}

@@ -47,6 +47,8 @@ Open **Settings → Widget Layout**, click **Configure…** beside **AI Quotas**
 
 One cell shows one source per page. Two cells pair sources in your chosen order. A single source across two cells can show two periods or, for one period with a known reset time, a countdown. Pages advance every 15 seconds by default. Click the left half of the widget for the previous page or the right half for the next. Pages wrap in both directions. Paging uses cached readings, which refresh every 15 minutes by default. Both intervals are adjustable.
 
+In v0.2.7-alpha.7, drag AI quota sources between pages in the source list. Click **Save** to apply the new order across displays.
+
 In v0.2.7-alpha.6, if a quota card says **Sign in again**, sign in through the service and click **Refresh** on the card. This checks only that service’s connected model groups. If the dashboard is hidden, open the source in **Settings → Widget Layout → AI Quotas → Configure…** and click **Test connection**.
 
 Verified keys stay in the macOS Keychain. When you set up AI Quotas on another display, review the connections saved on this Mac and choose **Save and enable**. All displays share the source list, order, periods and refresh settings. You can hide amounts or turn the widget off on each display. See the [AI Quotas setup guide](docs/AI额度表盘.md) (Chinese).
@@ -74,7 +76,8 @@ Click the menu-bar icon to open these controls.
 | **Skin** | Dial Desk or Dot Matrix |
 | **Background** | Dynamic / Still galleries, fixed wallpapers and Auto-switch |
 | **Layout** | Presets and Custom mode |
-| **Settings…** (`⌘ ,`) | The fixed navigation row opens on General, followed by Widget Layout and Background & Screen |
+| **Settings…** (`⌘ ,`) | Opens on General. Other tabs are Widget Layout, Background & Screen and Away Mode (v0.2.7-alpha.7) |
+| **Start Away Mode** (v0.2.7-alpha.7) | Cover all displays without changing the dashboard layout |
 | **Screens → Reselect Screen…** | Choose which display hosts the dashboard |
 | **Launch at login** | Start when you sign in, off by default |
 | **Keep on Top / Unlock Window** | Window level, dragging and resizing |
@@ -91,6 +94,14 @@ Click the menu-bar icon to open these controls.
 - Each display saves one current layout. Moving or resizing the unlocked dashboard saves its position and size when you finish the gesture. If the primary display has no settings when you switch to it this way, it gets a copy of the previous display’s settings. You can edit each display independently. Choosing a preset replaces the current layout on that display.
 - The screen picker stays above the dashboard so it remains reachable.
 - **Launch at login** is available in the main menu and **General**. It starts off when the system login item is disabled and respects an existing system setting. Enable it explicitly if you want bardesk to start when you sign in.
+
+### Away Mode (v0.2.7-alpha.7)
+
+Choose **Start Away Mode** from the menu bar or press `⌃⌥ L` by default. Press the shortcut again to restore your previous view. You can also right-click any covered display to return.
+
+- In **Settings → Away Mode**, click **Identify** to match the numbers to your displays. Choose a background alone, a clock or widgets on each display. New or unrecognized displays show only a background.
+- Pick a still or dynamic wallpaper for one display or all of them. Away Mode saves its own wallpapers and layouts. Widgets use the same library, and AI Quotas shares accounts, sources and refresh settings with your dashboard.
+- New setups use **Return Directly**. To require system authentication, choose **Verify on Return**. This requires macOS 15 or later and a login password. Away Mode does not lock your Mac.
 
 ### Tips
 

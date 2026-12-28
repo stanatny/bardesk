@@ -206,7 +206,7 @@ private final class GalleryThumbnail: ObservableObject {
     }
 }
 
-private struct WallpaperTile: View {
+struct WallpaperTile: View {
     let item: WallpaperItem
     let selected: Bool
     let editing: Bool

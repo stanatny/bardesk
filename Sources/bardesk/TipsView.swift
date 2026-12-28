@@ -47,7 +47,7 @@ extension TipTopic {
     var detailSymbols: (String, String) {
         switch self {
         case .back: ("keyboard", "gearshape")
-        case .all: ("cursorarrow.click.2", "display")
+        case .all: ("display", "link")
         case .verify: ("lock", "lock.display")
         case .layout: ("arrow.up.arrow.down", "display.2")
         case .quota: ("square.split.2x1", "arrow.clockwise")
@@ -251,16 +251,20 @@ private struct TipIllustration: View {
             HStack(alignment: .bottom, spacing: 14) {
                 ForEach([172, 206], id: \.self) { width in
                     VStack(spacing: 0) {
-                        dashboard.aspectRatio(contentMode: .fit).frame(
-                            width: CGFloat(width), height: CGFloat(width) * 0.54
-                        )
-                        .background(.black.opacity(0.55)).roundedArt()
+                        artwork("blue-hour-1920x1088", "webp").scaledToFill()
+                            .frame(width: CGFloat(width), height: CGFloat(width) * 0.54)
+                            .overlay {
+                                if width == 206 {
+                                    Text("11:28").font(.system(size: 36, weight: .light)).monospacedDigit()
+                                }
+                            }
+                            .roundedArt()
                         Rectangle().fill(.white.opacity(0.55)).frame(width: 24, height: 12)
                         Capsule().fill(.white.opacity(0.8)).frame(width: 67, height: 3)
                     }
                 }
             }
-            Label(table.t(.menuAllScreens), systemImage: "checkmark.circle.fill").font(.headline)
+            Label(table.t(.tabAway), systemImage: "figure.walk").font(.headline)
         }
     }
 
@@ -268,16 +272,15 @@ private struct TipIllustration: View {
         HStack(spacing: 22) {
             Image(systemName: "lock.shield.fill").font(.system(size: 68)).foregroundStyle(.white.opacity(0.85))
             VStack(alignment: .leading, spacing: 8) {
-                Text(table.t(.menuAllScreens)).font(.headline).padding(.leading, 30)
-                Divider().overlay(.white.opacity(0.3))
-                Text(table.t(.returnDirectly)).padding(.leading, 30).padding(.vertical, 3)
-                HStack(spacing: 7) {
-                    Image(systemName: "checkmark").frame(width: 15)
-                    Text(table.t(.verifyReturn))
-                    Spacer()
-                }.padding(8).background(.blue, in: RoundedRectangle(cornerRadius: 6))
+                Text(table.t(.tabAway)).font(.headline)
+                HStack(spacing: 0) {
+                    Text(table.t(.returnDirectly)).padding(.horizontal, 10)
+                    Text(table.t(.verifyReturn)).padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(.blue, in: RoundedRectangle(cornerRadius: 7))
+                }
+                .padding(3).background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 9))
             }
-            .font(.system(size: 14)).padding(9).frame(width: 216)
+            .font(.system(size: 14)).padding(16)
             .background(.black.opacity(0.42)).roundedArt()
         }
     }

@@ -42,35 +42,35 @@ extension L10nTable {
             )
         case (.zhHans, .all):
             return TipCopy(
-                short: t(.menuAllScreens),
-                title: "在所有屏幕上同步显示",
-                intro: "在菜单栏的「屏幕 → 所有屏幕」中选择回桌方式，回桌键就能同时控制所有仪表盘。",
-                first: "右键点按任一仪表盘，选择「隐藏 bardesk」即可全部隐藏。",
-                second: "想只用一块屏幕时，在「屏幕」菜单中点选它的名称。"
+                short: t(.tabAway),
+                title: "离席时遮挡所有屏幕",
+                intro: "在菜单栏选择「立即离席」。按离席快捷键，或右键点按任一屏幕选择回桌，即可恢复原来的显示状态。",
+                first: "打开「设置 → 离席模式」，点「识别屏幕」查看编号，再给每块屏选择仅背景、时钟或自选组件。",
+                second: "离席布局和背景单独保存。AI 额度沿用日常的账号和查询设置。"
             )
         case (.en, .all):
             return TipCopy(
-                short: t(.menuAllScreens),
-                title: "Show bardesk on every display",
-                intro: "Choose a return option under Screens → All Displays. One shortcut now controls every dashboard.",
-                first: "Right-click any dashboard and choose Hide bardesk to hide them all.",
-                second: "To go back to one display, choose its name in the Screens menu."
+                short: t(.tabAway),
+                title: "Cover every display while you’re away",
+                intro: "Choose Start Away Mode from the menu bar. To restore your previous view, press the Away shortcut or right-click any display and choose the return option.",
+                first: "In Settings → Away Mode, click Identify. Select each display and choose a wallpaper alone, a clock or widgets.",
+                second: "Away layouts and wallpapers are separate. AI Quotas uses the same accounts and refresh settings as your dashboard."
             )
         case (.zhHans, .verify):
             return TipCopy(
                 short: "回桌验证",
-                title: "回桌前验证身份",
-                intro: "在「屏幕 → 所有屏幕」中选择「验证后回桌」。用回桌键隐藏仪表盘时，macOS 会请你验证身份。",
-                first: "这项功能仅在「所有屏幕」模式下生效，需要 macOS 15 或更高版本和登录密码。",
-                second: "回桌验证不能代替系统锁屏。离开电脑时，请锁定 Mac。"
+                title: "选择离席后的回桌方式",
+                intro: "默认直接回桌。需要 macOS 验证身份时，在「设置 → 离席模式」选择「验证后回桌」。",
+                first: "验证需要 macOS 15 或更高版本，且当前账户已设置登录密码。取消验证会保留离席画面。",
+                second: "回桌验证只用于离席模式。需要锁定 Mac 时，请使用系统锁屏。"
             )
         case (.en, .verify):
             return TipCopy(
                 short: t(.verifyReturn),
-                title: "Verify before returning to the desktop",
-                intro: "Choose Screens → All Displays → Verify on Return. macOS will ask you to verify your identity when you use the shortcut to hide bardesk.",
-                first: "This option only applies to All Displays and requires macOS 15 or later and a login password.",
-                second: "This does not lock your Mac. Use Lock Screen when you step away."
+                title: "Choose how to leave Away Mode",
+                intro: "Return Directly is the default. To have macOS verify your identity, choose Settings → Away Mode → Verify on Return.",
+                first: "Verification requires macOS 15 or later and a login password. Cancelling leaves Away Mode on.",
+                second: "Verification only applies to Away Mode. Use Lock Screen to lock your Mac."
             )
         case (.zhHans, .layout):
             return TipCopy(

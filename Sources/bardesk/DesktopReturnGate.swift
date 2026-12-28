@@ -7,7 +7,7 @@ protocol DesktopReturnAttempt: AnyObject {
     func cancel()
 }
 
-/// 偏好属于本机用户，跟随全选模式，不写进任何一块屏幕的适配档。
+/// 偏好属于本机用户，用于离席回桌，不写进任何一块屏幕的适配档。
 @MainActor
 final class DesktopReturnGate {
     enum PasswordStatus { case configured, notSet, unavailable }
@@ -46,8 +46,13 @@ final class DesktopReturnGate {
     /// 验证仅用于这一次操作。对话框遮住仪表盘时也不能放行其他返回请求。
     func perform(protected: Bool, reason: String, failure: @escaping () -> Void,
                  action: @escaping () -> Void) {
+        evaluate(required: protected && isEnabled, reason: reason, failure: failure, action: action)
+    }
+
+    /// 开始离席时确定验证要求，途中系统状态变化不能将本次验证降级为直接返回。
+    func evaluate(required: Bool, reason: String, failure: @escaping () -> Void, action: @escaping () -> Void) {
         guard pending == nil else { return }
-        guard protected && isEnabled else { action(); return }
+        guard required else { action(); return }
         let attempt = makeAttempt()
         pending = attempt
         attempt.evaluate(reason: reason) { [weak self, weak attempt] result in

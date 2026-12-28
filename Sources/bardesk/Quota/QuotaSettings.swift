@@ -91,37 +91,60 @@ final class QuotaDraft: ObservableObject {
 }
 
 struct QuotaSettings: View {
+    @ObservedObject var binder: DisplayBinder
+    let screen: NSScreen
+    let profile: DisplayProfile
+    let proposedSpan: Int?
+
+    var body: some View {
+        QuotaSettingsEditor(profile: profile, proposedSpan: proposedSpan,
+                            target: .init(screen: screen, hasBattery: binder.hasBattery,
+                                          isCurrent: { binder.target?.selectionIdentity == $0 }))
+    }
+}
+
+/// 离席页只管理共用来源，不把当前选中的日常屏幕当作保存目标。
+struct QuotaSettingsEditor: View {
+    struct Target {
+        let screen: NSScreen
+        let hasBattery: Bool?
+        let isCurrent: (DisplaySelectionIdentity) -> Bool
+    }
+
     @Environment(\.l10n) private var l10n
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var binder: DisplayBinder
     @ObservedObject private var motion = MotionEnvironment.shared
     @StateObject private var draft: QuotaDraft
-    private let screen: NSScreen
+    private let target: Target?
     private let original: DisplayProfile
 
-    init(binder: DisplayBinder, screen: NSScreen, profile: DisplayProfile, proposedSpan: Int?) {
-        self.binder = binder
-        self.screen = screen
+    init(profile: DisplayProfile = DisplayProfile(), proposedSpan: Int? = nil, target: Target? = nil) {
+        self.target = target
         original = profile
-        _draft = StateObject(wrappedValue: QuotaDraft(identity: screen.selectionIdentity, profile: profile,
+        let identity = target?.screen.selectionIdentity ?? DisplaySelectionIdentity(displayID: nil, uuid: nil)
+        _draft = StateObject(wrappedValue: QuotaDraft(identity: identity, profile: profile,
                                                      proposedSpan: proposedSpan, store: .shared))
     }
 
     private var zh: Bool { l10n.lang == .zhHans }
     private var sources: [QuotaSource] { draft.preferences.sources }
-    private var layout: LayoutMode { original.resolveLayout(for: screen) }
+    private var layout: LayoutMode { target.map { original.resolveLayout(for: $0.screen) } ?? .compact }
     private var enabled: Bool { original.orderedWidgets(layout: layout).contains(.aiQuota) }
 
     var body: some View {
-        let canvas = original.canvasSize(of: screen)
-        let preview = previewGrid(canvas: canvas)
+        let preview = target.map { previewGrid(canvas: original.canvasSize(of: $0.screen)) }
         VStack(spacing: 0) {
             HStack {
                 Text(l10n.t(WidgetRegistry.descriptor(.aiQuota).title)).font(.title2.bold())
                 Spacer()
-                Label(screen.displayName(l10n), systemImage: "display")
-                    .lineLimit(1)
-                    .foregroundStyle(.secondary)
+                if let target {
+                    Label(target.screen.displayName(l10n), systemImage: "display")
+                        .lineLimit(1)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Label(zh ? "日常与离席共用" : "Shared by Daily and Away", systemImage: "link")
+                        .foregroundStyle(.secondary)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
@@ -131,12 +154,12 @@ struct QuotaSettings: View {
             } else {
                 Form {
                     sourceSection(preview)
-                    layoutSection(preview)
+                    if let preview { layoutSection(preview) }
                     displaySection
                 }
                 .formStyle(.grouped)
                 Divider()
-                if !preview.overflow.isEmpty {
+                if let preview, !preview.overflow.isEmpty {
                     let names = preview.overflow.map { l10n.t(WidgetRegistry.descriptor($0).title) }
                     Label(l10n.f(.gridOverflow, names.joined(separator: zh ? "、" : ", ")), systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
@@ -144,7 +167,7 @@ struct QuotaSettings: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 10)
                 }
-                actions(refreshVisible: !preview.overflow.contains(.aiQuota) && motion.renderingAllowed)
+                actions(refreshVisible: preview?.overflow.contains(.aiQuota) == false && motion.renderingAllowed)
             }
         }
         .frame(width: 632, height: 636)
@@ -154,7 +177,7 @@ struct QuotaSettings: View {
         var profile = original
         draft.apply(to: &profile, layout: layout)
         return GridLayoutEngine.resolve(
-            widgets: profile.effectiveWidgets(layout: layout, hasBattery: binder.hasBattery),
+            widgets: profile.effectiveWidgets(layout: layout, hasBattery: target?.hasBattery),
             layout: layout, columns: profile.gridColumns, rows: profile.gridRows,
             spans: profile.widgetSpans, canvas: canvas
         )
@@ -240,8 +263,8 @@ struct QuotaSettings: View {
         .frame(height: CGFloat((grid.placements.last?.row ?? 0) + 1) * 27)
     }
 
-    private func sourceSection(_ grid: GridLayout) -> some View {
-        let perPage = QuotaSpread.sourcesPerPage(span: effectiveSpan(grid))
+    private func sourceSection(_ grid: GridLayout?) -> some View {
+        let perPage = grid.map { QuotaSpread.sourcesPerPage(span: effectiveSpan($0)) }
         return Section {
             HStack {
                 Button { draft.search = ""; draft.choosingSources = true } label: {
@@ -279,8 +302,8 @@ struct QuotaSettings: View {
             Text(zh ? "来源与顺序" : "Sources and order")
         } footer: {
             VStack(alignment: .leading, spacing: 3) {
-                Text(zh ? "所有屏幕共用来源、顺序、周期和刷新设置。可在组件布局中单独隐藏本屏的 AI 额度。"
-                        : "All displays share sources, order, periods and refresh settings. Hide AI Quotas per display in the widget layout.")
+                Text(zh ? "日常和离席模式下的所有屏幕共用来源、顺序、周期和刷新设置。移除来源会同时影响两种模式。"
+                        : "Daily and Away share sources, order, periods and refresh settings across displays. Removing a source affects both modes.")
                 if sources.contains(.kimi) {
                     Text(zh ? "Kimi 的「全部额度」会显示账号提供的 5 小时、月度总额和月度代码。"
                             : "Kimi’s “All periods” shows 5-hour, monthly total and monthly code quotas when available.")
@@ -293,7 +316,7 @@ struct QuotaSettings: View {
         }
     }
 
-    private func sourceRow(_ source: QuotaSource, index: Int, perPage: Int) -> some View {
+    private func sourceRow(_ source: QuotaSource, index: Int, perPage: Int?) -> some View {
         let name = sourceName(source)
         let pending = draft.preferences.access(source) == .unconfigured
         return HStack(spacing: 10) {
@@ -302,10 +325,12 @@ struct QuotaSettings: View {
                     Image(systemName: "line.3.horizontal")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    let number = index / perPage + 1
-                    Text(zh ? "第 \(number) 页" : "Page \(number)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                    if let perPage {
+                        let number = index / perPage + 1
+                        Text(zh ? "第 \(number) 页" : "Page \(number)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(name).lineLimit(1)
@@ -394,11 +419,13 @@ struct QuotaSettings: View {
                     Text(zh ? "\(value) 分钟" : (value == 1 ? "1 minute" : "\(value) minutes")).tag(value)
                 }
             }
-            Text(zh ? "点击组件左半边看上一页，右半边看下一页。翻页使用缓存，获取最新额度请点「立即刷新」。"
-                    : "Click the left half to go back or the right half to go forward. Paging uses cached data. Choose Refresh Now to update it.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            Toggle(zh ? "在本屏隐藏金额" : "Hide amounts on this display", isOn: $draft.preferences.hideMoney)
+            if target != nil {
+                Text(zh ? "点击组件左半边看上一页，右半边看下一页。翻页使用缓存，获取最新额度请点「立即刷新」。"
+                        : "Click the left half to go back or the right half to go forward. Paging uses cached data. Choose Refresh Now to update it.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Toggle(zh ? "在本屏隐藏金额" : "Hide amounts on this display", isOn: $draft.preferences.hideMoney)
+            }
         }
     }
 
@@ -429,7 +456,7 @@ struct QuotaSettings: View {
                 Button(zh ? "连接下一个来源…" : "Connect next source…") { draft.connecting = pending }
             } else if enabled && refreshVisible && !sources.isEmpty && draft.preferences == original.quota {
                 Button(zh ? "立即刷新" : "Refresh now") {
-                    guard binder.target?.selectionIdentity == draft.identity else { return }
+                    guard target?.isCurrent(draft.identity) == true else { return }
                     NotificationCenter.default.post(name: .quotaRefreshRequested, object: nil)
                 }
             }
@@ -437,20 +464,25 @@ struct QuotaSettings: View {
             Button(zh ? "取消" : "Cancel") { dismiss() }
                 .keyboardShortcut(.cancelAction)
             Button(saveTitle) {
-                guard binder.target?.selectionIdentity == draft.identity else { return }
+                if let target, !target.isCurrent(draft.identity) { return }
                 draft.saveSelection()
                 QuotaRefreshCache.dashboard.removeDisconnected(preferences: draft.preferences)
-                ProfileStoreModel.shared.update(for: screen.displayID) { draft.apply(to: &$0, layout: layout) }
+                if let target {
+                    ProfileStoreModel.shared.update(for: target.screen.displayID) { draft.apply(to: &$0, layout: layout) }
+                } else {
+                    ProfileStoreModel.shared.quotaConnectionsChanged()
+                }
                 dismiss()
             }
             .keyboardShortcut(.defaultAction)
-            .disabled((!enabled && sources.isEmpty) || !draft.pending.isEmpty)
+            .disabled((target != nil && !enabled && sources.isEmpty) || !draft.pending.isEmpty)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
     }
 
     private var saveTitle: String {
+        if target == nil { return zh ? "保存共用设置" : "Save Shared Settings" }
         if !enabled { return zh ? "保存并启用" : "Save and enable" }
         if sources.isEmpty { return zh ? "保存并停用" : "Save and disable" }
         return zh ? "保存" : "Save"

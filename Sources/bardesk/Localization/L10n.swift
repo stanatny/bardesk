@@ -82,7 +82,7 @@ enum L10nKey: String, CaseIterable {
     // 皮肤内固定文字
     case todayProgress, weekProgress, localTime, axisCores, chartPast, chartNow, unavailable
     // 偏好设置
-    case tabWidgets, tabCanvas, tabGeneral
+    case tabWidgets, tabCanvas, tabGeneral, tabAway
     // 背景引擎
     case motionSection, motionStill, motionSubtle, motionShader, motionVideo
     case motionLevelStill, motionLevelSubtle, motionLevelShader
@@ -342,6 +342,7 @@ struct L10nTable: Equatable {
         case .unavailable: return "—"
         case .tabWidgets: return "组件布局"
         case .tabCanvas: return "背景与屏幕"
+        case .tabAway: return "离席模式"
         case .tabGeneral: return "通用"
         case .targetScreen: return "目标屏幕"
         case .screenUnavailable: return "目标屏幕未连接"
@@ -565,7 +566,7 @@ struct L10nTable: Equatable {
         case .menuAllScreensHelp: return "Keeps your Mac and displays awake without disabling lock. Right-click any dashboard to hide them all."
         case .returnDirectly: return "Return Directly"
         case .verifyReturn: return "Verify on Return"
-        case .verifyReturnHelp: return "Verify with macOS before leaving All Displays. This does not lock your Mac."
+        case .verifyReturnHelp: return "Verify with macOS before leaving Away Mode. This does not lock your Mac."
         case .verifyReturnNeedsPassword: return "Set a login password for this Mac account first."
         case .verifyReturnUnavailable: return "Requires macOS 15 or later and a detectable login password."
         case .verifyReturnReason: return "Verify your identity to return to the desktop."
@@ -739,6 +740,7 @@ struct L10nTable: Equatable {
         case .unavailable: return "—"
         case .tabWidgets: return "Widget Layout"
         case .tabCanvas: return "Background & Screen"
+        case .tabAway: return "Away Mode"
         case .tabGeneral: return "General"
         case .targetScreen: return "Target screen"
         case .screenUnavailable: return "Target screen unavailable"

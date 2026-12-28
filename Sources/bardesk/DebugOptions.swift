@@ -379,3 +379,43 @@ enum PreviewData {
         return s
     }
 }
+
+/// 只在独立的设置自截中模拟四块屏，实际离席窗口始终覆盖真实屏幕。
+enum AwayFixture {
+    static let displays: [DashboardDisplay]? = {
+        let env = ProcessInfo.processInfo.environment
+        guard env["BARDESK_AWAY_FIXTURE"] == "4", env["BARDESK_PREFS_TAB"] == "away",
+              env["BARDESK_DEFAULTS_SUITE"]?.hasPrefix("bardesk.tests.") == true,
+              env["BARDESK_PREFS_CAPTURE"] != nil, env["BARDESK_PREVIEW_DATA"] == "1",
+              env["BARDESK_SCREEN"] != nil, env["BARDESK_EXIT_AFTER"] != nil else { return nil }
+        let frames = [CGRect(x: -1512, y: 0, width: 1512, height: 982),
+                      CGRect(x: 0, y: 0, width: 2560, height: 1440),
+                      CGRect(x: 2560, y: -480, width: 1440, height: 2560),
+                      CGRect(x: 320, y: -480, width: 1920, height: 480)]
+        return frames.enumerated().map { index, frame in
+            DashboardDisplay(identity: .init(displayID: UInt32(index + 1), uuid: "test-\(index)"), frame: frame)
+        }
+    }()
+
+    @MainActor static func configure() {
+        guard let displays else { return }
+        let store = AwayStore.shared
+        store.reconcile(displays)
+        var clock = AwayConfiguration()
+        clock.mode = .clock
+        store.save(clock, for: displays[1].identity)
+        let connections = DisplayProfileStore.shared.quotaConnections
+        connections.connect(.codex)
+        connections.saveSelection(QuotaPreferences(sources: [.codex]))
+        var strip = AwayConfiguration()
+        strip.mode = .widgets
+        strip.profile.enabledWidgets = [.cpu, .aiQuota]
+        strip.profile.widgetSpans = [.cpu: 1, .aiQuota: 1]
+        store.save(strip, for: displays[3].identity)
+        if ProcessInfo.processInfo.environment["BARDESK_AWAY_SHEET"] == "background" {
+            var profile = clock.profile
+            profile.selectDynamicWallpaper(.mist)
+            store.applyBackground(profile, to: nil)
+        }
+    }
+}

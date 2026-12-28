@@ -9,6 +9,7 @@ final class PrefsState: ObservableObject {
         case general
         case widgets
         case canvas
+        case away
         var id: String { rawValue }
 
         var titleKey: L10nKey {
@@ -16,12 +17,14 @@ final class PrefsState: ObservableObject {
             case .general: .tabGeneral
             case .widgets: .tabWidgets
             case .canvas: .tabCanvas
+            case .away: .tabAway
             }
         }
     }
 
     // 仅挂载当前页，图库草稿和筛选条件随设置窗口保留。
     let canvas = CanvasTabState()
+    let away = AwayTabState()
     @Published var tab: Tab
     @Published var hotkeyConflict = false
     @Published var showQuotaSettings = false
@@ -116,7 +119,7 @@ struct PreferencesView: View {
             .labelsHidden()
             .pickerStyle(.segmented)
             .controlSize(.large)
-            .frame(maxWidth: table.lang == .en ? 480 : 360)
+            .frame(maxWidth: table.lang == .en ? 570 : 432)
             .padding(.vertical, 14)
 
             Divider()
@@ -126,6 +129,8 @@ struct PreferencesView: View {
                 GeneralTab(binder: binder, settings: settings, state: state, onShowUpdate: onShowUpdate)
             case .widgets:
                 WidgetsTab(binder: binder, state: state, hasBattery: binder.hasBattery)
+            case .away:
+                AwayPreferences(binder: binder, state: state.away)
             case .canvas:
                 if binder.target == nil {
                     ContentUnavailableView(table.t(.screenUnavailable), systemImage: "display")

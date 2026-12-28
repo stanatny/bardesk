@@ -680,6 +680,15 @@ final class DisplayBinder: ObservableObject {
             .store(in: &cancellables)
     }
 
+    /// 旧版的全选只记录日常编辑屏。迁移后保持启动隐藏，不重写该屏的画布或账号。
+    func migrateAllDisplaysForAway() -> Bool {
+        guard allDisplays else { return false }
+        store.allDisplays = false
+        allDisplays = false
+        groupOrigin = nil
+        return true
+    }
+
     /// 启动时恢复选择。单屏缺席或全选时没有任何显示器，均保持 nil。
     @discardableResult
     func bindInitial() -> Bool {
