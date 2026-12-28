@@ -102,6 +102,13 @@ struct AwayPreferences: View {
     }
 
     private func backgroundTitle(_ profile: DisplayProfile) -> String {
+        if profile.isAutoSwitching(profile.wallpaperKind) {
+            let config = profile.activeSlideshow
+            let interval = config.interval == .custom
+                ? (en ? "Every \(Int(config.customSeconds))s" : "每 \(Int(config.customSeconds)) 秒")
+                : config.interval.title(table)
+            return [profile.wallpaperKind.title(table), table.t(.menuAutoSwitch), interval].joined(separator: " · ")
+        }
         if profile.usesVideoWallpaper { return profile.videoSource?.fileName ?? table.t(.customVideoTitle) }
         if profile.wallpaperKind == .dynamic { return profile.dynamicWallpaper.title(table) }
         let theme = BackgroundTheme(rawValue: profile.background) ?? .solid

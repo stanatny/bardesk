@@ -415,6 +415,20 @@ enum AwayFixture {
         if ProcessInfo.processInfo.environment["BARDESK_AWAY_SHEET"] == "background" {
             var profile = clock.profile
             profile.selectDynamicWallpaper(.mist)
+            switch ProcessInfo.processInfo.environment["BARDESK_AWAY_ROTATION"] {
+            case "still":
+                profile.selectStillWallpaper(.blueHour)
+                profile.slideshow = SlideshowConfig(interval: .minutes15, themes: [
+                    BackgroundTheme.blueHour.id, BackgroundTheme.pineInlet.id, BackgroundTheme.teaTerraces.id,
+                    BackgroundTheme.redCanyon.id
+                ])
+            case "dynamic":
+                profile.dynamicSlideshow = SlideshowConfig(interval: .minutes30, themes: [
+                    DynamicWallpaper.mist.id, DynamicWallpaper.aurora.id, DynamicWallpaper.koi.id,
+                    DynamicWallpaper.ocean.id
+                ], order: .shuffle)
+            default: break
+            }
             store.applyBackground(profile, to: nil)
         }
     }

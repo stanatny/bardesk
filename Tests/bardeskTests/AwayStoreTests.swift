@@ -163,6 +163,120 @@ struct AwayStoreTests {
         }
     }
 
+    @Test("旧离席档缺少轮播字段时，两类轮播均关闭，保留统一背景和单屏覆盖")
+    func oldWallpaperWithoutRotation() throws {
+        try withStore { defaults, _, _ in
+            let old = """
+            {
+              "wallpaper": {
+                "background":"pine-inlet", "wallpaperKind":"still", "dynamicWallpaper":"dynamic-aurora",
+                "backgroundMotion":"still", "backgroundDimming":0.75, "motionSpeed":1
+              },
+              "layouts": {
+                "display-B": {
+                  "mode":"clock", "showDate":true, "showSeconds":false, "skin":"dial",
+                  "widgets":[], "order":[], "forced":[], "spans":{}, "stackedPeriods":false,
+                  "wallpaper": {
+                    "background":"blue-hour", "wallpaperKind":"dynamic", "dynamicWallpaper":"dynamic-koi",
+                    "backgroundMotion":"subtle", "backgroundDimming":1, "motionSpeed":1.5
+                  }
+                }
+              },
+              "ambiguous":[]
+            }
+            """
+            defaults.set(Data(old.utf8), forKey: "away.settings.v1")
+            let restored = AwayStore(defaults: defaults)
+            #expect(restored.usesSharedWallpaper(for: a))
+            #expect(!restored.usesSharedWallpaper(for: b))
+            #expect(restored.profile(for: a).activeWallpaperID == "pine-inlet")
+            #expect(restored.profile(for: a).backgroundDimming == 0.75)
+            #expect(restored.profile(for: b).activeWallpaperID == "dynamic-koi")
+            #expect(restored.profile(for: b).motionSpeed == 1.5)
+            #expect(restored.configuration(for: b).mode == .clock && restored.configuration(for: b).showDate)
+            for id in [a, b] {
+                #expect(restored.profile(for: id).slideshow == SlideshowConfig())
+                #expect(restored.profile(for: id).dynamicSlideshow == SlideshowConfig())
+            }
+        }
+    }
+
+    @Test("离席静态和动态范围独立保存，单屏改间隔即可单独轮播，布局和日常壁纸不受影响")
+    func rotationScopes() throws {
+        try withStore { defaults, daily, away in
+            daily.remember(a)
+            var normal = DisplayProfile()
+            normal.selectDynamicWallpaper(.ocean)
+            normal.dynamicSlideshow = SlideshowConfig(interval: .hourly, themes: ["dynamic-ocean", "dynamic-drive"])
+            daily.save(normal, for: 1)
+
+            let transient = DisplaySelectionIdentity(displayID: 3, uuid: nil)
+            away.reconcile(screens(a, b, transient))
+            var shared = away.profile(for: a)
+            shared.slideshow = SlideshowConfig(interval: .custom, themes: ["blue-hour", "tea-terraces"],
+                                               order: .shuffle, customSeconds: 40, transitionSeconds: 2.5)
+            shared.dynamicSlideshow = SlideshowConfig(interval: .onWake, themes: ["dynamic-ocean", "dynamic-mist"],
+                                                      order: .shuffle)
+            away.applyBackground(shared, to: nil)
+            var clock = away.configuration(for: a)
+            clock.mode = .clock
+            away.save(clock, for: a)
+            #expect(away.usesSharedWallpaper(for: a) && away.usesSharedWallpaper(for: b))
+            #expect(!away.hasWallpaperOverrides)
+
+            var different = shared
+            different.slideshow.customSeconds = 73
+            away.applyBackground(different, to: b)
+            away.applyBackground(different, to: transient)
+            #expect(!away.usesSharedWallpaper(for: b) && !away.usesSharedWallpaper(for: transient))
+            away.reconcile(screens(a, b))
+            away.reconcile(screens(a, b, transient))
+            #expect(away.usesSharedWallpaper(for: transient))
+            let restored = AwayStore(defaults: defaults)
+            restored.reconcile(screens(a))
+            #expect(restored.hasWallpaperOverrides)
+            #expect(restored.usesSharedWallpaper(for: a) && !restored.usesSharedWallpaper(for: b))
+            restored.reconcile(screens(a, b))
+            #expect(restored.profile(for: a).slideshow == shared.slideshow)
+            #expect(restored.profile(for: b).slideshow == different.slideshow)
+            #expect(restored.profile(for: b).dynamicSlideshow == shared.dynamicSlideshow)
+            restored.applyBackground(shared, to: b)
+            #expect(restored.usesSharedWallpaper(for: b))
+            #expect(!restored.hasWallpaperOverrides)
+            restored.applyBackground(different, to: b)
+
+            shared.toggleAutoSwitch(.dynamic)
+            restored.applyBackground(shared, to: nil)
+            let next = AwayStore(defaults: defaults)
+            for id in [a, b, transient] {
+                let profile = next.profile(for: id)
+                #expect(next.usesSharedWallpaper(for: id))
+                #expect(profile.isAutoSwitching(.dynamic) && !profile.isAutoSwitching(.still))
+                #expect(profile.dynamicSlideshow == shared.dynamicSlideshow)
+                #expect(profile.slideshow == shared.slideshow)
+                #expect(shared.dynamicSlideshow.themes.contains(profile.activeWallpaperID))
+            }
+            #expect(next.configuration(for: a).mode == .clock)
+            #expect(daily.profile(for: 1) == normal)
+        }
+    }
+
+    @Test("轮播范围按类别过滤，损坏的非空子集不能扩大到全部图库")
+    func rotationCatalog() throws {
+        try withStore { defaults, _, away in
+            var profile = away.profile(for: a)
+            profile.slideshow = SlideshowConfig(interval: .minutes30,
+                                                themes: ["solid", "custom-image", "dynamic-ocean", "missing"])
+            profile.dynamicSlideshow = SlideshowConfig(interval: .custom,
+                                                       themes: ["dynamic-orbs", "nebula", "dynamic-corona", "dynamic-koi"])
+            away.applyBackground(profile, to: nil)
+            let loaded = AwayStore(defaults: defaults).profile(for: a)
+            #expect(BackgroundPolicy.wallpaperIDs(kind: .still, selected: loaded.slideshow.themes).isEmpty)
+            #expect(BackgroundPolicy.wallpaperIDs(kind: .dynamic, selected: loaded.dynamicSlideshow.themes)
+                == ["dynamic-corona", "dynamic-koi"])
+        }
+    }
+
     @Test("重复 UUID 和无 UUID 只保留当前连接的选择，断开或重启后不把内容分给编号相同的另一块屏")
     func uncertainIdentities() throws {
         try withStore { defaults, _, away in

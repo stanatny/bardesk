@@ -27,6 +27,8 @@ struct AwayWallpaper: Codable, Equatable {
     let backgroundMotion: BackgroundMotion
     let backgroundDimming: Double
     let motionSpeed: Double
+    let slideshow: SlideshowConfig
+    let dynamicSlideshow: SlideshowConfig
     let customImage: CustomImageSource?
     let videoSource: VideoBackdropSource?
 
@@ -37,8 +39,15 @@ struct AwayWallpaper: Codable, Equatable {
         backgroundMotion = profile.backgroundMotion
         backgroundDimming = DisplayProfile.clamp(profile.backgroundDimming, fallback: 1, to: 0.5...1.6)
         motionSpeed = DisplayProfile.clamp(profile.motionSpeed, fallback: 1, to: 0.25...3)
+        slideshow = profile.slideshow
+        dynamicSlideshow = profile.dynamicSlideshow
         customImage = profile.customImage
         videoSource = profile.videoSource
+    }
+
+    /// 壁纸字段与 DisplayProfile 同名。沿用其逐项解码规则，旧离席档缺少的轮播默认关闭。
+    init(from decoder: Decoder) throws {
+        self.init(try DisplayProfile(from: decoder))
     }
 
     func apply(to profile: inout DisplayProfile) {
@@ -48,6 +57,8 @@ struct AwayWallpaper: Codable, Equatable {
         profile.backgroundMotion = backgroundMotion
         profile.backgroundDimming = backgroundDimming
         profile.motionSpeed = motionSpeed
+        profile.slideshow = slideshow
+        profile.dynamicSlideshow = dynamicSlideshow
         profile.customImage = customImage
         profile.videoSource = videoSource
     }
@@ -151,9 +162,22 @@ final class AwayStore: ObservableObject {
         return uuid
     }
 
+    private func layout(for id: DisplaySelectionIdentity) -> AwayLayout? {
+        stableKey(id).flatMap { settings.layouts[$0] } ?? temporary[id]
+    }
+
+    /// 全局应用会清除离线屏的覆盖。只要存在任一例外，编辑器就默认只修改当前屏。
+    var hasWallpaperOverrides: Bool {
+        settings.layouts.values.contains { $0.wallpaper != nil } || temporary.values.contains { $0.wallpaper != nil }
+    }
+
+    /// 时钟和组件布局可以独立，只有背景覆盖决定该屏是否共用轮播进度。
+    func usesSharedWallpaper(for id: DisplaySelectionIdentity) -> Bool {
+        layout(for: id)?.wallpaper == nil
+    }
+
     func configuration(for id: DisplaySelectionIdentity) -> AwayConfiguration {
-        let layout = stableKey(id).flatMap { settings.layouts[$0] } ?? temporary[id]
-        if let layout { return layout.configuration(base: settings.wallpaper, store: profileStore) }
+        if let layout = layout(for: id) { return layout.configuration(base: settings.wallpaper, store: profileStore) }
         var value = AwayConfiguration()
         settings.wallpaper.apply(to: &value.profile)
         return value

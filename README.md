@@ -101,6 +101,7 @@ Choose **Start Away Mode** from the menu bar or press `⌃⌥ L` by default. Pre
 
 - In **Settings → Away Mode**, click **Identify** to match the numbers to your displays. Choose a background alone, a clock or widgets on each display. New or unrecognized displays show only a background.
 - Pick a still or dynamic wallpaper for one display or all of them. Away Mode saves its own wallpapers and layouts. Widgets use the same library, and AI Quotas shares accounts, sources and refresh settings with your dashboard.
+- In v0.2.7-alpha.8, click **Change…** next to **Away background** and enable **Auto-switch**. Still and dynamic wallpapers each remember their own selection, interval and order. Apply to all displays to rotate in sync, then set any single-display exceptions. Choosing a fixed wallpaper pauses that rotation.
 - New setups use **Return Directly**. To require system authentication, choose **Verify on Return**. This requires macOS 15 or later and a login password. Away Mode does not lock your Mac.
 
 ### Tips

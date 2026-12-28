@@ -135,6 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         visible = false
         away.gate.cancel()
+        AwayRotation.shared.stop()
         wakeLock.update(active: false)
         debugFrameRecorder?.cancel()
         HotkeyService.shared.unregister()
@@ -864,6 +865,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 离席层不借用日常窗口。拔掉日常目标屏时仍覆盖其他屏，也不把当前离席布局写入日常配置。
     private func syncAway(_ screens: [DashboardDisplay]) {
         MotionEnvironment.shared.setWindowVisible(!screens.isEmpty)
+        AwayRotation.shared.reconcile(screens, store: .shared)
         companions.reconcile(screens, excluding: nil, pinned: true) { makeWindow(for: $0) }
         if window.isVisible { window.hide() }
         updateWakeLock()
@@ -880,6 +882,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if showing && (bringForward || !window.isVisible) { window.show() }
             if !showing && window.isVisible { window.hide() }
             companions.removeMissing(from: [])
+            AwayRotation.shared.stop()
             updateWakeLock()
         }
         updateRequiredMetrics()
@@ -890,6 +893,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateWakeLock(suspended: Bool? = nil) {
         let awake = away.active && !(suspended ?? MotionEnvironment.shared.suspended)
             && companions.windows.values.contains { $0.isVisible && $0.occlusionState.contains(.visible) }
+        if away.active { AwayRotation.shared.setPaused(!awake) }
         wakeLock.update(active: awake)
     }
 
@@ -1007,6 +1011,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var configuration = AwayConfiguration()
             configuration.mode = .clock
             configuration.profile.selectDynamicWallpaper(.mist)
+            let timed = env["BARDESK_AWAY_ROTATION_PROBE"] == "1"
+            if timed {
+                configuration.profile.dynamicSlideshow = SlideshowConfig(
+                    interval: .custom, themes: [DynamicWallpaper.mist.id, DynamicWallpaper.koi.id], customSeconds: 10)
+            }
             store.save(configuration, for: identity)
             HotkeyService.shared.onAway?()
             try? await Task.sleep(for: .seconds(1.5))
@@ -1014,6 +1023,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let covered = away.active && wakeLock.isActive && !window.isVisible && cover.isVisible
                 && cover.frame == screen.frame && companions.windows.count == binder.awayDisplays.count
             Self.capture(window: cover, to: url.appendingPathComponent("clock.png").path)
+            if timed {
+                try? await Task.sleep(for: .seconds(10))
+                guard AwayRotation.shared.profile(for: identity, store: store).dynamicWallpaper == .koi,
+                      store.profile(for: identity).dynamicWallpaper == .mist else { return }
+                Self.capture(window: cover, to: url.appendingPathComponent("next-clock.png").path)
+            }
             HotkeyService.shared.onToggle?()
             try? await Task.sleep(for: .milliseconds(500))
             let restored = !away.active && !wakeLock.isActive && window.isVisible && window.frame == frame
@@ -1022,11 +1037,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             configuration.mode = .widgets
             configuration.profile.enabledWidgets = [.cpu, .memory]
             configuration.profile.selectStillWallpaper(.blueHour)
+            if timed {
+                configuration.profile.slideshow = SlideshowConfig(
+                    interval: .custom, themes: [BackgroundTheme.blueHour.id, BackgroundTheme.teaTerraces.id],
+                    customSeconds: 10, transitionSeconds: 0.6)
+                store.applyBackground(configuration.profile, to: nil)
+            }
             store.save(configuration, for: identity)
             away.preview()
             try? await Task.sleep(for: .seconds(1))
             guard let cover2 = companions.windows[identity], let current = cover2.contextMenuProvider?() else { return }
             Self.capture(window: cover2, to: url.appendingPathComponent("widgets.png").path)
+            if timed {
+                try? await Task.sleep(for: .seconds(11))
+                guard AwayRotation.shared.profile(for: identity, store: store).background == BackgroundTheme.teaTerraces.id,
+                      store.profile(for: identity).background == BackgroundTheme.blueHour.id else { return }
+                Self.capture(window: cover2, to: url.appendingPathComponent("next-widgets.png").path)
+            }
             let menuOK = current.items.last?.title == menu.items.last?.title && current.items.count == 3
             current.performActionForItem(at: current.items.count - 1)
             try? await Task.sleep(for: .milliseconds(500))
@@ -1659,6 +1686,7 @@ struct DashboardRoot: View {
     var refreshOrigin: DisplaySelectionIdentity? = nil
     @ObservedObject private var away = AwayActions.shared
     @ObservedObject private var store = AwayStore.shared
+    @ObservedObject private var rotation = AwayRotation.shared
     @ObservedObject private var profiles = ProfileStoreModel.shared
     @ObservedObject private var settings = AppSettings.shared
     @Environment(\.bardeskOpenPrefs) private var openPrefs
@@ -1689,7 +1717,7 @@ struct DashboardRoot: View {
             let identity = fixedDisplay ?? binder.dashboardScreen?.selectionIdentity
             let id = identity?.displayID ?? 0
             let config = fixedDisplay.map { store.configuration(for: $0) }
-            let profile = fixedDisplay.map { store.profile(for: $0) } ?? Self.resolvedProfile(id: id)
+            let profile = fixedDisplay.map { rotation.profile(for: $0, store: store) } ?? Self.resolvedProfile(id: id)
             // 以实际窗口内容尺寸解析布局：自定义画布按画布自身的宽高比判断紧凑 / 常规
             let layout = profile.resolveLayout(for: geo.size)
             let hasBattery = binder.hasBattery ?? Self.overrides.hasBattery
