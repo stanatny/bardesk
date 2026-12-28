@@ -1,10 +1,10 @@
 # HANDOFF.md — 当前交接快照
 
-更新于 2026-12-28。v0.2.7-alpha.4 包含 D-108 的验证流程和 D-109 的菜单，发布状态以 GitHub Pre-release 为准。已发布的 v0.2.7-alpha.3 调整刻度台双格 AI 额度的大小与间距。已发布的 v0.2.7-alpha.2 包括 D-107 全选屏幕和刻度台双格额度表盘修复。v0.2.7-alpha.1 已发布，覆盖 D-105、D-106。正式版状态见 [GitHub Latest](https://github.com/stanatny/bardesk/releases/latest)。
+更新于 2026-12-28。发布状态以 [GitHub Latest](https://github.com/stanatny/bardesk/releases/latest) 为准。
 
 ## 当前阶段
 
-- 2026-12-28，本地已修复 AI 额度快速连点跳页（D-117），待用户验收。445 项测试通过。用模拟额度触发原生按钮，旧版双击从第 1 页跳到第 3 页，改后停在第 2 页，单格、双格和中英文均已复核。截图和实录在 `.local/ai-page-guard/`。未提交或发布。
+- 单硕要求直接发布 v0.2.7 正式版（D-118），将 Alpha.1–8 累积功能和 D-117 的 AI 额度翻页修复合入 main。445 项测试通过。原生按钮测试使用模拟额度，旧版双击从第 1 页跳到第 3 页，改后停在第 2 页，单格、双格和中英文均已复核。截图和实录在 `.local/ai-page-guard/`。发版验收材料在 `.local/stable-027/`。
 
 - 2026-12-28，用户授权发布 [v0.2.7-alpha.8](https://github.com/stanatny/bardesk/releases/tag/v0.2.7-alpha.8)（D-116）。离席背景支持静态和动态分别轮播，默认关闭。443 项测试通过，模拟四屏核对同步随机、单屏例外及重接，实屏用 10 秒间隔核对动态场景和静态图切换及回桌恢复。四块实体屏待 Q72。正式版保留 v0.2.6。
 

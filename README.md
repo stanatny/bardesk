@@ -4,7 +4,7 @@
 
 An always-on-top system dashboard for your Mac. Put it on an ultra-wide strip monitor or a regular display, choose a skin and wallpaper, and show or hide it with one shortcut.
 
-**Stable v0.2.6** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.6/bardesk-0.2.6-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.6/bardesk-0.2.6-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.6)
+**Stable v0.2.7** · [Download DMG](https://github.com/stanatny/bardesk/releases/download/v0.2.7/bardesk-0.2.7-macOS-arm64.dmg) · [Download ZIP](https://github.com/stanatny/bardesk/releases/download/v0.2.7/bardesk-0.2.7-macOS-arm64.zip) · [Release notes](https://github.com/stanatny/bardesk/releases/tag/v0.2.7)
 
 Requires an **Apple Silicon Mac with macOS 14 or later**. Developed by **Stan Shan**.
 
@@ -45,11 +45,11 @@ The purple trend tracks the last 30 seconds of system power, with the newest rea
 
 Open **Settings → Widget Layout**, click **Configure…** beside **AI Quotas**, then **Select sources…**. Track remaining limits and reset times for subscriptions such as Codex and Kimi Code, or check balances for services such as DeepSeek. Connect your account or verify your key, then choose **Save and enable**. Some services only offer a link to their usage page.
 
-One cell shows one source per page. Two cells pair sources in your chosen order. A single source across two cells can show two periods or, for one period with a known reset time, a countdown. Pages advance every 15 seconds by default. Click the left half of the widget for the previous page or the right half for the next. Pages wrap in both directions. Paging uses cached readings, which refresh every 15 minutes by default. Both intervals are adjustable.
+One cell shows one source per page. Two cells pair sources in your chosen order. A single source across two cells can show two periods or, for one period with a known reset time, a countdown. Pages advance every 15 seconds by default. Click the left half of the widget for the previous page or the right half for the next. Pages wrap in both directions. Extra clicks during the transition won’t skip a page. Paging uses cached readings, which refresh every 15 minutes by default. Both intervals are adjustable.
 
-In v0.2.7-alpha.7, drag AI quota sources between pages in the source list. Click **Save** to apply the new order across displays.
+Drag AI quota sources between pages in the source list. Click **Save** to apply the new order across displays.
 
-In v0.2.7-alpha.6, if a quota card says **Sign in again**, sign in through the service and click **Refresh** on the card. This checks only that service’s connected model groups. If the dashboard is hidden, open the source in **Settings → Widget Layout → AI Quotas → Configure…** and click **Test connection**.
+If a quota card says **Sign in again**, sign in through the service and click **Refresh** on the card. This checks only that service’s connected model groups. If the dashboard is hidden, open the source in **Settings → Widget Layout → AI Quotas → Configure…** and click **Test connection**.
 
 Verified keys stay in the macOS Keychain. When you set up AI Quotas on another display, review the connections saved on this Mac and choose **Save and enable**. All displays share the source list, order, periods and refresh settings. You can hide amounts or turn the widget off on each display. See the [AI Quotas setup guide](docs/AI额度表盘.md) (Chinese).
 
@@ -76,14 +76,14 @@ Click the menu-bar icon to open these controls.
 | **Skin** | Dial Desk or Dot Matrix |
 | **Background** | Dynamic / Still galleries, fixed wallpapers and Auto-switch |
 | **Layout** | Presets and Custom mode |
-| **Settings…** (`⌘ ,`) | Opens on General. Other tabs are Widget Layout, Background & Screen and Away Mode (v0.2.7-alpha.7) |
-| **Start Away Mode** (v0.2.7-alpha.7) | Cover all displays without changing the dashboard layout |
+| **Settings…** (`⌘ ,`) | Opens on General. Other tabs are Widget Layout, Background & Screen and Away Mode |
+| **Start Away Mode** | Cover all displays without changing the dashboard layout |
 | **Screens → Reselect Screen…** | Choose which display hosts the dashboard |
 | **Launch at login** | Start when you sign in, off by default |
 | **Keep on Top / Unlock Window** | Window level, dragging and resizing |
 | **Language** | System, 简体中文 or English |
 | **Check for update** | Check for a newer version |
-| **Tips…** (v0.2.7-alpha.5) | Browse illustrated tips and copy a prompt for an AI agent |
+| **Tips…** | Browse illustrated tips and copy a prompt for an AI agent |
 | **About bardesk** | Version and build information |
 
 ### Displays and startup
@@ -95,18 +95,18 @@ Click the menu-bar icon to open these controls.
 - The screen picker stays above the dashboard so it remains reachable.
 - **Launch at login** is available in the main menu and **General**. It starts off when the system login item is disabled and respects an existing system setting. Enable it explicitly if you want bardesk to start when you sign in.
 
-### Away Mode (v0.2.7-alpha.7)
+### Away Mode
 
 Choose **Start Away Mode** from the menu bar or press `⌃⌥ L` by default. Press the shortcut again to restore your previous view. You can also right-click any covered display to return.
 
 - In **Settings → Away Mode**, click **Identify** to match the numbers to your displays. Choose a background alone, a clock or widgets on each display. New or unrecognized displays show only a background.
 - Pick a still or dynamic wallpaper for one display or all of them. Away Mode saves its own wallpapers and layouts. Widgets use the same library, and AI Quotas shares accounts, sources and refresh settings with your dashboard.
-- In v0.2.7-alpha.8, click **Change…** next to **Away background** and enable **Auto-switch**. Still and dynamic wallpapers each remember their own selection, interval and order. Apply to all displays to rotate in sync, then set any single-display exceptions. Choosing a fixed wallpaper pauses that rotation.
+- Click **Change…** next to **Away background** and enable **Auto-switch**. Still and dynamic wallpapers each remember their own selection, interval and order. Apply to all displays to rotate in sync, then set any single-display exceptions. Choosing a fixed wallpaper pauses that rotation.
 - New setups use **Return Directly**. To require system authentication, choose **Verify on Return**. This requires macOS 15 or later and a login password. Away Mode does not lock your Mac.
 
 ### Tips
 
-In v0.2.7-alpha.5, click the bardesk menu bar icon and choose **Tips…**. The window opens to **Keyboard Shortcut** the first time. The sidebar groups seven topics under **Display Controls**, **Customization** and **Automation**.
+Click the bardesk menu bar icon and choose **Tips…**. The window opens to **Keyboard Shortcut** the first time. The sidebar groups seven topics under **Display Controls**, **Customization** and **Automation**.
 
 | AI Quota Pages | AI Agents |
 | --- | --- |
@@ -136,7 +136,7 @@ This allows this downloaded app to run. Apple describes the [Open Anyway procedu
 
 **Install manually once when moving from an ad-hoc release to v0.2.6-alpha.3 or later.** The old updater rejects a signing change. Quit bardesk and replace it in Applications. Keep your settings and saved keys. If prompted, verify the app and Keychain item before choosing Always Allow. External CLIs manage their own credentials.
 
-From v0.2.6 Alpha 3–7, choose **Check for update** to install v0.2.6. You can leave **Include Alpha releases** off.
+From v0.2.6, v0.2.6 Alpha 3–7 or a v0.2.7 Alpha, choose **Check for update** to install v0.2.7. You can leave **Include Alpha releases** off.
 
 To try new features early, turn on **Include Alpha releases** in **Settings → General → Software Update** or in the update window. Starting with v0.2.6-alpha.6, this option defaults to off even if you already run an Alpha. An explicit choice from an earlier version is preserved. When enabled, bardesk offers the newest eligible stable or Alpha build. You still confirm each download and installation. Turn the option off to wait for a newer stable release without downgrading. Your choice persists across restarts and upgrades.
 
@@ -151,7 +151,7 @@ On v0.2.0, check the result in General and use the update entry in the menu. For
 To verify the DMG, download its matching checksum from [Releases](https://github.com/stanatny/bardesk/releases). Run this in the folder containing both files.
 
 ```sh
-shasum -a 256 -c bardesk-0.2.6-macOS-arm64.dmg.sha256
+shasum -a 256 -c bardesk-0.2.7-macOS-arm64.dmg.sha256
 ```
 
 ## Build from source
