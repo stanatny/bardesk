@@ -62,7 +62,14 @@ final class QuotaDraft: ObservableObject {
     func move(_ source: QuotaSource, by offset: Int) {
         guard let index = preferences.sources.firstIndex(of: source),
               preferences.sources.indices.contains(index + offset) else { return }
-        preferences.sources.swapAt(index, index + offset)
+        move(fromOffsets: IndexSet(integer: index), toOffset: index + offset + (offset > 0 ? 1 : 0))
+    }
+
+    // List 的落点是移动前的插入位置。仅调整草稿顺序，连接与周期仍按来源标识保存。
+    func move(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        guard !offsets.isEmpty, offsets.allSatisfy(preferences.sources.indices.contains),
+              (0...preferences.sources.count).contains(destination) else { return }
+        preferences.sources.move(fromOffsets: offsets, toOffset: destination)
     }
 
     func saveSelection() {
@@ -244,62 +251,95 @@ struct QuotaSettings: View {
                 if !draft.pending.isEmpty {
                     Text(zh ? "还有 \(draft.pending.count) 个来源待连接" : "Pending connections: \(draft.pending.count)")
                         .foregroundStyle(.secondary)
+                } else if sources.count > 1 {
+                    Text(zh ? "拖动来源调整顺序" : "Drag sources to reorder")
+                        .foregroundStyle(.secondary)
+                        .font(.callout)
                 }
             }
             .popover(isPresented: $draft.choosingSources) {
                 QuotaSourcePicker(draft: draft)
             }
-            ForEach(sources) { source in
-                if let index = sources.firstIndex(of: source) {
-                    HStack(spacing: 8) {
-                        if sources.count > 1 {
-                            let number = index / perPage + 1
-                            Text(zh ? "第 \(number) 页" : "Page \(number)")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+            if !sources.isEmpty {
+                List {
+                    ForEach(sources) { source in
+                        if let index = sources.firstIndex(of: source) {
+                            sourceRow(source, index: index, perPage: perPage)
+                                .moveDisabled(sources.count < 2)
                         }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(sourceName(source)).lineLimit(1)
-                            status(source).font(.caption)
-                        }
-                        Spacer()
-                        sourceMetric(source)
-                        Button {
-                            draft.connecting = source
-                        } label: {
-                            let pending = draft.preferences.access(source) == .unconfigured
-                            Text(pending ? (zh ? "连接…" : "Connect…") : (zh ? "配置…" : "Set up…"))
-                                .frame(minWidth: 58)
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityLabel((zh ? "配置 " : "Set up ") + sourceName(source))
-                        Button { draft.move(source, by: -1) } label: {
-                            Image(systemName: "arrow.up")
-                        }
-                        .disabled(index == 0)
-                        .accessibilityLabel(zh ? "上移 \(sourceName(source))" : "Move \(sourceName(source)) up")
-                        Button { draft.move(source, by: 1) } label: {
-                            Image(systemName: "arrow.down")
-                        }
-                        .disabled(index == sources.count - 1)
-                        .accessibilityLabel(zh ? "下移 \(sourceName(source))" : "Move \(sourceName(source)) down")
-                        Button { draft.select(source, enabled: false) } label: {
-                            Image(systemName: "minus.circle")
-                        }
-                        .accessibilityLabel(zh ? "移除 \(sourceName(source))" : "Remove \(sourceName(source))")
                     }
-                    .buttonStyle(.borderless)
+                    .onMove(perform: draft.move(fromOffsets:toOffset:))
+                    .deleteDisabled(true)
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .frame(height: CGFloat(min(8, sources.count)) * 48)
             }
         } header: {
             Text(zh ? "来源与顺序" : "Sources and order")
         } footer: {
-            Text(zh ? "所有屏幕共用来源、顺序、周期和刷新设置。只想隐藏本屏的额度，请在组件布局中关闭它。"
-                    : "Sources, order, periods and refresh settings apply across displays. To hide AI Quotas here, turn off the widget in the layout.")
-            if sources.contains(.kimi) {
-                Text(zh ? "Kimi 的「全部额度」会显示账号提供的 5 小时、月度总额和月度代码。"
-                        : "Select “All periods” for Kimi’s 5-hour, monthly total and monthly code readings when available.")
+            VStack(alignment: .leading, spacing: 3) {
+                Text(zh ? "所有屏幕共用来源、顺序、周期和刷新设置。可在组件布局中单独隐藏本屏的 AI 额度。"
+                        : "All displays share sources, order, periods and refresh settings. Hide AI Quotas per display in the widget layout.")
+                if sources.contains(.kimi) {
+                    Text(zh ? "Kimi 的「全部额度」会显示账号提供的 5 小时、月度总额和月度代码。"
+                            : "Kimi’s “All periods” shows 5-hour, monthly total and monthly code quotas when available.")
+                }
             }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func sourceRow(_ source: QuotaSource, index: Int, perPage: Int) -> some View {
+        let name = sourceName(source)
+        let pending = draft.preferences.access(source) == .unconfigured
+        return HStack(spacing: 10) {
+            HStack(spacing: 10) {
+                if sources.count > 1 {
+                    Image(systemName: "line.3.horizontal")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    let number = index / perPage + 1
+                    Text(zh ? "第 \(number) 页" : "Page \(number)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).lineLimit(1)
+                    status(source).font(.caption)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+            .accessibilityActions { moveActions(source, index: index) }
+            .contextMenu { moveActions(source, index: index) }
+            sourceMetric(source)
+            Button { draft.connecting = source } label: {
+                Text(pending ? (zh ? "连接…" : "Connect…") : (zh ? "配置…" : "Set up…"))
+                    .frame(minWidth: 58)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel((zh ? "配置 " : "Set up ") + name)
+            Button { draft.select(source, enabled: false) } label: {
+                Image(systemName: "minus.circle")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(zh ? "移除 \(name)" : "Remove \(name)")
+        }
+        .frame(height: 40)
+        .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+    }
+
+    @ViewBuilder private func moveActions(_ source: QuotaSource, index: Int) -> some View {
+        if index > 0 {
+            Button(zh ? "上移" : "Move Up", systemImage: "arrow.up") { draft.move(source, by: -1) }
+        }
+        if index + 1 < sources.count {
+            Button(zh ? "下移" : "Move Down", systemImage: "arrow.down") { draft.move(source, by: 1) }
         }
     }
 
